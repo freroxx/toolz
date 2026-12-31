@@ -17,19 +17,29 @@
 
 package com.frerox.toolz.ui.screens.utils.periodic
 
-import com.frerox.toolz.R
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,24 +50,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.automirrored.rounded.CompareArrows
-import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -66,34 +81,237 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.R
 import com.frerox.toolz.data.periodic.*
-import com.frerox.toolz.ui.components.ExpressiveFilterChip
+import com.frerox.toolz.ui.components.ExpressiveLinearProgressIndicator
 import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
-import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.ToolzTonalExpressiveButton
 import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
+import com.frerox.toolz.ui.components.bouncyClick
+import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.screens.utils.ElementFilters
 import com.frerox.toolz.ui.screens.utils.QuizSessionState
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.util.Locale
-import kotlin.math.abs
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PeriodicToolsHubSheet(
+    overlayMode: TableOverlayMode,
+    activeFilterCount: Int,
+    compareMode: Boolean,
+    bestScore: Int,
+    bestStreak: Int,
+    onOpenMolarMass: () -> Unit,
+    onToggleCompare: () -> Unit,
+    onOpenQuiz: () -> Unit,
+    onOpenFilters: () -> Unit,
+    onOpenLegend: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val performanceMode = LocalPerformanceMode.current
+    val scrollState = rememberScrollState()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .then(
+                    if (performanceMode) Modifier
+                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
+                )
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ps_tools_hub_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Black,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                ToolHubTile(
+                    icon = Icons.Rounded.Calculate,
+                    title = stringResource(R.string.periodic_molar_calc),
+                    subtitle = stringResource(R.string.ps_tools_molar_sub),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = onOpenMolarMass,
+                    modifier = Modifier.weight(1f),
+                )
+                ToolHubTile(
+                    icon = Icons.AutoMirrored.Rounded.CompareArrows,
+                    title = stringResource(R.string.st_PeriodicTableScreen_c3d4),
+                    subtitle = stringResource(R.string.ps_tools_compare_sub),
+                    containerColor = if (compareMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (compareMode) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onToggleCompare,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                ToolHubTile(
+                    icon = Icons.Rounded.School,
+                    title = stringResource(R.string.ps_study_quiz),
+                    subtitle = if (bestScore > 0) {
+                        stringResource(R.string.ps_tools_quiz_best_fmt, bestScore, bestStreak)
+                    } else {
+                        stringResource(R.string.ps_tools_quiz_sub)
+                    },
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    onClick = onOpenQuiz,
+                    modifier = Modifier.weight(1f),
+                )
+                ToolHubTile(
+                    icon = Icons.Rounded.FilterList,
+                    title = stringResource(R.string.periodic_filters),
+                    subtitle = if (activeFilterCount > 0) {
+                        stringResource(R.string.ps_tools_filters_active_fmt, activeFilterCount)
+                    } else {
+                        stringResource(R.string.ps_tools_filters_sub)
+                    },
+                    containerColor = if (activeFilterCount > 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = if (activeFilterCount > 0) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                    onClick = onOpenFilters,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                ToolHubTile(
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(R.string.ps_legend_title),
+                    subtitle = stringResource(R.string.ps_tools_legend_sub) + " (${overlayMode.labelRes()})",
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    onClick = onOpenLegend,
+                    modifier = Modifier.weight(1f),
+                )
+                ToolHubTile(
+                    icon = Icons.Rounded.Tune,
+                    title = stringResource(R.string.ps_display_title),
+                    subtitle = stringResource(R.string.ps_tools_display_sub),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    onClick = onOpenSettings,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolHubTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val noMotion = rememberPeriodicNoMotion()
+    val haptic = rememberToolzHapticFeedback()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val corner by animateDpAsState(
+        targetValue = if (isPressed) 14.dp else 26.dp,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "hubTileCorner",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !noMotion) 0.94f else 1f,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "hubTileScale",
+    )
+    val shape = RoundedCornerShape(corner)
+
+    Surface(
+        shape = shape,
+        color = containerColor,
+        modifier = modifier
+            .heightIn(min = 122.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    haptic.click()
+                    onClick()
+                },
+            ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(26.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.80f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,20 +321,28 @@ fun ElementComparisonSheet(
     element2: ChemicalElement,
     massMode: MassDisplayMode,
     tempUnit: TempUnit,
+    showBack: Boolean,
     onSwap: () -> Unit,
     onChangeElements: (Int, Int) -> Unit,
     onOpenDetail: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val c1 = PeriodicElementPalette.categoryTileColors(element1.category, isDark)
-    val c2 = PeriodicElementPalette.categoryTileColors(element2.category, isDark)
     val locale = Locale.US
     val performanceMode = LocalPerformanceMode.current
+    val noMotion = rememberPeriodicNoMotion()
+    val animateBars = !noMotion
     val mainScrollState = rememberScrollState()
     val pickerListState = rememberLazyListState()
     var pickerSlot by remember { mutableStateOf<Int?>(null) }
     var pickerQuery by remember { mutableStateOf("") }
+    var swapAngle by remember { mutableFloatStateOf(0f) }
+    val animatedSwapAngle by animateFloatAsState(
+        targetValue = swapAngle,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "swapSpin",
+    )
+
     val pickerResults = remember(allElements, pickerQuery) {
         val q = pickerQuery.trim()
         if (q.isEmpty()) allElements
@@ -134,186 +360,256 @@ fun ElementComparisonSheet(
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
     ) {
-        if (pickerSlot != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(480.dp)
-                    .padding(horizontal = 20.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.ps_choose_element_fmt, if (pickerSlot == 1) "A" else "B"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    ToolzExpressiveTextButton(onClick = { pickerSlot = null }) {
-                        Text(stringResource(R.string.ps_back_button))
-                    }
+        AnimatedContent(
+            targetState = pickerSlot,
+            transitionSpec = {
+                if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                else {
+                    val forward = targetState != null
+                    (fadeIn(PeriodicMotion.effectsSpring()) +
+                        slideInHorizontally(PeriodicMotion.intOffsetSpring()) { w -> if (forward) w / 4 else -w / 4 }) togetherWith
+                        (fadeOut(PeriodicMotion.effectsSpring()) +
+                            slideOutHorizontally(PeriodicMotion.intOffsetSpring()) { w -> if (forward) -w / 4 else w / 4 })
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = pickerQuery,
-                    onValueChange = { pickerQuery = it },
-                    label = { Text(stringResource(R.string.ps_search_elements)) },
-                    placeholder = { Text(stringResource(R.string.ps_search_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                )
-                Spacer(Modifier.height(10.dp))
-                val otherZ = if (pickerSlot == 1) element2.atomicNumber else element1.atomicNumber
-                if (pickerResults.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.ps_picker_empty_fmt, pickerQuery),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 16.dp),
-                    )
-                } else {
-                    LazyColumn(
-                        state = pickerListState,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.then(
-                            if (performanceMode) Modifier
-                            else Modifier.fadingEdges(pickerListState, top = 10.dp, bottom = 24.dp),
-                        ),
+            },
+            label = "compareVsPicker",
+        ) { activePickerSlot ->
+            if (activePickerSlot != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(480.dp)
+                        .padding(horizontal = 20.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(pickerResults, key = { it.atomicNumber }) { el ->
-                            val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
-                            val isOther = el.atomicNumber == otherZ
-                            val rowDesc = stringResource(
-                                if (isOther) R.string.ps_picker_row_other_desc else R.string.ps_picker_row_desc,
-                                el.name,
-                                el.atomicNumber,
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(
-                                        enabled = !isOther,
-                                        onClickLabel = stringResource(R.string.ps_compare_with_desc, el.name),
-                                    ) {
-                                        if (pickerSlot == 1) onChangeElements(el.atomicNumber, element2.atomicNumber)
-                                        else onChangeElements(element1.atomicNumber, el.atomicNumber)
-                                        pickerSlot = null
-                                    }
-                                    .semantics(mergeDescendants = true) {
-                                        contentDescription = rowDesc
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Surface(shape = RoundedCornerShape(10.dp), color = colors.container, modifier = Modifier.size(40.dp)) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(el.symbol, fontWeight = FontWeight.Black, color = colors.content)
+                        Text(
+                            text = stringResource(R.string.ps_choose_element_fmt, if (activePickerSlot == 1) "A" else "B"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        ToolzExpressiveTextButton(onClick = { pickerSlot = null }) {
+                            Text(stringResource(R.string.ps_back_button))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = pickerQuery,
+                        onValueChange = { pickerQuery = it },
+                        label = { Text(stringResource(R.string.ps_search_elements)) },
+                        placeholder = { Text(stringResource(R.string.ps_search_hint)) },
+                        trailingIcon = if (pickerQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { pickerQuery = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.periodic_clear_search))
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    val otherZ = if (activePickerSlot == 1) element2.atomicNumber else element1.atomicNumber
+                    if (pickerResults.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.ps_picker_empty_fmt, pickerQuery),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp),
+                        )
+                    } else {
+                        LazyColumn(
+                            state = pickerListState,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.then(
+                                if (performanceMode) Modifier
+                                else Modifier.fadingEdges(pickerListState, top = 14.dp, bottom = 28.dp),
+                            ),
+                        ) {
+                            items(pickerResults, key = { it.atomicNumber }) { el ->
+                                val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
+                                val isOther = el.atomicNumber == otherZ
+                                val rowDesc = stringResource(
+                                    if (isOther) R.string.ps_picker_row_other_desc else R.string.ps_picker_row_desc,
+                                    el.name,
+                                    el.atomicNumber,
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (isOther) MaterialTheme.colorScheme.surfaceContainerLow else colors.container.copy(alpha = 0.65f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .bouncyClick(enabled = !isOther, scaleDown = 0.96f) {
+                                            if (activePickerSlot == 1) onChangeElements(el.atomicNumber, element2.atomicNumber)
+                                            else onChangeElements(element1.atomicNumber, el.atomicNumber)
+                                            pickerSlot = null
+                                            pickerQuery = ""
                                         }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(el.name, fontWeight = FontWeight.Bold)
-                                        Text(stringResource(R.string.ps_z_category_fmt, el.atomicNumber, el.category), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    if (isOther) {
-                                        Text(
-                                            text = stringResource(R.string.ps_in_comparison),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = rowDesc
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Surface(shape = RoundedCornerShape(12.dp), color = colors.container, modifier = Modifier.size(42.dp)) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(el.symbol, fontWeight = FontWeight.Black, color = colors.content)
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(el.name, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                stringResource(R.string.ps_z_category_fmt, el.atomicNumber, el.category),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (isOther) {
+                                            Text(
+                                                text = stringResource(R.string.ps_in_comparison),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-            return@ModalBottomSheet
-        }
+            } else {
+                val c1 = PeriodicElementPalette.categoryTileColors(element1.category, isDark)
+                val c2 = PeriodicElementPalette.categoryTileColors(element2.category, isDark)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(mainScrollState)
+                        .then(
+                            if (performanceMode) Modifier
+                            else Modifier.fadingEdges(mainScrollState, top = 12.dp, bottom = 30.dp),
+                        )
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (showBack) {
+                        ToolzExpressiveTextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.align(Alignment.Start),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.ps_back_to_prev_sheet))
+                        }
+                    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(mainScrollState)
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.fadingEdges(mainScrollState, top = 12.dp, bottom = 28.dp),
-                )
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(R.string.st_PeriodicTableScreen_e1f2), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                }
-                ToolzTonalExpressiveIconButton(onClick = onSwap) {
-                    Icon(Icons.Rounded.SwapHoriz, contentDescription = stringResource(R.string.ps_swap_desc))
-                }
-            }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.st_PeriodicTableScreen_e1f2), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                        }
+                        ToolzTonalExpressiveIconButton(
+                            onClick = {
+                                swapAngle += 180f
+                                onSwap()
+                            },
+                        ) {
+                            Icon(
+                                Icons.Rounded.SwapHoriz,
+                                contentDescription = stringResource(R.string.ps_swap_desc),
+                                modifier = Modifier.graphicsLayer { rotationZ = animatedSwapAngle },
+                            )
+                        }
+                    }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CompareHeaderCard(element1, c1.container, c1.content, onChange = { pickerSlot = 1 }, onOpen = { onOpenDetail(element1.atomicNumber) }, modifier = Modifier.weight(1f))
-                CompareHeaderCard(element2, c2.container, c2.content, onChange = { pickerSlot = 2 }, onOpen = { onOpenDetail(element2.atomicNumber) }, modifier = Modifier.weight(1f))
-            }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CompareHeaderCard(
+                            element = element1,
+                            container = c1.container,
+                            content = c1.content,
+                            onChange = { pickerSlot = 1 },
+                            onOpen = { onOpenDetail(element1.atomicNumber) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        CompareHeaderCard(
+                            element = element2,
+                            container = c2.container,
+                            content = c2.content,
+                            onChange = { pickerSlot = 2 },
+                            onOpen = { onOpenDetail(element2.atomicNumber) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
 
-            // Bond character estimator (category-aware before Pauling Δχ spectrum)
-            val (bondLabel, bondDesc, delta) = remember(element1, element2) {
-                PeriodicTableRepository.classifyBonding(element1, element2)
-            }
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = if (delta != null) {
-                            stringResource(R.string.ps_typical_bonding_fmt, bondLabel, String.format(locale, "%.2f", delta))
-                        } else {
-                            stringResource(R.string.ps_typical_bonding_plain, bondLabel)
+                    val (bondLabel, bondDesc, delta) = remember(element1, element2) {
+                        PeriodicTableRepository.classifyBonding(element1, element2)
+                    }
+                    AnimatedContent(
+                        targetState = Triple(bondLabel, bondDesc, delta),
+                        transitionSpec = {
+                            if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            else fadeIn(PeriodicMotion.effectsSpring()) togetherWith fadeOut(PeriodicMotion.effectsSpring())
                         },
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Text(
-                        text = bondDesc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
-                    )
+                        label = "bondHint",
+                    ) { (lbl, dsc, dChi) ->
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = if (dChi != null) {
+                                        stringResource(R.string.ps_typical_bonding_fmt, lbl, String.format(locale, "%.2f", dChi))
+                                    } else {
+                                        stringResource(R.string.ps_typical_bonding_plain, lbl)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = dsc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
+                                )
+                            }
+                        }
+                    }
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        CompareBarRow(stringResource(R.string.ps_cmp_number), element1.atomicNumber.toDouble(), element2.atomicNumber.toDouble(), element1.atomicNumber.toString(), element2.atomicNumber.toString(), animateBars)
+                        CompareBarRow(stringResource(R.string.ps_cmp_mass), element1.atomicMassValue, element2.atomicMassValue, PeriodicTableRepository.formatWeight(element1, massMode), PeriodicTableRepository.formatWeight(element2, massMode), animateBars)
+                        CompareBarRow(stringResource(R.string.ps_electronegativity_label), element1.electronegativityPauling, element2.electronegativityPauling, element1.electronegativityPauling?.let { String.format(locale, "%.2f", it) } ?: "N/A", element2.electronegativityPauling?.let { String.format(locale, "%.2f", it) } ?: "N/A", animateBars)
+                        CompareBarRow(stringResource(R.string.ps_cmp_radius), element1.atomicRadiusPm?.toDouble(), element2.atomicRadiusPm?.toDouble(), element1.atomicRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.atomicRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), animateBars)
+                        CompareBarRow(stringResource(R.string.ps_cmp_ion), element1.ionizationEnergiesKjMol.firstOrNull(), element2.ionizationEnergiesKjMol.firstOrNull(), element1.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.0f", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.0f", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), animateBars)
+                        CompareBarRow(stringResource(R.string.ps_cmp_density), element1.densityGcm3, element2.densityGcm3, element1.densityGcm3?.let { String.format(locale, "%.4g", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.densityGcm3?.let { String.format(locale, "%.4g", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), animateBars)
+                        CompareBarRow(stringResource(R.string.ps_cmp_melt), element1.meltingPointK, element2.meltingPointK, PeriodicTableRepository.formatTemperature(element1.meltingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.meltingPointK, tempUnit, element2.isThermalPredicted), animateBars)
+                        CompareBarRow(stringResource(R.string.ps_cmp_boil), element1.boilingPointK, element2.boilingPointK, PeriodicTableRepository.formatTemperature(element1.boilingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.boilingPointK, tempUnit, element2.isThermalPredicted), animateBars)
+                        CompareTextRow(stringResource(R.string.ps_cmp_phase_stp), element1.phaseStp, element2.phaseStp)
+                        CompareTextRow(stringResource(R.string.ps_cmp_config), element1.electronConfig, element2.electronConfig)
+                        CompareTextRow(stringResource(R.string.ps_cmp_block_group), "${element1.block}-block, ${element1.group?.toString() ?: "f-row"}", "${element2.block}-block, ${element2.group?.toString() ?: "f-row"}")
+                        CompareTextRow(stringResource(R.string.ps_cmp_discovery), element1.discoveryYearDisplay, element2.discoveryYearDisplay)
+                        CompareTextRow(stringResource(R.string.ps_supply_risk_label), supplyRiskLabelRes(element1.supplyRisk), supplyRiskLabelRes(element2.supplyRisk), showDivider = false)
+                    }
+
+                    ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.st_PeriodicTableScreen_k7l8))
+                    }
                 }
-            }
-
-            CompareBarRow(stringResource(R.string.ps_cmp_number), element1.atomicNumber.toDouble(), element2.atomicNumber.toDouble(), element1.atomicNumber.toString(), element2.atomicNumber.toString())
-            CompareBarRow(stringResource(R.string.ps_cmp_mass), element1.atomicMassValue, element2.atomicMassValue, PeriodicTableRepository.formatWeight(element1, massMode), PeriodicTableRepository.formatWeight(element2, massMode))
-            CompareBarRow(stringResource(R.string.ps_electronegativity_label), element1.electronegativityPauling, element2.electronegativityPauling, element1.electronegativityPauling?.let { String.format(locale, "%.2f", it) } ?: "N/A", element2.electronegativityPauling?.let { String.format(locale, "%.2f", it) } ?: "N/A")
-            CompareBarRow(stringResource(R.string.ps_cmp_radius), element1.atomicRadiusPm?.toDouble(), element2.atomicRadiusPm?.toDouble(), element1.atomicRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.atomicRadiusPm?.let { "$it pm" } ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
-            CompareBarRow(stringResource(R.string.ps_cmp_ion), element1.ionizationEnergiesKjMol.firstOrNull(), element2.ionizationEnergiesKjMol.firstOrNull(), element1.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.0f", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.ionizationEnergiesKjMol.firstOrNull()?.let { String.format(locale, "%.0f", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
-            CompareBarRow(stringResource(R.string.ps_cmp_density), element1.densityGcm3, element2.densityGcm3, element1.densityGcm3?.let { String.format(locale, "%.4g", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown), element2.densityGcm3?.let { String.format(locale, "%.4g", it) } ?: stringResource(R.string.st_PeriodicTableScreen_unknown))
-            CompareBarRow(stringResource(R.string.ps_cmp_melt), element1.meltingPointK, element2.meltingPointK, PeriodicTableRepository.formatTemperature(element1.meltingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.meltingPointK, tempUnit, element2.isThermalPredicted))
-            CompareBarRow(stringResource(R.string.ps_cmp_boil), element1.boilingPointK, element2.boilingPointK, PeriodicTableRepository.formatTemperature(element1.boilingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.boilingPointK, tempUnit, element2.isThermalPredicted))
-            CompareTextRow(stringResource(R.string.ps_cmp_phase_stp), element1.phaseStp, element2.phaseStp)
-            CompareTextRow(stringResource(R.string.ps_cmp_config), element1.electronConfig, element2.electronConfig)
-            CompareTextRow(stringResource(R.string.ps_cmp_block_group), "${element1.block}-block, ${element1.group?.toString() ?: "f-row"}", "${element2.block}-block, ${element2.group?.toString() ?: "f-row"}")
-            CompareTextRow(stringResource(R.string.ps_cmp_discovery), element1.discoveryYearDisplay, element2.discoveryYearDisplay)
-            CompareTextRow(stringResource(R.string.ps_supply_risk_label), supplyRiskLabelRes(element1.supplyRisk), supplyRiskLabelRes(element2.supplyRisk))
-
-            ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.st_PeriodicTableScreen_k7l8))
             }
         }
     }
@@ -328,25 +624,29 @@ private fun CompareHeaderCard(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val noMotion = rememberPeriodicNoMotion()
+    val bg by animateColorAsState(container, if (noMotion) tween(0) else PeriodicMotion.fastColorTween(), label = "cmpHeadBg")
+    val fg by animateColorAsState(content, if (noMotion) tween(0) else PeriodicMotion.fastColorTween(), label = "cmpHeadFg")
+
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(20.dp),
-        color = container,
+            .clip(RoundedCornerShape(26.dp))
+            .bouncyClick(scaleDown = 0.95f, onClick = onOpen),
+        shape = RoundedCornerShape(26.dp),
+        color = bg,
     ) {
         Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(element.atomicNumber.toString(), style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = content.copy(alpha = 0.85f))
-            Text(element.symbol, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = content)
-            Text(element.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(6.dp))
+            Text(element.atomicNumber.toString(), style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = fg.copy(alpha = 0.85f))
+            Text(element.symbol, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = fg)
+            Text(element.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
             Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = content.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(12.dp),
+                color = fg.copy(alpha = 0.14f),
                 modifier = Modifier
                     .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = stringResource(R.string.ps_change_desc), onClick = onChange),
+                    .clip(RoundedCornerShape(12.dp))
+                    .bouncyClick(scaleDown = 0.92f, onClick = onChange),
             ) {
                 Box(
                     modifier = Modifier
@@ -354,7 +654,13 @@ private fun CompareHeaderCard(
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.ps_change_button), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = content, maxLines = 1)
+                    Text(
+                        stringResource(R.string.ps_change_button),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = fg,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -362,69 +668,116 @@ private fun CompareHeaderCard(
 }
 
 @Composable
-private fun CompareBarRow(label: String, v1: Double?, v2: Double?, t1: String, t2: String) {
+private fun CompareBarRow(
+    label: String,
+    v1: Double?,
+    v2: Double?,
+    t1: String,
+    t2: String,
+    animateBars: Boolean,
+) {
     val maxV = maxOf(v1 ?: 0.0, v2 ?: 0.0).coerceAtLeast(1e-6)
     val f1 = ((v1 ?: 0.0) / maxV).toFloat().coerceIn(0f, 1f)
     val f2 = ((v2 ?: 0.0) / maxV).toFloat().coerceIn(0f, 1f)
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+    val af1 by animateFloatAsState(targetValue = f1, animationSpec = PeriodicMotion.spatialSpring(), label = "cmpBar1")
+    val af2 by animateFloatAsState(targetValue = f2, animationSpec = PeriodicMotion.spatialSpring(), label = "cmpBar2")
+    val s1 = if (animateBars) af1 else f1
+    val s2 = if (animateBars) af2 else f2
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(t1, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
-                Text(t2, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.CenterEnd) {
-                    if (v1 != null) Box(modifier = Modifier.fillMaxWidth(f1).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(t1, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
+            Text(t2, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (v1 != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(s1)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
                 }
-                Box(modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.CenterStart) {
-                    if (v2 != null) Box(modifier = Modifier.fillMaxWidth(f2).fillMaxHeight().background(MaterialTheme.colorScheme.secondary))
-                }
             }
-            if (v1 == null || v2 == null) {
-                Text(
-                    text = stringResource(R.string.ps_bar_hidden_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (v2 != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(s2)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.secondary),
+                    )
+                }
             }
         }
+        if (v1 == null || v2 == null) {
+            Text(
+                text = stringResource(R.string.ps_bar_hidden_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 }
 
 @Composable
-private fun CompareTextRow(label: String, t1: String, t2: String) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+private fun CompareTextRow(label: String, t1: String, t2: String, showDivider: Boolean = true) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(t1, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(t2, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-            }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(t1, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(t2, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
+    }
+    if (showDivider) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MolarMassSheet(
     formulaInput: String,
     outcome: FormulaParseOutcome,
+    showBack: Boolean,
     onFormulaChange: (String) -> Unit,
     onOpenElement: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
     val performanceMode = LocalPerformanceMode.current
+    val noMotion = rememberPeriodicNoMotion()
     val scrollState = rememberScrollState()
+    val presetRowState = rememberLazyListState()
     val presets = listOf("H2O", "NaCl", "CO2", "C6H12O6", "Ca(OH)2", "H2SO4", "CuSO4·5H2O", "K4[Fe(CN)6]")
     val locale = Locale.US
 
@@ -441,12 +794,23 @@ fun MolarMassSheet(
                 .verticalScroll(scrollState)
                 .then(
                     if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
+                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
                 )
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (showBack) {
+                ToolzExpressiveTextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ps_back_to_prev_sheet))
+                }
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Calculate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(stringResource(R.string.periodic_molar_calc), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
@@ -457,124 +821,153 @@ fun MolarMassSheet(
                 onValueChange = onFormulaChange,
                 label = { Text(stringResource(R.string.ps_chemical_formula)) },
                 placeholder = { Text(stringResource(R.string.ps_formula_example)) },
+                trailingIcon = if (formulaInput.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { onFormulaChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.periodic_clear_search))
+                        }
+                    }
+                } else null,
                 supportingText = if (outcome is FormulaParseOutcome.Error) {
                     { Text(outcome.message) }
                 } else null,
                 isError = outcome is FormulaParseOutcome.Error,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
             )
 
-            FlowRow(
+            LazyRow(
+                state = presetRowState,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (performanceMode) Modifier
+                        else Modifier.horizontalFadingEdges(presetRowState, left = 18.dp, right = 18.dp),
+                    ),
             ) {
-                presets.forEach { preset ->
-                    ExpressiveFilterChip(
+                items(presets) { preset ->
+                    ExpressiveMorphChip(
+                        label = preset,
                         selected = formulaInput.trim() == preset,
+                        minHeight = 40.dp,
                         onClick = { onFormulaChange(preset) },
-                        label = { Text(preset) },
                     )
                 }
             }
 
-            when (outcome) {
-                FormulaParseOutcome.Empty -> {
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = stringResource(R.string.ps_enter_formula_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
-                }
-                is FormulaParseOutcome.Error -> {
-                    // The message is shown as supporting text on the formula
-                    // field above, attached to the input that caused it.
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                            Text(
-                                text = stringResource(R.string.ps_fix_formula_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
+            AnimatedContent(
+                targetState = outcome,
+                transitionSpec = {
+                    if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    else (fadeIn(PeriodicMotion.effectsSpring()) + scaleIn(initialScale = 0.96f)) togetherWith
+                        (fadeOut(PeriodicMotion.effectsSpring()) + scaleOut(targetScale = 0.98f))
+                },
+                label = "molarMassOutcome",
+            ) { current ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (current) {
+                        FormulaParseOutcome.Empty -> {
+                            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = stringResource(R.string.ps_enter_formula_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
                         }
-                    }
-                }
-                is FormulaParseOutcome.Success -> {
-                    val res = outcome.result
-                    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(18.dp)) {
-                            Text(stringResource(R.string.ps_total_molar_mass), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                            Text(
-                                text = String.format(locale, "%.4f g/mol", res.molarMassGPerMol),
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.Black,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                text = stringResource(R.string.ps_total_atoms_fmt, res.totalAtoms, res.empiricalFormula),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                            )
-                        }
-                    }
-
-                    // Stacked composition bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                    ) {
-                        res.components.forEach { comp ->
-                            val barColor = PeriodicElementPalette.categoryAccent(comp.element.category, isDark)
-                            Box(
-                                modifier = Modifier
-                                    .weight(comp.massPercent.toFloat().coerceAtLeast(0f))
-                                    .fillMaxHeight()
-                                    .background(barColor),
-                            )
-                        }
-                    }
-
-                    Text(stringResource(R.string.ps_composition_by_mass), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    res.components.forEach { comp ->
-                        val colors = PeriodicElementPalette.categoryTileColors(comp.element.category, isDark)
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(onClickLabel = "View ${comp.element.name}") { onOpenElement(comp.element.atomicNumber) },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Surface(shape = RoundedCornerShape(10.dp), color = colors.container, modifier = Modifier.size(40.dp)) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(comp.element.symbol, fontWeight = FontWeight.Black, color = colors.content)
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${comp.element.name} × ${comp.count}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        is FormulaParseOutcome.Error -> {
+                            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                                Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                                    Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                                     Text(
-                                        text = String.format(locale, "%.4f g/mol contribution", comp.massContribution),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = stringResource(R.string.ps_fix_formula_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
                                     )
                                 }
-                                Text(
-                                    text = String.format(locale, "%.2f%%", comp.massPercent),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.Black,
-                                )
+                            }
+                        }
+                        is FormulaParseOutcome.Success -> {
+                            val res = current.result
+                            Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(20.dp)) {
+                                    Text(
+                                        stringResource(R.string.ps_total_molar_mass),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    )
+                                    Text(
+                                        text = String.format(locale, "%.4f g/mol", res.molarMassGPerMol),
+                                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Black,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.ps_total_atoms_fmt, res.totalAtoms, res.empiricalFormula),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(7.dp)),
+                            ) {
+                                res.components.forEach { comp ->
+                                    val barColor = PeriodicElementPalette.categoryAccent(comp.element.category, isDark)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(comp.massPercent.toFloat().coerceAtLeast(0.01f))
+                                            .fillMaxHeight()
+                                            .background(barColor),
+                                    )
+                                }
+                            }
+
+                            Text(stringResource(R.string.ps_composition_by_mass), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            res.components.forEachIndexed { idx, comp ->
+                                val colors = PeriodicElementPalette.categoryTileColors(comp.element.category, isDark)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .bouncyClick(scaleDown = 0.97f) { onOpenElement(comp.element.atomicNumber) }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Surface(shape = RoundedCornerShape(14.dp), color = colors.container, modifier = Modifier.size(44.dp)) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(comp.element.symbol, fontWeight = FontWeight.Black, color = colors.content)
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${comp.element.name} × ${comp.count}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = String.format(locale, "%.4f g/mol contribution", comp.massContribution),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = String.format(locale, "%.2f%%", comp.massPercent),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                }
+                                if (idx < res.components.lastIndex) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                                }
                             }
                         }
                     }
@@ -592,6 +985,7 @@ fun QuizAndFlashcardsSheet(
     quizState: QuizSessionState,
     bestScore: Int,
     bestStreak: Int,
+    showBack: Boolean,
     onSelectTopic: (QuizTopic) -> Unit,
     onSelectPool: (QuizPool) -> Unit,
     onToggleFlashcardMode: (Boolean) -> Unit,
@@ -605,9 +999,18 @@ fun QuizAndFlashcardsSheet(
 ) {
     val isDark = LocalIsDarkTheme.current
     val performanceMode = LocalPerformanceMode.current
+    val noMotion = rememberPeriodicNoMotion()
     val scrollState = rememberScrollState()
     val poolElements = remember(allElements, quizState.pool, bookmarks) {
         PeriodicQuizEngine.buildPool(allElements, quizState.pool, bookmarks)
+    }
+    val density = LocalDensity.current.density
+
+    val stageKey = when {
+        quizState.flashcardMode -> 0
+        quizState.questions.isEmpty() -> 1
+        quizState.finished -> 2
+        else -> 3
     }
 
     ModalBottomSheet(
@@ -623,12 +1026,23 @@ fun QuizAndFlashcardsSheet(
                 .verticalScroll(scrollState)
                 .then(
                     if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
+                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
                 )
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (showBack) {
+                ToolzExpressiveTextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ps_back_to_prev_sheet))
+                }
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(stringResource(R.string.ps_study_quiz), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
@@ -641,185 +1055,323 @@ fun QuizAndFlashcardsSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // Best stats (honest persisted local values)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Text(stringResource(R.string.ps_best_score), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("$bestScore", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
+                        Text("$bestScore", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
                     }
                 }
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Text(stringResource(R.string.ps_best_streak), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("$bestStreak", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
+                        Text("$bestStreak", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
                     }
                 }
             }
 
-            if (quizState.flashcardMode) {
-                Text(stringResource(R.string.ps_element_pool), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuizPool.entries.forEach { pool ->
-                        ExpressiveFilterChip(selected = quizState.pool == pool, onClick = { onSelectPool(pool) }, label = { Text(pool.labelRes()) })
-                    }
-                }
-                if (poolElements.isEmpty()) {
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = stringResource(R.string.ps_empty_saved_pool),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
-                } else {
-                    val idx = quizState.flashcardIndex.coerceIn(0, poolElements.lastIndex)
-                    val el = poolElements[idx]
-                    val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
-                    Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color = colors.container,
-                        border = BorderStroke(1.5.dp, colors.border),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 210.dp)
-                            .clip(RoundedCornerShape(28.dp))
-                            .clickable(onClickLabel = stringResource(R.string.ps_flip_card_desc), onClick = onFlipCard),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            AnimatedContent(
-                                targetState = quizState.flashcardFlipped,
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                label = "flashcardFace",
-                            ) { flipped ->
-                            if (!flipped) {
-                                Text(stringResource(R.string.ps_z_fmt, el.atomicNumber), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = colors.content.copy(alpha = 0.8f))
-                                Text(el.symbol, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black, color = colors.content)
-                                Spacer(Modifier.height(6.dp))
-                                Text(stringResource(R.string.ps_tap_card_reveal), style = MaterialTheme.typography.labelSmall, color = colors.content.copy(alpha = 0.88f))
+            AnimatedContent(
+                targetState = stageKey,
+                transitionSpec = {
+                    if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    else (fadeIn(PeriodicMotion.effectsSpring()) +
+                        scaleIn(initialScale = 0.96f, animationSpec = PeriodicMotion.spatialSpring())) togetherWith
+                        (fadeOut(PeriodicMotion.effectsSpring()) +
+                            scaleOut(targetScale = 0.97f, animationSpec = PeriodicMotion.effectsSpring()))
+                },
+                label = "quizStage",
+            ) { stage ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    when (stage) {
+                        0 -> {
+                            Text(stringResource(R.string.ps_element_pool), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QuizPool.entries.forEach { pool ->
+                                    ExpressiveMorphChip(
+                                        label = pool.labelRes(),
+                                        selected = quizState.pool == pool,
+                                        showCheckWhenSelected = true,
+                                        onClick = { onSelectPool(pool) },
+                                    )
+                                }
+                            }
+                            if (poolElements.isEmpty()) {
+                                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = stringResource(R.string.ps_empty_saved_pool),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(16.dp),
+                                    )
+                                }
                             } else {
-                                Text(el.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = colors.content)
-                                Text(el.category, style = MaterialTheme.typography.labelMedium, color = colors.content.copy(alpha = 0.85f))
-                                Spacer(Modifier.height(8.dp))
-                                Text(el.everydaySummary, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = colors.content)
-                                Spacer(Modifier.height(6.dp))
-                                Text(stringResource(R.string.ps_config_mass_fmt, el.electronConfig, el.standardAtomicWeightDisplay), style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.content.copy(alpha = 0.85f))
-                            }
+                                val idx = quizState.flashcardIndex.coerceIn(0, poolElements.lastIndex)
+                                val el = poolElements[idx]
+                                val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
+                                val flipRotation by animateFloatAsState(
+                                    targetValue = if (quizState.flashcardFlipped) 180f else 0f,
+                                    animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(dampingRatio = 0.78f, stiffness = 280f),
+                                    label = "flashcardFlipY",
+                                )
+                                val showBackFace = flipRotation > 90f
+
+                                Surface(
+                                    shape = RoundedCornerShape(30.dp),
+                                    color = colors.container,
+                                    border = BorderStroke(1.5.dp, colors.border),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 230.dp)
+                                        .graphicsLayer {
+                                            rotationY = flipRotation
+                                            cameraDistance = 14f * density
+                                        }
+                                        .clip(RoundedCornerShape(30.dp))
+                                        .bouncyClick(scaleDown = 0.96f, onClick = onFlipCard),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp)
+                                            .graphicsLayer {
+                                                // Counter-flip the back text so it reads left-to-right.
+                                                rotationY = if (showBackFace) 180f else 0f
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (!showBackFace) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    stringResource(R.string.ps_z_fmt, el.atomicNumber),
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                    color = colors.content.copy(alpha = 0.8f),
+                                                )
+                                                Text(
+                                                    el.symbol,
+                                                    style = MaterialTheme.typography.displayLarge,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = colors.content,
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    stringResource(R.string.ps_tap_card_reveal),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.content.copy(alpha = 0.85f),
+                                                )
+                                            }
+                                        } else {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    el.name,
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = colors.content,
+                                                )
+                                                Text(
+                                                    el.category,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = colors.content.copy(alpha = 0.85f),
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    el.everydaySummary,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    textAlign = TextAlign.Center,
+                                                    color = colors.content,
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    stringResource(R.string.ps_config_mass_fmt, el.electronConfig, el.standardAtomicWeightDisplay),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    color = colors.content.copy(alpha = 0.85f),
+                                                    textAlign = TextAlign.Center,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    ToolzTonalExpressiveButton(onClick = { onStepCard(-1, poolElements.size) }, enabled = poolElements.size > 1) {
+                                        Text(stringResource(R.string.ps_previous_button))
+                                    }
+                                    Text("${idx + 1} / ${poolElements.size}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+                                    ToolzTonalExpressiveButton(onClick = { onStepCard(1, poolElements.size) }, enabled = poolElements.size > 1) {
+                                        Text(stringResource(R.string.ps_next_button))
+                                    }
+                                }
                             }
                         }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        ToolzTonalExpressiveButton(onClick = { onStepCard(-1, poolElements.size) }, enabled = poolElements.size > 1) { Text(stringResource(R.string.ps_previous_button)) }
-                        Text("${idx + 1} / ${poolElements.size}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-                        ToolzTonalExpressiveButton(onClick = { onStepCard(1, poolElements.size) }, enabled = poolElements.size > 1) { Text(stringResource(R.string.ps_next_button)) }
-                    }
-                }
-            } else if (quizState.questions.isEmpty()) {
-                Text(stringResource(R.string.ps_topic_label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuizTopic.entries.forEach { topic ->
-                        ExpressiveFilterChip(selected = quizState.topic == topic, onClick = { onSelectTopic(topic) }, label = { Text(topic.labelRes()) })
-                    }
-                }
-                Text(stringResource(R.string.ps_element_pool), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuizPool.entries.forEach { pool ->
-                        ExpressiveFilterChip(selected = quizState.pool == pool, onClick = { onSelectPool(pool) }, label = { Text(pool.labelRes()) })
-                    }
-                }
-                if (poolElements.size < PeriodicQuizEngine.MIN_POOL_SIZE) {
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = stringResource(R.string.ps_saved_pool_warning),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(14.dp),
-                        )
-                    }
-                } else if (quizState.error != null) {
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                        Text(quizState.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(14.dp))
-                    }
-                }
-                ToolzExpressiveButton(onClick = onStartRound, modifier = Modifier.fillMaxWidth()) {
-                    val count = minOf(8, poolElements.size)
-                    Text(if (count == 8) stringResource(R.string.ps_start_8) else stringResource(R.string.ps_start_n_fmt, count))
-                }
-            } else if (quizState.finished) {
-                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.ps_round_complete), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("${quizState.score} / ${quizState.questions.size}", style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(stringResource(R.string.ps_best_streak_round_fmt, quizState.bestStreakInRound), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    ToolzTonalExpressiveButton(onClick = onResetRound, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ps_change_topic)) }
-                    ToolzExpressiveButton(onClick = onStartRound, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ps_play_again)) }
-                }
-            } else {
-                val q = quizState.questions.getOrNull(quizState.currentIndex)
-                    ?: quizState.questions.first()
-                val answered = quizState.selectedOptionIndex != null
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(R.string.ps_question_of, quizState.currentIndex + 1, quizState.questions.size), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-                    Text(stringResource(R.string.ps_score_streak, quizState.score, quizState.streak), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
-                }
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                            Text(
-                                text = q.badgeText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+
+                        1 -> {
+                            Text(stringResource(R.string.ps_topic_label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QuizTopic.entries.forEach { topic ->
+                                    ExpressiveMorphChip(
+                                        label = topic.labelRes(),
+                                        selected = quizState.topic == topic,
+                                        showCheckWhenSelected = true,
+                                        onClick = { onSelectTopic(topic) },
+                                    )
+                                }
+                            }
+                            Text(stringResource(R.string.ps_element_pool), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QuizPool.entries.forEach { pool ->
+                                    ExpressiveMorphChip(
+                                        label = pool.labelRes(),
+                                        selected = quizState.pool == pool,
+                                        showCheckWhenSelected = true,
+                                        onClick = { onSelectPool(pool) },
+                                    )
+                                }
+                            }
+                            if (poolElements.size < PeriodicQuizEngine.MIN_POOL_SIZE) {
+                                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = stringResource(R.string.ps_saved_pool_warning),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(14.dp),
+                                    )
+                                }
+                            } else if (quizState.error != null) {
+                                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                                    Text(quizState.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(14.dp))
+                                }
+                            }
+                            ToolzExpressiveButton(
+                                onClick = onStartRound,
+                                enabled = poolElements.size >= PeriodicQuizEngine.MIN_POOL_SIZE,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                val count = minOf(8, poolElements.size)
+                                Text(if (count == 8) stringResource(R.string.ps_start_8) else stringResource(R.string.ps_start_n_fmt, count))
+                            }
+                        }
+
+                        2 -> {
+                            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(stringResource(R.string.ps_round_complete), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text("${quizState.score} / ${quizState.questions.size}", style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text(stringResource(R.string.ps_best_streak_round_fmt, quizState.bestStreakInRound), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                ToolzTonalExpressiveButton(onClick = onResetRound, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ps_change_topic)) }
+                                ToolzExpressiveButton(onClick = onStartRound, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ps_play_again)) }
+                            }
+                        }
+
+                        else -> {
+                            val q = quizState.questions.getOrNull(quizState.currentIndex) ?: quizState.questions.first()
+                            val answered = quizState.selectedOptionIndex != null
+                            val rawProgress = ((quizState.currentIndex + if (answered) 1 else 0).toFloat() / quizState.questions.size.coerceAtLeast(1))
+                            val animatedProgress by animateFloatAsState(
+                                targetValue = rawProgress,
+                                animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(),
+                                label = "quizProgress",
                             )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(stringResource(R.string.ps_question_of, quizState.currentIndex + 1, quizState.questions.size), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+                                Text(stringResource(R.string.ps_score_streak, quizState.score, quizState.streak), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                            }
+                            ExpressiveLinearProgressIndicator(
+                                progress = { animatedProgress },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            AnimatedContent(
+                                targetState = quizState.currentIndex,
+                                transitionSpec = {
+                                    if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                    else (fadeIn(PeriodicMotion.effectsSpring()) +
+                                        slideInHorizontally(PeriodicMotion.intOffsetSpring()) { it / 4 }) togetherWith
+                                        (fadeOut(PeriodicMotion.effectsSpring()) +
+                                            slideOutHorizontally(PeriodicMotion.intOffsetSpring()) { -it / 5 })
+                                },
+                                label = "quizQuestionCard",
+                            ) { _ ->
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                                Text(
+                                                    text = q.badgeText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                            Text(q.prompt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    q.options.forEachIndexed { idx, opt ->
+                                        val isSelected = quizState.selectedOptionIndex == idx
+                                        val isCorrect = idx == q.correctIndex
+                                        val targetBg = when {
+                                            !answered -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                            isCorrect -> MaterialTheme.colorScheme.secondaryContainer
+                                            isSelected && !isCorrect -> MaterialTheme.colorScheme.errorContainer
+                                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                        }
+                                        val targetFg = when {
+                                            !answered -> MaterialTheme.colorScheme.onSurface
+                                            isCorrect -> MaterialTheme.colorScheme.onSecondaryContainer
+                                            isSelected && !isCorrect -> MaterialTheme.colorScheme.onErrorContainer
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                        val bg by animateColorAsState(targetBg, if (noMotion) tween(0) else PeriodicMotion.effectsSpring(), label = "optBg")
+                                        val fg by animateColorAsState(targetFg, if (noMotion) tween(0) else PeriodicMotion.effectsSpring(), label = "optFg")
+                                        val optScale by animateFloatAsState(
+                                            targetValue = if (answered && isCorrect && !noMotion) 1.02f else 1f,
+                                            animationSpec = PeriodicMotion.bouncySpatialSpring(),
+                                            label = "optScale",
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = bg,
+                                            border = if (isSelected || (answered && isCorrect)) BorderStroke(1.5.dp, fg.copy(alpha = 0.45f)) else null,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 54.dp)
+                                                .graphicsLayer {
+                                                    scaleX = optScale
+                                                    scaleY = optScale
+                                                }
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .bouncyClick(enabled = !answered, scaleDown = 0.96f) { onAnswerOption(idx) },
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(opt, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = fg, modifier = Modifier.weight(1f))
+                                                if (answered && isCorrect) Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(R.string.ps_correct_desc), tint = fg, modifier = Modifier.size(18.dp))
+                                                if (answered && isSelected && !isCorrect) Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ps_incorrect_desc), tint = fg, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (answered) {
+                                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                    Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
+                                }
+                                ToolzExpressiveButton(onClick = onNextQuestion, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (quizState.currentIndex + 1 >= quizState.questions.size) stringResource(R.string.ps_see_results) else stringResource(R.string.ps_next_question))
+                                }
+                            }
                         }
-                        Text(q.prompt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                }
-                q.options.forEachIndexed { idx, opt ->
-                    val isSelected = quizState.selectedOptionIndex == idx
-                    val isCorrect = idx == q.correctIndex
-                    val bg = when {
-                        !answered -> MaterialTheme.colorScheme.surfaceContainerHigh
-                        isCorrect -> MaterialTheme.colorScheme.secondaryContainer
-                        isSelected && !isCorrect -> MaterialTheme.colorScheme.errorContainer
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                    }
-                    val fg = when {
-                        !answered -> MaterialTheme.colorScheme.onSurface
-                        isCorrect -> MaterialTheme.colorScheme.onSecondaryContainer
-                        isSelected && !isCorrect -> MaterialTheme.colorScheme.onErrorContainer
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = bg,
-                        border = if (isSelected || (answered && isCorrect)) BorderStroke(1.5.dp, fg.copy(alpha = 0.4f)) else null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(enabled = !answered) { onAnswerOption(idx) },
-                    ) {
-                        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(opt, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = fg)
-                            if (answered && isCorrect) Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(R.string.ps_correct_desc), tint = fg, modifier = Modifier.size(18.dp))
-                            if (answered && isSelected && !isCorrect) Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ps_incorrect_desc), tint = fg, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-                if (answered) {
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                        Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
-                    }
-                    ToolzExpressiveButton(onClick = onNextQuestion, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (quizState.currentIndex + 1 >= quizState.questions.size) stringResource(R.string.ps_see_results) else stringResource(R.string.ps_next_question))
                     }
                 }
             }
@@ -832,6 +1384,7 @@ fun QuizAndFlashcardsSheet(
 fun LegendAndBeyond118Sheet(
     dataset: PeriodicDataset,
     overlayMode: TableOverlayMode,
+    showBack: Boolean,
     onDismiss: () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -850,12 +1403,23 @@ fun LegendAndBeyond118Sheet(
                 .verticalScroll(scrollState)
                 .then(
                     if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
+                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
                 )
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (showBack) {
+                ToolzExpressiveTextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ps_back_to_prev_sheet))
+                }
+            }
+
             Text(stringResource(R.string.ps_legend_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
 
             Text(stringResource(R.string.ps_active_overlay_fmt, overlayMode.labelRes()), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -875,6 +1439,12 @@ fun LegendAndBeyond118Sheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val warmRamp = overlayMode in setOf(
+                TableOverlayMode.ELECTRONEGATIVITY,
+                TableOverlayMode.IONIZATION_ENERGY,
+                TableOverlayMode.MELTING_POINT,
+                TableOverlayMode.DISCOVERY_ERA,
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (overlayMode) {
                     TableOverlayMode.CATEGORY -> PeriodicElementPalette.ALL_CATEGORIES.forEach { cat ->
@@ -905,10 +1475,14 @@ fun LegendAndBeyond118Sheet(
                         LegendPill(supplyRiskLabelRes(risk), c.container, c.content)
                     }
                     else -> {
-                        LegendPill(stringResource(R.string.ps_low_value), PeriodicElementPalette.sequentialTileColors(0.1f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(0.1f, isDark, warmRamp = true).content)
-                        LegendPill(stringResource(R.string.ps_mid_value), PeriodicElementPalette.sequentialTileColors(0.55f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(0.55f, isDark, warmRamp = true).content)
-                        LegendPill(stringResource(R.string.ps_high_value), PeriodicElementPalette.sequentialTileColors(1.0f, isDark, warmRamp = true).container, PeriodicElementPalette.sequentialTileColors(1.0f, isDark, warmRamp = true).content)
-                        LegendPill(stringResource(R.string.ps_unknown_na), PeriodicElementPalette.sequentialTileColors(null, isDark).container, PeriodicElementPalette.sequentialTileColors(null, isDark).content)
+                        val lo = PeriodicElementPalette.sequentialTileColors(0.1f, isDark, warmRamp = warmRamp)
+                        val md = PeriodicElementPalette.sequentialTileColors(0.55f, isDark, warmRamp = warmRamp)
+                        val hi = PeriodicElementPalette.sequentialTileColors(1.0f, isDark, warmRamp = warmRamp)
+                        val na = PeriodicElementPalette.sequentialTileColors(null, isDark)
+                        LegendPill(stringResource(R.string.ps_low_value), lo.container, lo.content)
+                        LegendPill(stringResource(R.string.ps_mid_value), md.container, md.content)
+                        LegendPill(stringResource(R.string.ps_high_value), hi.container, hi.content)
+                        LegendPill(stringResource(R.string.ps_unknown_na), na.container, na.content)
                     }
                 }
             }
@@ -928,15 +1502,15 @@ fun LegendAndBeyond118Sheet(
                 Text(stringResource(R.string.ps_beyond118_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 dataset.beyond118.forEach { ext ->
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${ext.atomicNumber} ${ext.temporaryName} (${ext.temporarySymbol})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                                     Text(stringResource(R.string.ps_undiscovered), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
                             }
@@ -958,6 +1532,8 @@ fun DisplaySettingsSheet(
     massMode: MassDisplayMode,
     audienceDepth: AudienceDepth,
     tileMetric: TileMetric,
+    currentTempK: Double,
+    showBack: Boolean,
     onSelectTempUnit: (TempUnit) -> Unit,
     onSelectMassMode: (MassDisplayMode) -> Unit,
     onSelectAudienceDepth: (AudienceDepth) -> Unit,
@@ -965,7 +1541,12 @@ fun DisplaySettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val noMotion = rememberPeriodicNoMotion()
     val scrollState = rememberScrollState()
+    val sampleMass = if (massMode == MassDisplayMode.STANDARD_CIAAW) "55.845(2) u" else "55.85 u"
+    val sampleTemp = PeriodicTableRepository.formatTemperature(currentTempK, tempUnit)
+    val sampleMelt = PeriodicTableRepository.formatTemperature(1811.0, tempUnit)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -979,36 +1560,81 @@ fun DisplaySettingsSheet(
                 .verticalScroll(scrollState)
                 .then(
                     if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
+                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
                 )
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (showBack) {
+                ToolzExpressiveTextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ps_back_to_prev_sheet))
+                }
+            }
+
             Text(stringResource(R.string.ps_display_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                AnimatedContent(
+                    targetState = "$sampleMass|$sampleMelt|$sampleTemp|${audienceDepth.name}|${tileMetric.name}",
+                    transitionSpec = {
+                        if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        else fadeIn(PeriodicMotion.effectsSpring()) togetherWith fadeOut(PeriodicMotion.effectsSpring())
+                    },
+                    label = "settingsSamplePreview",
+                ) { _ ->
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.ps_display_preview_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "Fe  Iron  |  $sampleMass  |  Melt $sampleMelt",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${audienceDepth.labelRes()} detail  |  ${tileMetric.labelRes()} tile  |  $sampleTemp",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
 
             SettingGroup(stringResource(R.string.ps_temp_unit_group)) {
                 TempUnit.entries.forEach { unit ->
-                    ExpressiveFilterChip(selected = tempUnit == unit, onClick = { onSelectTempUnit(unit) }, label = { Text(unit.labelRes()) })
+                    ExpressiveMorphChip(label = unit.labelRes(), selected = tempUnit == unit, showCheckWhenSelected = true, onClick = { onSelectTempUnit(unit) })
                 }
             }
             SettingGroup(stringResource(R.string.ps_mass_notation_group)) {
                 MassDisplayMode.entries.forEach { mode ->
-                    ExpressiveFilterChip(selected = massMode == mode, onClick = { onSelectMassMode(mode) }, label = { Text(mode.labelRes()) })
+                    ExpressiveMorphChip(label = mode.labelRes(), selected = massMode == mode, showCheckWhenSelected = true, onClick = { onSelectMassMode(mode) })
                 }
             }
             SettingGroup(stringResource(R.string.ps_depth_group)) {
                 AudienceDepth.entries.forEach { depth ->
-                    ExpressiveFilterChip(selected = audienceDepth == depth, onClick = { onSelectAudienceDepth(depth) }, label = { Text(depth.labelRes()) })
+                    ExpressiveMorphChip(label = depth.labelRes(), selected = audienceDepth == depth, showCheckWhenSelected = true, onClick = { onSelectAudienceDepth(depth) })
                 }
             }
             SettingGroup(stringResource(R.string.ps_tile_readout_group)) {
                 TileMetric.entries.forEach { metric ->
-                    ExpressiveFilterChip(selected = tileMetric == metric, onClick = { onSelectTileMetric(metric) }, label = { Text(metric.labelRes()) })
+                    ExpressiveMorphChip(label = metric.labelRes(), selected = tileMetric == metric, showCheckWhenSelected = true, onClick = { onSelectTileMetric(metric) })
                 }
             }
 
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(R.string.ps_settings_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -1024,9 +1650,12 @@ fun DisplaySettingsSheet(
 @Composable
 fun FilterSheet(
     filters: ElementFilters,
+    overlayMode: TableOverlayMode,
     savedCount: Int,
     matchCount: Int,
     tempDescription: String,
+    showBack: Boolean,
+    onSelectOverlay: (TableOverlayMode) -> Unit,
     onUpdateFilters: ((ElementFilters) -> ElementFilters) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
@@ -1046,28 +1675,53 @@ fun FilterSheet(
                 .verticalScroll(scrollState)
                 .then(
                     if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
+                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
                 )
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (showBack) {
+                ToolzExpressiveTextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ps_back_to_prev_sheet))
+                }
+            }
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ps_filter_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                 ToolzExpressiveTextButton(onClick = onReset) { Text(stringResource(R.string.ps_reset_all)) }
             }
 
+            SettingGroup(stringResource(R.string.ps_color_overlay_title)) {
+                TableOverlayMode.entries.forEach { mode ->
+                    ExpressiveMorphChip(
+                        label = mode.labelRes(),
+                        selected = overlayMode == mode,
+                        showCheckWhenSelected = true,
+                        onClick = { onSelectOverlay(mode) },
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+
             SettingGroup(stringResource(R.string.ps_category_group)) {
                 PeriodicElementPalette.ALL_CATEGORIES.forEach { cat ->
                     val active = cat in filters.categories
-                    ExpressiveFilterChip(
+                    ExpressiveMorphChip(
+                        label = cat,
                         selected = active,
+                        showCheckWhenSelected = true,
                         onClick = {
                             onUpdateFilters { f ->
                                 f.copy(categories = if (active) f.categories - cat else f.categories + cat)
                             }
                         },
-                        label = { Text(cat) },
                     )
                 }
             }
@@ -1075,14 +1729,15 @@ fun FilterSheet(
             SettingGroup(stringResource(R.string.ps_block_group)) {
                 PeriodicElementPalette.ALL_BLOCKS.forEach { block ->
                     val active = block in filters.blocks
-                    ExpressiveFilterChip(
+                    ExpressiveMorphChip(
+                        label = stringResource(R.string.ps_block_fmt, block),
                         selected = active,
+                        showCheckWhenSelected = true,
                         onClick = {
                             onUpdateFilters { f ->
                                 f.copy(blocks = if (active) f.blocks - block else f.blocks + block)
                             }
                         },
-                        label = { Text(stringResource(R.string.ps_block_fmt, block)) },
                     )
                 }
             }
@@ -1095,48 +1750,59 @@ fun FilterSheet(
                     ElementPhase.UNKNOWN,
                 ).forEach { phase ->
                     val active = phase in filters.phases
-                    ExpressiveFilterChip(
+                    ExpressiveMorphChip(
+                        label = phaseLabelRes(phase),
                         selected = active,
+                        showCheckWhenSelected = true,
                         onClick = {
                             onUpdateFilters { f ->
                                 f.copy(phases = if (active) f.phases - phase else f.phases + phase)
                             }
                         },
-                        label = { Text(phaseLabelRes(phase)) },
                     )
                 }
             }
 
             SettingGroup(stringResource(R.string.ps_special_properties)) {
-                ExpressiveFilterChip(
+                ExpressiveMorphChip(
+                    label = stringResource(R.string.ps_radioactive_only),
                     selected = filters.radioactiveOnly,
+                    showCheckWhenSelected = true,
                     onClick = { onUpdateFilters { it.copy(radioactiveOnly = !it.radioactiveOnly) } },
-                    label = { Text(stringResource(R.string.ps_radioactive_only)) },
                 )
-                ExpressiveFilterChip(
+                ExpressiveMorphChip(
+                    label = stringResource(R.string.ps_natural_only),
                     selected = filters.naturalOnly,
+                    showCheckWhenSelected = true,
                     onClick = { onUpdateFilters { it.copy(naturalOnly = !it.naturalOnly, syntheticOnly = false) } },
-                    label = { Text(stringResource(R.string.ps_natural_only)) },
                 )
-                ExpressiveFilterChip(
+                ExpressiveMorphChip(
+                    label = stringResource(R.string.ps_synthetic_only),
                     selected = filters.syntheticOnly,
+                    showCheckWhenSelected = true,
                     onClick = { onUpdateFilters { it.copy(syntheticOnly = !it.syntheticOnly, naturalOnly = false) } },
-                    label = { Text(stringResource(R.string.ps_synthetic_only)) },
                 )
-                ExpressiveFilterChip(
+                ExpressiveMorphChip(
+                    label = stringResource(R.string.ps_saved_count_fmt, savedCount),
                     selected = filters.savedOnly,
+                    showCheckWhenSelected = true,
                     onClick = { onUpdateFilters { it.copy(savedOnly = !it.savedOnly) } },
-                    label = { Text(stringResource(R.string.ps_saved_count_fmt, savedCount)) },
                 )
             }
 
-            Text(
-                text = if (matchCount == 1) stringResource(R.string.ps_elements_match_one) else stringResource(R.string.ps_elements_match_many, matchCount),
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = if (matchCount == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.ps_done_button))
+                AnimatedContent(
+                    targetState = matchCount,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "filterMatchCountCta",
+                ) { cnt ->
+                    Text(
+                        when (cnt) {
+                            1 -> stringResource(R.string.ps_apply_matches_one)
+                            else -> stringResource(R.string.ps_apply_matches_fmt, cnt)
+                        },
+                    )
+                }
             }
         }
     }
@@ -1155,7 +1821,7 @@ private fun SettingGroup(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun LegendPill(label: String, container: Color, content: Color) {
-    Surface(shape = RoundedCornerShape(10.dp), color = container) {
+    Surface(shape = RoundedCornerShape(12.dp), color = container) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
