@@ -102,9 +102,9 @@ private fun shapeToGlassCorners(shape: Shape, density: androidx.compose.ui.unit.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Glass Card
-// Uses single-pass liquidGlassTile by default so scrolling containers never
-// lift into the MaterialGlass overlay. Set `floating = true` strictly for
-// pinned/floating overlays inside a GlassScope.
+// Uses real MaterialGlass (`GlassScope.glass`) when `floating = true` inside a
+// GlassScope; otherwise renders a clean Material 3 tonal Surface with zero fake
+// frosted sheen or rim strokes.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -140,11 +140,15 @@ fun GlassCard(
     val isDark = LocalIsDarkTheme.current
     val density = LocalDensity.current
 
-    if (!liquidGlassEnabled || performanceMode) {
+    if (!liquidGlassEnabled || performanceMode || !floating || backdrop == null) {
         Surface(
             modifier = modifier,
             shape = shape,
-            color = if (tint.isSpecified) tint else MaterialTheme.colorScheme.surfaceContainerLow,
+            color = if (tint.isSpecified && tint != Color.Transparent) {
+                tint
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
         ) {
             Column(content = content)
         }
@@ -152,31 +156,15 @@ fun GlassCard(
     }
 
     val resolvedTint = if (tint.isSpecified) tint else liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha)
-
-    if (floating && backdrop != null) {
-        val corners = shapeToGlassCorners(shape, density, 16.dp)
-        val appearance = config.toGlassAppearance().sizedFor(96.dp)
-        Column(
-            modifier = modifier
-                .glassInScope(
-                    scope = backdrop,
-                    corners = corners,
-                    tint = resolvedTint,
-                    appearance = appearance,
-                )
-                .clip(shape),
-            content = content,
-        )
-        return
-    }
-
-    val cornerShape = shape as? CornerBasedShape ?: RoundedCornerShape(16.dp)
+    val corners = shapeToGlassCorners(shape, density, 16.dp)
+    val appearance = config.toGlassAppearance().sizedFor(96.dp)
     Column(
         modifier = modifier
-            .liquidGlassTile(
-                shape = cornerShape,
+            .glassInScope(
+                scope = backdrop,
+                corners = corners,
                 tint = resolvedTint,
-                shadowRadius = 4.dp,
+                appearance = appearance,
             )
             .clip(shape),
         content = content,
@@ -184,7 +172,7 @@ fun GlassCard(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Glass Settings Row (single-pass frosted tile — never lifts scrolling rows)
+// Glass Settings Row (clean Material 3 tonal surface)
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -194,29 +182,10 @@ fun GlassSettingsRow(
     shape: CornerBasedShape = RoundedCornerShape(16.dp),
     content: @Composable () -> Unit,
 ) {
-    val config = LocalLiquidGlassConfig.current
-    val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val isDark = LocalIsDarkTheme.current
-
-    if (!LocalLiquidGlassEnabled.current || backdrop == null || performanceMode) {
-        Surface(
-            modifier = modifier,
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            content()
-        }
-        return
-    }
-
-    Box(
-        modifier = modifier
-            .liquidGlassTile(
-                shape = shape,
-                tint = liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha),
-                shadowRadius = null,
-            )
-            .clip(shape),
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         content()
     }
@@ -224,7 +193,7 @@ fun GlassSettingsRow(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Liquid Glass Dialog Container
-// Dialogs live in separate windows, so render a high-contrast frosted surface.
+// Dialogs live in separate windows, so render a clean Material 3 Surface.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -234,21 +203,12 @@ fun LiquidGlassDialogContainer(
     shape: CornerBasedShape = RoundedCornerShape(28.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val config = LocalLiquidGlassConfig.current
-    val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    val isDark = LocalIsDarkTheme.current
-    val containerAlpha = if (performanceMode) 0.98f else config.tintAlpha.coerceIn(0.84f, 0.96f)
-    val baseColor = if (isDark) Color(0xFF141822) else Color(0xFFFAFAFA)
-    val containerColor = baseColor.copy(alpha = containerAlpha)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.65f)
-
     Surface(
         modifier = modifier,
         shape = shape,
-        color = containerColor,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 6.dp,
-        shadowElevation = if (performanceMode) 0.dp else 12.dp,
-        border = if (performanceMode || backdrop == null) null else BorderStroke(1.dp, borderColor),
+        shadowElevation = 0.dp,
     ) {
         Column(content = content)
     }
@@ -310,10 +270,9 @@ fun LiquidGlassChip(
             appearance = config.toGlassAppearance().sizedFor(32.dp),
         )
     } else {
-        Modifier.liquidGlassTile(
+        Modifier.background(
+            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = CircleShape,
-            tint = chipTint,
-            shadowRadius = null,
         )
     }
 
@@ -348,9 +307,8 @@ fun LiquidGlassChip(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Applies MaterialGlass when `floating == true` and an active [GlassScope] is
- * present; otherwise applies the lightweight single-pass [liquidGlassTile] so
- * scrolling cards/rows/sheets stay fast and never suffer overlay z-order issues.
+ * Applies real MaterialGlass when `floating == true` and an active [GlassScope]
+ * is present; otherwise returns `this` unchanged (no fake frosted sheen).
  */
 @Composable
 fun Modifier.liquidGlassEffect(
@@ -364,84 +322,38 @@ fun Modifier.liquidGlassEffect(
 ): Modifier {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
-    if (!LocalLiquidGlassEnabled.current || performanceMode) return this
+    if (!LocalLiquidGlassEnabled.current || performanceMode || !floating || backdrop == null) return this
     val isDark = LocalIsDarkTheme.current
     val resolvedTint = if (tint.isSpecified) tint else liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha)
-
-    if (floating && backdrop != null) {
-        val density = LocalDensity.current
-        val corners = shapeToGlassCorners(shape, density, 16.dp)
-        val appearance = config.copy(refractionDp = (config.refractionDp * refractionFactor).coerceIn(4f, 36f))
-            .toGlassAppearance()
-            .sizedFor(56.dp)
-        return this.glassInScope(
-            scope = backdrop,
-            corners = corners,
-            tint = resolvedTint,
-            appearance = appearance,
-        )
-    }
-
-    return this.liquidGlassTile(
-        shape = shape,
+    val density = LocalDensity.current
+    val corners = shapeToGlassCorners(shape, density, 16.dp)
+    val appearance = config.copy(refractionDp = (config.refractionDp * refractionFactor).coerceIn(4f, 36f))
+        .toGlassAppearance()
+        .sizedFor(56.dp)
+    return this.glassInScope(
+        scope = backdrop,
+        corners = corners,
         tint = resolvedTint,
-        shadowRadius = if (shadowRadius > 0.dp) shadowRadius.coerceAtMost(8.dp) else null,
+        appearance = appearance,
     )
 }
 
 /**
- * Compact single-pass liquid glass surface for dense, small, or scrolling
- * elements — keycaps, chips, badges, segmented controls, and list tiles.
- * Zero offscreen layers and zero runtime shaders.
+ * Compatibility modifier: renders a clean flat background fill without the
+ * legacy frosted sheen gradient, fake rim stroke, or sticker drop shadow.
+ * Retained so callers that set `Color.Transparent` on their host Surface keep
+ * their intended background fill.
  */
 @Composable
 fun Modifier.liquidGlassTile(
     shape: CornerBasedShape,
     tint: Color,
-    rimColor: Color = Color.White.copy(alpha = if (LocalIsDarkTheme.current) 0.26f else 0.62f),
-    shadowRadius: Dp? = 3.dp,
-    sheenAlpha: Float = if (LocalIsDarkTheme.current) 0.10f else 0.26f,
+    rimColor: Color = Color.Transparent,
+    shadowRadius: Dp? = null,
+    sheenAlpha: Float = 0f,
 ): Modifier {
     if (!LocalLiquidGlassEnabled.current) return this
-    val dark = LocalIsDarkTheme.current
-    val shadeAlpha = if (dark) 0.18f else 0.05f
-    val edgeAlpha = if (dark) 0.22f else 0.09f
-    var tile = this
-    if (shadowRadius != null) {
-        tile = tile.shadow(
-            elevation = shadowRadius,
-            shape = shape,
-            clip = false,
-            ambientColor = Color.Black.copy(alpha = 0.10f),
-            spotColor = Color.Black.copy(alpha = 0.16f),
-        )
-    }
-    return tile
-        .background(color = tint, shape = shape)
-        .background(
-            brush = Brush.verticalGradient(
-                0f to Color.White.copy(alpha = sheenAlpha),
-                0.42f to Color.Transparent,
-                0.72f to Color.Transparent,
-                1f to Color.Black.copy(alpha = shadeAlpha),
-            ),
-            shape = shape,
-        )
-        .drawWithContent {
-            drawContent()
-            if (rimColor.alpha > 0f) {
-                drawOutline(
-                    outline = shape.createOutline(size, layoutDirection, this),
-                    brush = Brush.verticalGradient(
-                        0f to rimColor,
-                        0.40f to rimColor.copy(alpha = rimColor.alpha * 0.32f),
-                        0.58f to Color.Black.copy(alpha = edgeAlpha * 0.55f),
-                        1f to Color.Black.copy(alpha = edgeAlpha),
-                    ),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-            }
-        }
+    return this.background(color = tint, shape = shape)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -519,12 +431,6 @@ fun LiquidGlassIconButton(
     }
 
     val cornerShape = shape as? CornerBasedShape ?: CircleShape
-    val iconSurface = if (isDark) {
-        Color(0xFF141822).copy(alpha = config.tintAlpha.coerceIn(0.20f, 0.42f))
-    } else {
-        Color.White.copy(alpha = 0.28f)
-    }
-
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = size, minHeight = size)
@@ -534,7 +440,7 @@ fun LiquidGlassIconButton(
                 if (!enabled) disabled()
             }
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .liquidGlassTile(shape = cornerShape, tint = iconSurface, shadowRadius = 3.dp)
+            .background(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = cornerShape)
             .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
