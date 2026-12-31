@@ -173,8 +173,7 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
-    // backdrop-android 2.0.2 requires compiling against API 37.2 or later
-    // (checkDebugAarMetadata enforces the library's declared compileSdk).
+    // Retained for Android 17 RenderNode.setBackdropRenderEffect readiness.
     compileSdkMinor = 2
 }
 
@@ -196,9 +195,7 @@ configurations.all {
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
-    // ── Liquid Glass (Apache 2.0, compatible with GPL-3.0) ──────────────────
-    implementation("io.github.kyant0:backdrop-android:2.0.2")
-    implementation("io.github.kyant0:shapes-android:1.2.1")
+    // ── Liquid Glass: MaterialGlass engine (MIT, ported in-tree) ───────────
 
     implementation(libs.androidx.core.ktx)
     // DocumentFile is used directly (MusicRepository, VoiceRecorderViewModel)
