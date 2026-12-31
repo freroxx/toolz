@@ -53,12 +53,15 @@ val LocalVibrationManager = staticCompositionLocalOf<VibrationManager?> { null }
 val LocalShowTopAppBarDescriptions = staticCompositionLocalOf { false }
 val LocalAppFontFamily = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val ToolzExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),
-    small = RoundedCornerShape(20.dp),
-    medium = RoundedCornerShape(28.dp),
-    large = RoundedCornerShape(36.dp),
-    extraLarge = RoundedCornerShape(48.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+    largeIncreased = RoundedCornerShape(32.dp),
+    extraLargeIncreased = RoundedCornerShape(36.dp),
 )
 
 val BouncyShape = RoundedCornerShape(32.dp)
@@ -429,8 +432,8 @@ fun ToolzTheme(
         LocalAppFontFamily provides appFontFamily,
         com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled provides liquidGlassModeEnabled
     ) {
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-        MaterialTheme(
+        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
             shapes = ToolzExpressiveShapes,
             typography = resolvedTypography,
