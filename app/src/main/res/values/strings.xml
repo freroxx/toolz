@@ -7535,4 +7535,25 @@
     <string name="ps_flashcard_flip_hint">Tap card to flip</string>
     <string name="ps_flashcard_shells_fmt">Shells: %1$s</string>
     <string name="ps_trends_area_toggle">Area</string>
+    <string name="ps_view_grid_label">Grid</string>
+    <string name="ps_view_list_label">List</string>
+    <string name="ps_cat_alkali">Alkali Metal</string>
+    <string name="ps_cat_alkaline_earth">Alkaline Earth Metal</string>
+    <string name="ps_cat_transition">Transition Metal</string>
+    <string name="ps_cat_post_transition">Post-Transition Metal</string>
+    <string name="ps_cat_metalloid">Metalloid</string>
+    <string name="ps_cat_nonmetal">Reactive Nonmetal</string>
+    <string name="ps_cat_halogen">Halogen</string>
+    <string name="ps_cat_noble_gas">Noble Gas</string>
+    <string name="ps_cat_lanthanide">Lanthanide</string>
+    <string name="ps_cat_actinide">Actinide</string>
+    <string name="ps_f_row_label">f-row</string>
+    <string name="ps_block_group_fmt">%1$s-block, %2$s</string>
+    <string name="ps_block_chip_fmt">%1$s-block</string>
+    <string name="ps_mass_contribution_fmt">%1$s g/mol contribution</string>
+    <string name="ps_display_preview_line1_fmt">Fe  Iron  |  %1$s  |  Melt %2$s</string>
+    <string name="ps_display_preview_line2_fmt">%1$s detail  |  %2$s tile  |  %3$s</string>
+    <string name="ps_trends_avg_fmt">Avg %1$s %2$s</string>
+    <string name="ps_trends_above_avg_fmt">+%1$d%% vs avg</string>
+    <string name="ps_trends_below_avg_fmt">-%1$d%% vs avg</string>
 </resources>
