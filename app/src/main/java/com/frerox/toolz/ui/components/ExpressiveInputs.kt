@@ -22,6 +22,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -29,7 +30,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -41,7 +41,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
+import com.frerox.toolz.ui.liquidglass.components.GlassSlider
+import com.frerox.toolz.ui.liquidglass.components.GlassToggle
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.ToolzTheme
 
@@ -54,25 +57,23 @@ fun ExpressiveSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    floatingGlass: Boolean = false,
 ) {
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val performanceMode = LocalPerformanceMode.current
+    val reducedMotion = rememberReducedMotionEnabled()
+    val noMotion = performanceMode || reducedMotion
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-    val isDark = isSystemInDarkTheme()
-    val switchSurfaceArgb = if (isDark) 0xFF1C1B1F.toInt() else 0xFFFFFBFE.toInt()
-    val effectiveBackdrop = if (liquidGlassEnabled && !performanceMode) {
-        backdrop ?: com.kyant.backdrop.backdrops.rememberCanvasBackdrop {
-            drawRect(Color(switchSurfaceArgb))
-        }
-    } else null
 
-    if (liquidGlassEnabled && !performanceMode && effectiveBackdrop != null) {
-        com.kyant.backdrop.catalog.components.LiquidToggle(
-            selected = { checked },
-            onSelect = onCheckedChange,
-            backdrop = effectiveBackdrop,
-            modifier = modifier
-        )
+    if (floatingGlass && liquidGlassEnabled && !noMotion && backdrop != null) {
+        with(backdrop) {
+            GlassToggle(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = modifier,
+                enabled = enabled,
+            )
+        }
         return
     }
 
@@ -89,8 +90,8 @@ fun ExpressiveSwitch(
     
     val thumbOffset by animateDpAsState(
         targetValue = targetOffset,
-        animationSpec = if (performanceMode) {
-            tween(120)
+        animationSpec = if (noMotion) {
+            snap()
         } else {
             spring(
                 dampingRatio = 0.6f,
@@ -104,7 +105,7 @@ fun ExpressiveSwitch(
     val thumbWidthMultiplier = if (isActivelyInteracting) 1.25f else 1.0f
     val thumbWidth by animateDpAsState(
         targetValue = 24.dp * thumbWidthMultiplier,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+        animationSpec = if (noMotion) snap() else spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
         label = "ExpressiveSwitchThumbWidth"
     )
 
@@ -198,44 +199,26 @@ fun ExpressiveSlider(
         thumbColor = MaterialTheme.colorScheme.primary,
     ),
     isPlaying: Boolean = false,
+    floatingGlass: Boolean = false,
 ) {
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val performanceMode = LocalPerformanceMode.current
+    val reducedMotion = rememberReducedMotionEnabled()
+    val noMotion = performanceMode || reducedMotion
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-
-    // Use theme-aware surface color for the canvas backdrop fallback
-    val isDark = isSystemInDarkTheme()
-    val surfaceArgb = if (isDark) 0xFF1C1B1F.toInt() else 0xFFFFFBFE.toInt()
-    val effectiveBackdrop = if (liquidGlassEnabled && !performanceMode) {
-        backdrop ?: com.kyant.backdrop.backdrops.rememberCanvasBackdrop {
-            drawRect(Color(surfaceArgb))
-        }
-    } else null
 
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
 
-    if (liquidGlassEnabled && !performanceMode && effectiveBackdrop != null) {
-        // LiquidSlider needs 20dp horizontal padding so the 40dp-wide thumb doesn't clip at edges.
-        // We also ensure a minimum height of 44dp so touch targets are always reachable.
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            com.kyant.backdrop.catalog.components.LiquidSlider(
+    if (floatingGlass && liquidGlassEnabled && !noMotion && backdrop != null) {
+        with(backdrop) {
+            GlassSlider(
                 value = value,
                 onValueChange = currentOnValueChange,
                 onValueChangeFinished = currentOnValueChangeFinished,
                 valueRange = valueRange,
-                visibilityThreshold = (valueRange.endInclusive - valueRange.start) / 1000f,
-                backdrop = effectiveBackdrop,
-                // The glass path used to ignore `enabled`, leaving disabled
-                // sliders draggable. Forward it (and keep the edge padding so
-                // the scaled thumb never clips into the parent card).
                 enabled = enabled,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                modifier = modifier.padding(horizontal = 4.dp),
             )
         }
         return
@@ -271,8 +254,8 @@ fun ExpressiveSlider(
         thumb = { _ ->
             val isPressed by interactionSource.collectIsPressedAsState()
             val scale by animateFloatAsState(
-                targetValue = if (isPressed) 1.4f else 1f,
-                animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+                targetValue = if (isPressed && !noMotion) 1.32f else 1f,
+                animationSpec = if (noMotion) snap() else spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
                 label = "slider_thumb_scale"
             )
 
@@ -322,8 +305,10 @@ fun ExpressiveSearchField(
     } else colors
 
     val fieldModifier = if (liquidGlassEnabled) {
-        modifier.liquidGlassEffect(
+        modifier.liquidGlassTile(
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f),
+            shadowRadius = 2.dp,
         )
     } else modifier
 

@@ -42,12 +42,16 @@ import com.frerox.toolz.data.dashboard.DashboardIconCatalog
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.components.GlassFabMenu
+import com.frerox.toolz.ui.liquidglass.components.GlassFabMenuItem
+import com.frerox.toolz.ui.liquidglass.components.GlassFabSize
+import com.frerox.toolz.ui.liquidglass.engine.GlassCorners
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
+import com.frerox.toolz.ui.liquidglass.engine.glassInScope
+import com.frerox.toolz.ui.liquidglass.engine.sizedFor
+import com.frerox.toolz.ui.liquidglass.engine.toGlassAppearance
 import com.frerox.toolz.ui.screens.time.isPillVisible
 import com.frerox.toolz.ui.screens.time.isPillVisible as isPomodoroPillVisible
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.highlight.HighlightStyle
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -82,11 +86,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.ToolzTheme
@@ -112,44 +111,13 @@ fun ExpressiveNavigationBar(
     // below also makes the container opaque via containerColor.
     val glassPerformanceMode = performanceMode || config.performanceMode
     val barModifier = if (liquidGlass && backdrop != null && !glassPerformanceMode) {
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val barShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        val blurRadius = (config.blurRadiusDp * 0.6f).coerceIn(1f, 12f)
-        val refraction = config.refractionDp.coerceIn(4f, 32f)
-        val barTintAlpha = config.tintAlpha
-        // Rebuild only when the material inputs change. Re-creating the
-        // drawBackdrop node on every recomposition re-records its offscreen
-        // layer, which made the always-on navigation bar a steady frame cost.
-        val glassModifier = remember(backdrop, blurRadius, refraction, barTintAlpha, barShape, containerColor, density) {
-            val blurPx = with(density) { blurRadius.dp.toPx() }
-            val lensHeight = with(density) { (refraction * 0.6f).dp.toPx() }
-            val lensAmount = with(density) { refraction.dp.toPx() }
-            Modifier.drawBackdrop(
-                backdrop = backdrop,
-                shape = { barShape },
-                effects = {
-                    vibrancy()
-                    blur(blurPx)
-                    lens(
-                        refractionHeight = lensHeight,
-                        refractionAmount = lensAmount,
-                        depthEffect = false,
-                        chromaticAberration = false,
-                    )
-                },
-                highlight = {
-                    Highlight(
-                        style = com.kyant.backdrop.highlight.HighlightStyle.Default(
-                            color = Color.White.copy(alpha = 0.55f),
-                            angle = 90f,
-                            falloff = 1.8f,
-                        )
-                    )
-                },
-                onDrawSurface = { drawRect(containerColor.copy(alpha = barTintAlpha)) }
-            )
-        }
-        modifier.then(glassModifier)
+        val barAppearance = config.toGlassAppearance().sizedFor(80.dp)
+        modifier.glassInScope(
+            scope = backdrop,
+            corners = GlassCorners(topStart = 28.dp, topEnd = 28.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            tint = containerColor.copy(alpha = config.tintAlpha.coerceIn(0.45f, 0.85f)),
+            appearance = barAppearance,
+        )
     } else {
         modifier
     }
@@ -344,7 +312,7 @@ fun ToolzFloatingToolbar(
     onHomeSelected: (String) -> Unit,
     onOpenHomeManager: () -> Unit = {},
     modifier: Modifier = Modifier,
-    backdropOverride: Backdrop? = null,
+    backdropOverride: GlassScope? = null,
     // Universal Pill Props
     musicState: com.frerox.toolz.ui.screens.media.MusicUiState? = null,
     musicViewModel: com.frerox.toolz.ui.screens.media.MusicPlayerViewModel? = null,
@@ -638,44 +606,19 @@ fun ToolzFloatingToolbar(
     )
 
     val surfaceModifier = if (useLiquidGlass && activeBackdrop != null) {
-        val effBlur = glassConfig.blurRadiusDp.coerceIn(2f, 20f)
-        val effRefract = glassConfig.refractionDp.coerceIn(4f, 32f)
+        val baseTint = if (isDarkSurface) {
+            Color(0xFF141822).copy(alpha = (glassConfig.tintAlpha * 1.15f).coerceIn(0.22f, 0.52f))
+        } else {
+            Color.White.copy(alpha = (glassConfig.tintAlpha * 0.90f).coerceIn(0.20f, 0.45f))
+        }
+        val blendedTint = androidx.compose.ui.graphics.lerp(baseTint, animatedGlassTint.copy(alpha = baseTint.alpha), 0.25f)
+        val pillAppearance = glassConfig.toGlassAppearance(lightAngleDeg = gravityAngle).sizedFor(64.dp)
         baseModifier
-            .drawBackdrop(
-                backdrop = activeBackdrop,
-                shape = { toolbarShape },
-                effects = {
-                    vibrancy()
-                    blur(effBlur.dp.toPx())
-                    lens(
-                        refractionHeight = (effRefract * 0.6f).dp.toPx(),
-                        refractionAmount = effRefract.dp.toPx(),
-                        depthEffect = true,
-                        chromaticAberration = true,
-                    )
-                },
-                highlight = {
-                    Highlight(
-                        style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (isDarkSurface) 0.38f else 0.65f),
-                            angle = gravityAngle,
-                            falloff = 1.4f,
-                        )
-                    )
-                },
-                shadow = { Shadow(radius = 16.dp, color = Color.Black.copy(alpha = 0.20f)) },
-                innerShadow = {
-                    InnerShadow(radius = 3.dp, color = Color.White.copy(alpha = if (isDarkSurface) 0.14f else 0.22f))
-                },
-                onDrawSurface = {
-                    val baseTint = if (isDarkSurface) {
-                        Color(0xFF141822).copy(alpha = (glassConfig.tintAlpha * 1.15f).coerceIn(0.18f, 0.44f))
-                    } else {
-                        Color.White.copy(alpha = (glassConfig.tintAlpha * 0.88f).coerceIn(0.16f, 0.38f))
-                    }
-                    drawRect(baseTint)
-                    drawRect(animatedGlassTint)
-                },
+            .glassInScope(
+                scope = activeBackdrop,
+                corners = GlassCorners(32.dp),
+                tint = blendedTint,
+                appearance = pillAppearance,
             )
             .then(
                 if (effectiveBorderActive || effectiveBorderPaused) {
@@ -1000,6 +943,33 @@ fun ExpressiveFabMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptic = rememberToolzHapticFeedback()
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val glassScope = LocalLiquidGlassBackdrop.current
+    val performanceMode = LocalPerformanceMode.current || LocalLiquidGlassConfig.current.performanceMode
+
+    if (liquidGlass && glassScope != null && !performanceMode) {
+        with(glassScope) {
+            GlassFabMenu(
+                expanded = expanded,
+                onExpandedChange = { expanded = it },
+                modifier = modifier,
+                fabSize = GlassFabSize.Baseline,
+                fabContentDescription = contentDescription ?: "Toggle menu",
+            ) {
+                items.take(6).forEach { item ->
+                    GlassFabMenuItem(
+                        onClick = {
+                            expanded = false
+                            item.third()
+                        },
+                        icon = { Icon(item.second, contentDescription = null) },
+                        text = { Text(text = item.first) },
+                    )
+                }
+            }
+        }
+        return
+    }
 
     FloatingActionButtonMenu(
         modifier = modifier,

@@ -182,7 +182,7 @@ fun ExpressiveTopAppBar(
         title = {
             Text(
                 text = title,
-                style = LocalTextStyle.current.copy(fontWeight = FontWeight.Black),
+                style = MaterialTheme.typography.titleLargeEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -232,6 +232,8 @@ fun ToolzHorizontalFloatingToolbar(
     val toolbarModifier = if (liquidGlassEnabled) {
         modifier.liquidGlassEffect(
             shape = RoundedCornerShape(32.dp),
+            tint = containerColor.copy(alpha = 0.72f),
+            floating = true,
         )
     } else modifier
 
@@ -288,6 +290,8 @@ fun ToolzVerticalFloatingToolbar(
     val toolbarModifier = if (liquidGlassEnabled) {
         modifier.liquidGlassEffect(
             shape = RoundedCornerShape(32.dp),
+            tint = containerColor.copy(alpha = 0.72f),
+            floating = true,
         )
     } else modifier
 

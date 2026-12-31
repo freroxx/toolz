@@ -55,30 +55,24 @@ fun ExpressiveCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(32.dp),
+    shape: Shape = RoundedCornerShape(24.dp),
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     elevation: Dp = 2.dp,
     border: BorderStroke? = null,
     compactGlass: Boolean = false,
+    floatingGlass: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val performanceMode = LocalPerformanceMode.current
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-    // Fallback canvas must follow the *app* theme, not the system setting:
-    // a forced-light skin on a dark system (or vice versa) otherwise painted
-    // glass over the opposite surface and inverted card text against it.
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    // Compact tiles do not touch the backdrop at all, so they stay available in
-    // performance mode where the full refraction path is disabled.
-    val useCompactGlass = liquidGlassEnabled && compactGlass
-    val useFullGlass = liquidGlassEnabled && !performanceMode && !compactGlass
-    val effectiveBackdrop = if (useFullGlass) {
-        backdrop ?: com.kyant.backdrop.backdrops.rememberCanvasBackdrop {
-            drawRect(surfaceColor)
-        }
-    } else null
+    // Scrolling cards NEVER lift into the MaterialGlass overlay; they use the
+    // lightweight single-pass liquidGlassTile sheen when glass is enabled, or
+    // crisp M3 tonal surfaces otherwise. Only explicitly pinned overlays pass
+    // floatingGlass = true.
+    val useFloatingGlass = floatingGlass && liquidGlassEnabled && !performanceMode && backdrop != null
+    val useTileGlass = !useFloatingGlass && liquidGlassEnabled && (compactGlass || !performanceMode)
     val clickModifier = if (enabled) {
         Modifier.bouncyClick(
             enabled = enabled,
@@ -87,21 +81,31 @@ fun ExpressiveCard(
         )
     } else Modifier
     val glassContent: @Composable ColumnScope.() -> Unit = {
-        // The glass paths paint no surface, so re-provide the requested ink
-        // colour instead of silently inheriting the parent's.
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             content()
         }
     }
 
-    if (useCompactGlass) {
-        val cornerShape = shape as? CornerBasedShape ?: RoundedCornerShape(28.dp)
+    if (useFloatingGlass) {
+        val glassBorder = border ?: BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+        com.frerox.toolz.ui.liquidglass.GlassCard(
+            backdrop = backdrop,
+            modifier = modifier
+                .then(clickModifier)
+                .border(glassBorder, shape),
+            shape = shape,
+            tint = containerColor.copy(alpha = 0.24f),
+            floating = true,
+            content = glassContent
+        )
+    } else if (useTileGlass) {
+        val cornerShape = shape as? CornerBasedShape ?: RoundedCornerShape(24.dp)
         Box(
             modifier = modifier
                 .then(clickModifier)
                 .liquidGlassTile(
                     shape = cornerShape,
-                    tint = containerColor.copy(alpha = 0.22f),
+                    tint = containerColor.copy(alpha = if (compactGlass) 0.22f else 0.34f),
                     rimColor = if (border != null) {
                         Color.Transparent
                     } else {
@@ -113,17 +117,6 @@ fun ExpressiveCard(
         ) {
             Column(content = glassContent)
         }
-    } else if (useFullGlass && effectiveBackdrop != null) {
-        val glassBorder = border ?: BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
-        com.frerox.toolz.ui.liquidglass.GlassCard(
-            backdrop = effectiveBackdrop,
-            modifier = modifier
-                .then(clickModifier)
-                .border(glassBorder, shape),
-            shape = shape,
-            tint = containerColor.copy(alpha = 0.12f),
-            content = glassContent
-        )
     } else {
         Surface(
             modifier = modifier.then(clickModifier),
@@ -142,12 +135,13 @@ fun ExpressiveCard(
 @Composable
 fun ExpressiveCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(32.dp),
+    shape: Shape = RoundedCornerShape(24.dp),
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     elevation: Dp = 2.dp,
     border: BorderStroke? = null,
     compactGlass: Boolean = false,
+    floatingGlass: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     ExpressiveCard(
@@ -160,6 +154,7 @@ fun ExpressiveCard(
         elevation = elevation,
         border = border,
         compactGlass = compactGlass,
+        floatingGlass = floatingGlass,
         content = content
     )
 }

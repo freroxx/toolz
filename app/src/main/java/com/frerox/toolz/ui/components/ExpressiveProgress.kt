@@ -58,7 +58,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.ToolzTheme
 import kotlinx.coroutines.launch
@@ -75,6 +76,17 @@ fun ExpressiveLoadingWheel(
     color: Color = MaterialTheme.colorScheme.primary,
     contentDesc: String = "Loading",
 ) {
+    val noMotion = LocalPerformanceMode.current || rememberReducedMotionEnabled()
+    if (noMotion) {
+        CircularProgressIndicator(
+            modifier = modifier
+                .size(40.dp)
+                .semantics { contentDescription = contentDesc },
+            color = color,
+            strokeWidth = 3.dp,
+        )
+        return
+    }
     val infiniteTransition = rememberInfiniteTransition(label = "expressive_wheel")
     
     val startValue = if (LocalInspectionMode.current) 0F else 1F
@@ -154,7 +166,11 @@ fun ExpressiveLoadingIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val performanceMode = LocalPerformanceMode.current
+    val performanceMode = LocalPerformanceMode.current || rememberReducedMotionEnabled()
+    if (performanceMode) {
+        CircularProgressIndicator(modifier = modifier.size(36.dp), color = color, strokeWidth = 3.dp)
+        return
+    }
     val infiniteTransition = rememberInfiniteTransition(label = "loading_expressive")
     
     val rotation by infiniteTransition.animateFloat(
@@ -215,7 +231,7 @@ fun ExpressivePulseIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val performanceMode = LocalPerformanceMode.current
+    val performanceMode = LocalPerformanceMode.current || rememberReducedMotionEnabled()
     val infiniteTransition = rememberInfiniteTransition(label = "pulseIndicator")
     val outerScale by if (performanceMode) {
         remember { mutableFloatStateOf(1f) }
@@ -274,11 +290,23 @@ fun ExpressiveTypingDots(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
+    val noMotion = LocalPerformanceMode.current || rememberReducedMotionEnabled()
     Row(
         modifier = modifier.padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (noMotion) {
+            repeat(3) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .graphicsLayer { alpha = 0.7f }
+                        .background(color, androidx.compose.foundation.shape.CircleShape),
+                )
+            }
+            return@Row
+        }
         val infiniteTransition = rememberInfiniteTransition(label = "typing")
         
         repeat(3) { i ->
@@ -384,7 +412,7 @@ fun ToolzWavyLinearProgressIndicator(
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     strokeCap: StrokeCap = StrokeCap.Butt,
 ) {
-    val performanceMode = LocalPerformanceMode.current
+    val performanceMode = LocalPerformanceMode.current || rememberReducedMotionEnabled()
     if (performanceMode) {
         LinearProgressIndicator(
             modifier = modifier,
@@ -411,7 +439,7 @@ fun ToolzWavyLinearProgressIndicator(
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     strokeCap: StrokeCap = StrokeCap.Butt,
 ) {
-    val performanceMode = LocalPerformanceMode.current
+    val performanceMode = LocalPerformanceMode.current || rememberReducedMotionEnabled()
     if (performanceMode) {
         LinearProgressIndicator(
             progress = progress,
@@ -439,7 +467,7 @@ fun ToolzWavyCircularProgressIndicator(
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     strokeCap: StrokeCap = StrokeCap.Butt,
 ) {
-    val performanceMode = LocalPerformanceMode.current
+    val performanceMode = LocalPerformanceMode.current || rememberReducedMotionEnabled()
     if (performanceMode) {
         CircularProgressIndicator(
             modifier = modifier,
@@ -466,7 +494,7 @@ fun ToolzWavyCircularProgressIndicator(
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     strokeCap: StrokeCap = StrokeCap.Butt,
 ) {
-    val performanceMode = LocalPerformanceMode.current
+    val performanceMode = LocalPerformanceMode.current || rememberReducedMotionEnabled()
     if (performanceMode) {
         CircularProgressIndicator(
             progress = progress,
@@ -628,10 +656,10 @@ fun MorphingStatusPill(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
 
     val pillModifier = if (liquidGlassEnabled) {
-        modifier.liquidGlassEffect(
+        modifier.liquidGlassTile(
             shape = androidx.compose.foundation.shape.CircleShape,
-            tint = if (isFilled) color.copy(alpha = 0.35f) else color.copy(alpha = 0.12f),
-            refractionFactor = 0.6f,
+            tint = if (isFilled) color.copy(alpha = 0.35f) else color.copy(alpha = 0.14f),
+            shadowRadius = null,
         )
     } else {
         modifier
