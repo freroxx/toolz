@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.ToolzTheme
@@ -653,24 +652,12 @@ fun MorphingStatusPill(
         label = "pillFg",
     )
 
-    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-
-    val pillModifier = if (liquidGlassEnabled) {
-        modifier.liquidGlassTile(
-            shape = androidx.compose.foundation.shape.CircleShape,
-            tint = if (isFilled) color.copy(alpha = 0.35f) else color.copy(alpha = 0.14f),
-            shadowRadius = null,
-        )
-    } else {
-        modifier
-    }
-
     Surface(
-        modifier = pillModifier,
+        modifier = modifier,
         shape = androidx.compose.foundation.shape.CircleShape,
-        color = if (liquidGlassEnabled) Color.Transparent else animatedBackground,
+        color = animatedBackground,
         contentColor = animatedContent,
-        border = if (isFilled || liquidGlassEnabled) null else androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.2f))
+        border = if (isFilled) null else androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.2f))
     ) {
         if (performanceMode) {
             PillRow(text = text, icon = icon)

@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.ToolzTheme
 
@@ -67,12 +66,10 @@ fun ExpressiveCard(
     val performanceMode = LocalPerformanceMode.current
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-    // Scrolling cards NEVER lift into the MaterialGlass overlay; they use the
-    // lightweight single-pass liquidGlassTile sheen when glass is enabled, or
-    // crisp M3 tonal surfaces otherwise. Only explicitly pinned overlays pass
-    // floatingGlass = true.
+    // Scrolling cards NEVER lift into the MaterialGlass overlay and never use
+    // legacy fake frosted sheen. Only explicitly pinned overlays pass
+    // floatingGlass = true for real MaterialGlass refraction.
     val useFloatingGlass = floatingGlass && liquidGlassEnabled && !performanceMode && backdrop != null
-    val useTileGlass = !useFloatingGlass && liquidGlassEnabled && (compactGlass || !performanceMode)
     val clickModifier = if (enabled) {
         Modifier.bouncyClick(
             enabled = enabled,
@@ -98,25 +95,6 @@ fun ExpressiveCard(
             floating = true,
             content = glassContent
         )
-    } else if (useTileGlass) {
-        val cornerShape = shape as? CornerBasedShape ?: RoundedCornerShape(24.dp)
-        Box(
-            modifier = modifier
-                .then(clickModifier)
-                .liquidGlassTile(
-                    shape = cornerShape,
-                    tint = containerColor.copy(alpha = if (compactGlass) 0.22f else 0.34f),
-                    rimColor = if (border != null) {
-                        Color.Transparent
-                    } else {
-                        Color.White.copy(alpha = 0.26f)
-                    },
-                    shadowRadius = 2.dp,
-                )
-                .then(if (border != null) Modifier.border(border, shape) else Modifier)
-        ) {
-            Column(content = glassContent)
-        }
     } else {
         Surface(
             modifier = modifier.then(clickModifier),

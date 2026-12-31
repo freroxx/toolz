@@ -43,7 +43,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.liquidglass.components.GlassSlider
 import com.frerox.toolz.ui.liquidglass.components.GlassToggle
-import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.ToolzTheme
@@ -295,22 +294,8 @@ fun ExpressiveSearchField(
     val haptic = rememberToolzHapticFeedback()
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
 
-    val effectiveColors = if (liquidGlassEnabled) {
-        TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            errorContainerColor = Color.Transparent,
-        )
-    } else colors
-
-    val fieldModifier = if (liquidGlassEnabled) {
-        modifier.liquidGlassTile(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f),
-            shadowRadius = 2.dp,
-        )
-    } else modifier
+    val effectiveColors = colors
+    val fieldModifier = modifier
 
     SearchBarDefaults.InputField(
         query = query,

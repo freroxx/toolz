@@ -53,7 +53,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.frerox.toolz.ui.liquidglass.components.GlassButtonGroup
-import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 
 /**
  * Expressive Button Group with overflow support.
@@ -142,38 +141,11 @@ fun ToolzConnectedButtonGroup(
                 },
                 modifier = Modifier.weight(1f)
                     .expressivePressScale(interactionSource, enabled)
-                    .liquidGlassTile(
-                        // Connected segments keep their own corner treatment in glass mode.
-                        shape = (shapes.shape as? CornerBasedShape) ?: RoundedCornerShape(8.dp),
-                        tint = if (checked) {
-                            scheme.secondaryContainer.copy(alpha = 0.44f)
-                        } else {
-                            scheme.surfaceContainerHigh.copy(alpha = 0.20f)
-                        },
-                        rimColor = if (checked) {
-                            scheme.onSecondaryContainer.copy(alpha = 0.26f)
-                        } else {
-                            Color.White.copy(alpha = 0.20f)
-                        },
-                        // One flush control, not a row of floating stickers.
-                        shadowRadius = null,
-                    )
                     .semantics { role = Role.RadioButton },
                 enabled = enabled,
                 interactionSource = interactionSource,
                 shapes = shapes,
-                colors = if (liquidGlassEnabled) {
-                    ToggleButtonDefaults.colors(
-                        containerColor = Color.Transparent,
-                        contentColor = scheme.onSurfaceVariant,
-                        disabledContainerColor = Color.Transparent,
-                        disabledContentColor = scheme.onSurfaceVariant.copy(alpha = 0.38f),
-                        checkedContainerColor = Color.Transparent,
-                        checkedContentColor = scheme.onSecondaryContainer,
-                    )
-                } else {
-                    ToggleButtonDefaults.colors()
-                },
+                colors = ToggleButtonDefaults.colors(),
             ) {
                 val hasIcons = unCheckedIcons.size > index && checkedIcons.size > index
                 if (hasIcons) {
