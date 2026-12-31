@@ -124,6 +124,8 @@ import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.screens.utils.ElementFilters
 import com.frerox.toolz.ui.screens.utils.QuizSessionState
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
@@ -308,10 +310,12 @@ private fun ToolHubTile(
         label = "hubIconScale",
     )
     val shape = RoundedCornerShape(corner)
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val isDark = LocalIsDarkTheme.current
 
     Surface(
         shape = shape,
-        color = containerColor,
+        color = if (liquidGlass) Color.Transparent else containerColor,
         modifier = modifier
             .heightIn(min = 136.dp)
             .graphicsLayer {
@@ -319,6 +323,16 @@ private fun ToolHubTile(
                 scaleY = scale
             }
             .clip(shape)
+            .then(
+                if (liquidGlass) {
+                    Modifier.liquidGlassTile(
+                        shape = shape,
+                        tint = containerColor.copy(alpha = if (isDark) 0.56f else 0.78f),
+                        rimColor = Color.White.copy(alpha = if (isDark) 0.24f else 0.50f),
+                        shadowRadius = null,
+                    )
+                } else Modifier,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -656,7 +670,12 @@ fun ElementComparisonSheet(
                         CompareBarRow(stringResource(R.string.ps_cmp_boil), element1.boilingPointK, element2.boilingPointK, PeriodicTableRepository.formatTemperature(element1.boilingPointK, tempUnit, element1.isThermalPredicted), PeriodicTableRepository.formatTemperature(element2.boilingPointK, tempUnit, element2.isThermalPredicted), animateBars)
                         CompareTextRow(stringResource(R.string.ps_cmp_phase_stp), element1.phaseStp, element2.phaseStp)
                         CompareTextRow(stringResource(R.string.ps_cmp_config), element1.electronConfig, element2.electronConfig)
-                        CompareTextRow(stringResource(R.string.ps_cmp_block_group), "${element1.block}-block, ${element1.group?.toString() ?: "f-row"}", "${element2.block}-block, ${element2.group?.toString() ?: "f-row"}")
+                        val fRow = stringResource(R.string.ps_f_row_label)
+                        CompareTextRow(
+                            stringResource(R.string.ps_cmp_block_group),
+                            stringResource(R.string.ps_block_group_fmt, element1.block, element1.group?.toString() ?: fRow),
+                            stringResource(R.string.ps_block_group_fmt, element2.block, element2.group?.toString() ?: fRow),
+                        )
                         CompareTextRow(stringResource(R.string.ps_cmp_discovery), element1.discoveryYearDisplay, element2.discoveryYearDisplay)
                         CompareTextRow(stringResource(R.string.ps_supply_risk_label), supplyRiskLabelRes(element1.supplyRisk), supplyRiskLabelRes(element2.supplyRisk), showDivider = false)
                     }
@@ -1002,7 +1021,7 @@ fun MolarMassSheet(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("${comp.element.name} × ${comp.count}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                         Text(
-                                            text = String.format(locale, "%.4f g/mol contribution", comp.massContribution),
+                                            text = stringResource(R.string.ps_mass_contribution_fmt, String.format(locale, "%.4f", comp.massContribution)),
                                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -1120,7 +1139,19 @@ fun QuizAndFlashcardsSheet(
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
+                val statShape = RoundedCornerShape(20.dp)
+                val statBg = MaterialTheme.colorScheme.surfaceContainerLow
+                val glassOn = LocalLiquidGlassEnabled.current
+                val statRim = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.58f)
+                Surface(
+                    shape = statShape,
+                    color = if (glassOn) Color.Transparent else statBg,
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (glassOn) Modifier.liquidGlassTile(shape = statShape, tint = statBg.copy(alpha = 0.68f), rimColor = statRim, shadowRadius = null) else Modifier,
+                        ),
+                ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(stringResource(R.string.ps_best_score), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         AnimatedContent(
@@ -1135,7 +1166,15 @@ fun QuizAndFlashcardsSheet(
                         }
                     }
                 }
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
+                Surface(
+                    shape = statShape,
+                    color = if (glassOn) Color.Transparent else statBg,
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (glassOn) Modifier.liquidGlassTile(shape = statShape, tint = statBg.copy(alpha = 0.68f), rimColor = statRim, shadowRadius = null) else Modifier,
+                        ),
+                ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(stringResource(R.string.ps_best_streak), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         AnimatedContent(
@@ -1226,10 +1265,12 @@ fun QuizAndFlashcardsSheet(
                                     val midFlipSwell = 1f + 0.045f * kotlin.math.sin(Math.toRadians(flipRotation.toDouble())).toFloat()
                                     val showBackFace = flipRotation > 90f
 
+                                    val flashGlass = LocalLiquidGlassEnabled.current
+                                    val flashShape = RoundedCornerShape(30.dp)
                                     Surface(
-                                        shape = RoundedCornerShape(30.dp),
-                                        color = cardColors.container,
-                                        border = BorderStroke(1.5.dp, cardColors.border),
+                                        shape = flashShape,
+                                        color = if (flashGlass) Color.Transparent else cardColors.container,
+                                        border = if (flashGlass) null else BorderStroke(1.5.dp, cardColors.border),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 248.dp)
@@ -1239,7 +1280,17 @@ fun QuizAndFlashcardsSheet(
                                                 scaleY = midFlipSwell
                                                 cameraDistance = 14f * density
                                             }
-                                            .clip(RoundedCornerShape(30.dp))
+                                            .clip(flashShape)
+                                            .then(
+                                                if (flashGlass) {
+                                                    Modifier.liquidGlassTile(
+                                                        shape = flashShape,
+                                                        tint = cardColors.container.copy(alpha = 0.80f),
+                                                        rimColor = cardColors.content.copy(alpha = 0.34f),
+                                                        shadowRadius = null,
+                                                    )
+                                                } else Modifier,
+                                            )
                                             .bouncyClick(scaleDown = 0.96f, onClick = onFlipCard),
                                     ) {
                                         Box(
@@ -1429,11 +1480,25 @@ fun QuizAndFlashcardsSheet(
                                 },
                             )
 
-                            Surface(
-                                shape = RoundedCornerShape(30.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
+                val cardShape = RoundedCornerShape(30.dp)
+                val cardBg = MaterialTheme.colorScheme.primaryContainer
+                val cardGlass = LocalLiquidGlassEnabled.current
+                Surface(
+                    shape = cardShape,
+                    color = if (cardGlass) Color.Transparent else cardBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (cardGlass) {
+                                Modifier.liquidGlassTile(
+                                    shape = cardShape,
+                                    tint = cardBg.copy(alpha = 0.80f),
+                                    rimColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.28f),
+                                    shadowRadius = null,
+                                )
+                            } else Modifier,
+                        ),
+                ) {
                                 Column(
                                     modifier = Modifier.padding(24.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1713,7 +1778,7 @@ fun LegendAndBeyond118Sheet(
                 when (overlayMode) {
                     TableOverlayMode.CATEGORY -> PeriodicElementPalette.ALL_CATEGORIES.forEach { cat ->
                         val c = PeriodicElementPalette.categoryTileColors(cat, isDark)
-                        LegendPill(cat, c.container, c.content)
+                        LegendPill(categoryLabelRes(cat), c.container, c.content)
                     }
                     TableOverlayMode.BLOCK -> listOf("s", "p", "d", "f").forEach { block ->
                         val c = PeriodicElementPalette.blockTileColors(block, isDark)
@@ -1860,12 +1925,12 @@ fun DisplaySettingsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "Fe  Iron  |  $sampleMass  |  Melt $sampleMelt",
+                            text = stringResource(R.string.ps_display_preview_line1_fmt, sampleMass, sampleMelt),
                             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${audienceDepth.labelRes()} detail  |  ${tileMetric.labelRes()} tile  |  $sampleTemp",
+                            text = stringResource(R.string.ps_display_preview_line2_fmt, audienceDepth.labelRes(), tileMetric.labelRes(), sampleTemp),
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1970,7 +2035,7 @@ fun FilterSheet(
                 PeriodicElementPalette.ALL_CATEGORIES.forEach { cat ->
                     val active = cat in filters.categories
                     ExpressiveMorphChip(
-                        label = cat,
+                        label = categoryLabelRes(cat),
                         selected = active,
                         showCheckWhenSelected = true,
                         onClick = {

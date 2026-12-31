@@ -71,7 +71,10 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
+import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 
 /**
@@ -209,11 +212,23 @@ fun ExpressiveMorphChip(
         label = "chipBorder",
     )
 
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val isDark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(corner)
+    val glassMod = if (liquidGlass) {
+        Modifier.liquidGlassTile(
+            shape = shape,
+            tint = bg.copy(alpha = if (selected) (if (isDark) 0.56f else 0.72f) else (if (isDark) 0.34f else 0.58f)),
+            rimColor = if (selected) fg.copy(alpha = 0.28f) else Color.White.copy(alpha = if (isDark) 0.24f else 0.55f),
+            shadowRadius = null,
+        )
+    } else {
+        Modifier
+    }
     Surface(
         shape = shape,
-        color = bg,
-        border = BorderStroke(1.dp, border),
+        color = if (liquidGlass) Color.Transparent else bg,
+        border = if (liquidGlass) null else BorderStroke(1.dp, border),
         modifier = modifier
             .heightIn(min = minHeight)
             .graphicsLayer {
@@ -221,6 +236,7 @@ fun ExpressiveMorphChip(
                 scaleY = scale
             }
             .clip(shape)
+            .then(glassMod)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

@@ -107,6 +107,8 @@ import com.frerox.toolz.ui.components.ToolzTonalExpressiveButton
 import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
@@ -132,9 +134,10 @@ fun ElementDetailSheet(
 ) {
     val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
-    val performanceMode = LocalPerformanceMode.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
     val noMotion = rememberPeriodicNoMotion()
     val scrollState = remember(element.atomicNumber, audienceDepth) { ScrollState(0) }
+    val localizedCategory = categoryLabelRes(element.category)
     val bookmarkPop = remember { Animatable(1f) }
     LaunchedEffect(isBookmarked) {
         if (!noMotion) {
@@ -145,7 +148,7 @@ fun ElementDetailSheet(
 
     val shareSummary = buildString {
         appendLine(stringResource(R.string.ps_share_name_line, element.name, element.symbol, element.atomicNumber))
-        appendLine(stringResource(R.string.ps_share_category, element.category))
+        appendLine(stringResource(R.string.ps_share_category, localizedCategory))
         appendLine(stringResource(R.string.ps_share_mass, PeriodicTableRepository.formatWeight(element, massMode)))
         appendLine(stringResource(R.string.ps_share_config, element.electronConfig))
         appendLine(
@@ -214,11 +217,23 @@ fun ElementDetailSheet(
                 ) {
                     // Hero header
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        val heroShape = RoundedCornerShape(28.dp)
                         Surface(
-                            shape = RoundedCornerShape(28.dp),
-                            color = tileColors.container,
-                            border = BorderStroke(1.5.dp, tileColors.border),
-                            modifier = Modifier.size(92.dp),
+                            shape = heroShape,
+                            color = if (liquidGlass) Color.Transparent else tileColors.container,
+                            border = if (liquidGlass) null else BorderStroke(1.5.dp, tileColors.border),
+                            modifier = Modifier
+                                .size(92.dp)
+                                .then(
+                                    if (liquidGlass) {
+                                        Modifier.liquidGlassTile(
+                                            shape = heroShape,
+                                            tint = tileColors.container.copy(alpha = 0.80f),
+                                            rimColor = tileColors.content.copy(alpha = 0.36f),
+                                            shadowRadius = null,
+                                        )
+                                    } else Modifier,
+                                ),
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.Center,
@@ -259,7 +274,7 @@ fun ElementDetailSheet(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 InfoPill(
-                                    text = current.category,
+                                    text = categoryLabelRes(current.category),
                                     container = tileColors.container,
                                     content = tileColors.content,
                                 )
@@ -931,6 +946,8 @@ private fun NeighborStepButton(
     contentDesc: String,
     onClick: () -> Unit,
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
     val noMotion = rememberPeriodicNoMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -945,9 +962,10 @@ private fun NeighborStepButton(
         label = "neighborScale",
     )
     val shape = RoundedCornerShape(corner)
+    val bg = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
     Surface(
         shape = shape,
-        color = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (liquidGlass) Color.Transparent else bg,
         modifier = Modifier
             .heightIn(min = 44.dp)
             .graphicsLayer {
@@ -955,6 +973,16 @@ private fun NeighborStepButton(
                 scaleY = scale
             }
             .clip(shape)
+            .then(
+                if (liquidGlass) {
+                    Modifier.liquidGlassTile(
+                        shape = shape,
+                        tint = bg.copy(alpha = if (enabled) 0.72f else 0.45f),
+                        rimColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.62f),
+                        shadowRadius = null,
+                    )
+                } else Modifier,
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -1070,11 +1098,24 @@ private fun ReferenceRow(
 
 @Composable
 private fun MetricTile(label: String, value: String, modifier: Modifier = Modifier) {
+    val isDark = LocalIsDarkTheme.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val shape = RoundedCornerShape(16.dp)
+    val bg = MaterialTheme.colorScheme.surfaceContainerLow
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)),
+        modifier = modifier.then(
+            if (liquidGlass) {
+                Modifier.liquidGlassTile(
+                    shape = shape,
+                    tint = bg.copy(alpha = 0.68f),
+                    rimColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.58f),
+                    shadowRadius = null,
+                )
+            } else Modifier,
+        ),
+        shape = shape,
+        color = if (liquidGlass) Color.Transparent else bg,
+        border = if (liquidGlass) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
