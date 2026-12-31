@@ -21,13 +21,24 @@ import com.frerox.toolz.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -166,20 +177,14 @@ fun ElementTrendsView(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .periodicVerticalFade(scroll, top = 22.dp, bottom = 88.dp)
             .verticalScroll(scroll)
-            .then(
-                if (performanceMode) Modifier
-                else Modifier.fadingEdges(scroll, top = 12.dp, bottom = 48.dp),
-            )
             .padding(bottom = 148.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         LazyRow(
             state = propertyRowState,
-            modifier = Modifier.then(
-                if (performanceMode) Modifier
-                else Modifier.horizontalFadingEdges(propertyRowState, left = 24.dp, right = 24.dp),
-            ),
+            modifier = Modifier.periodicRowFade(propertyRowState, left = 26.dp, right = 26.dp),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -220,10 +225,7 @@ fun ElementTrendsView(
         // Scope filter chips: All, Periods 1..7, main groups.
         LazyRow(
             state = scopeRowState,
-            modifier = Modifier.then(
-                if (performanceMode) Modifier
-                else Modifier.horizontalFadingEdges(scopeRowState, left = 24.dp, right = 24.dp),
-            ),
+            modifier = Modifier.periodicRowFade(scopeRowState, left = 26.dp, right = 26.dp),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -307,22 +309,57 @@ fun ElementTrendsView(
                         lowPoint?.let { append(stringResource(R.string.ps_chart_lowest_fmt, it.first.name, formatY(it.third), property.unit)) }
                         append(stringResource(R.string.ps_chart_desc_tail))
                     }
+                    val selIdx = plotted.indexOfFirst { it.first.atomicNumber == selectedZ }
+                    val selNormX by animateFloatAsState(
+                        targetValue = if (selIdx >= 0) {
+                            ((plotted[selIdx].first.atomicNumber - xMin) / (xMax - xMin).coerceAtLeast(1.0)).toFloat()
+                        } else -1f,
+                        animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(),
+                        label = "trendCrossX",
+                    )
+                    val selNormY by animateFloatAsState(
+                        targetValue = if (selIdx >= 0) {
+                            (1f - ((plotted[selIdx].third - yMin) / (yMax - yMin).coerceAtLeast(1e-6)).toFloat())
+                        } else -1f,
+                        animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(),
+                        label = "trendCrossY",
+                    )
+                    val selAlpha by animateFloatAsState(
+                        targetValue = if (selIdx >= 0) 1f else 0f,
+                        animationSpec = if (noMotion) tween(0) else PeriodicMotion.effectsSpring(),
+                        label = "trendCrossAlpha",
+                    )
+                    val haloScale by animateFloatAsState(
+                        targetValue = if (selIdx >= 0) 1f else 0f,
+                        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+                        label = "trendHaloScale",
+                    )
+
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .width(52.dp)
-                                .height(240.dp)
-                                .padding(end = 6.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                            horizontalAlignment = Alignment.End,
-                        ) {
-                            listOf(yMax, (yMin + yMax) / 2.0, yMin).forEach { v ->
-                                Text(
-                                    text = formatY(v),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
+                        AnimatedContent(
+                            targetState = Triple(yMin, yMax, logScale),
+                            transitionSpec = {
+                                if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                else fadeIn(PeriodicMotion.effectsSpring()) togetherWith fadeOut(PeriodicMotion.effectsSpring())
+                            },
+                            label = "trendYAxis",
+                        ) { (minV, maxV, _) ->
+                            Column(
+                                modifier = Modifier
+                                    .width(52.dp)
+                                    .height(240.dp)
+                                    .padding(end = 6.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                                horizontalAlignment = Alignment.End,
+                            ) {
+                                listOf(maxV, (minV + maxV) / 2.0, minV).forEach { v ->
+                                    Text(
+                                        text = formatY(v),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     Canvas(
@@ -348,9 +385,6 @@ fun ElementTrendsView(
                                             bestZ = el.atomicNumber
                                         }
                                     }
-                                    // Only a tap near a point selects it; a tap in
-                                    // empty space clears the selection instead of
-                                    // snapping to a far-away element.
                                     val threshold = 30.dp.toPx()
                                     onSelectElementPoint(if (bestDist <= threshold) bestZ else null)
                                 }
@@ -372,20 +406,71 @@ fun ElementTrendsView(
                         val sweep = chartSweep.value
                         val visibleCount = (plotted.size * sweep).toInt().coerceIn(0, plotted.size)
                         val path = Path()
+                        val areaPath = Path()
+                        var segStarted = false
+                        var segFirstX = 0f
+                        var prevPx = 0f
+                        val baseLineY = pad + plotH
+
+                        fun closeAreaSeg() {
+                            if (segStarted) {
+                                areaPath.lineTo(prevPx, baseLineY)
+                                areaPath.lineTo(segFirstX, baseLineY)
+                                areaPath.close()
+                                segStarted = false
+                            }
+                        }
+
                         plotted.forEachIndexed { idx, (el, _, yv) ->
                             if (idx >= visibleCount) return@forEachIndexed
                             val px = pad + ((el.atomicNumber - xMin) / xSpan).toFloat() * plotW
                             val py = pad + (1f - ((yv - yMin) / ySpan).toFloat()) * plotH
-                            // Break the line where data is missing instead of
-                            // drawing a segment across the gap.
                             val gapBefore = idx > 0 && el.atomicNumber - plotted[idx - 1].first.atomicNumber > 1
-                            if (idx == 0 || gapBefore) path.moveTo(px, py) else path.lineTo(px, py)
+                            if (idx == 0 || gapBefore) {
+                                closeAreaSeg()
+                                path.moveTo(px, py)
+                                areaPath.moveTo(px, py)
+                                segFirstX = px
+                                segStarted = true
+                            } else {
+                                path.lineTo(px, py)
+                                areaPath.lineTo(px, py)
+                            }
+                            prevPx = px
                         }
+                        closeAreaSeg()
+
+                        // Soft flat translucent area fill under plotted curve
+                        drawPath(
+                            path = areaPath,
+                            color = lineColor.copy(alpha = 0.08f),
+                        )
                         drawPath(
                             path = path,
-                            color = lineColor.copy(alpha = 0.72f),
+                            color = lineColor.copy(alpha = 0.78f),
                             style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                         )
+
+                        // Smoothly gliding crosshair guide lines to selected point
+                        if (selAlpha > 0.01f && selNormX >= 0f && selNormY >= 0f) {
+                            val cx = pad + selNormX * plotW
+                            val cy = pad + selNormY * plotH
+                            val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                            drawLine(
+                                color = lineColor.copy(alpha = 0.38f * selAlpha),
+                                start = Offset(cx, pad),
+                                end = Offset(cx, pad + plotH),
+                                strokeWidth = 1.2.dp.toPx(),
+                                pathEffect = dash,
+                            )
+                            drawLine(
+                                color = lineColor.copy(alpha = 0.32f * selAlpha),
+                                start = Offset(pad, cy),
+                                end = Offset(pad + plotW, cy),
+                                strokeWidth = 1.2.dp.toPx(),
+                                pathEffect = dash,
+                            )
+                        }
 
                         plotted.forEachIndexed { idx, (el, _, yv) ->
                             if (idx >= visibleCount) return@forEachIndexed
@@ -395,8 +480,8 @@ fun ElementTrendsView(
                             val dotColor = PeriodicElementPalette.categoryAccent(el.category, isDark)
                             if (isSelected) {
                                 drawCircle(
-                                    color = lineColor.copy(alpha = 0.22f),
-                                    radius = 12.dp.toPx(),
+                                    color = lineColor.copy(alpha = 0.24f),
+                                    radius = 13.dp.toPx() * haloScale.coerceAtLeast(0.1f),
                                     center = Offset(px, py),
                                 )
                             }
@@ -579,12 +664,38 @@ private fun SummaryStatCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ExpressiveCard(
-        onClick = onClick,
-        compactGlass = true,
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    val noMotion = rememberPeriodicNoMotion()
+    val haptic = rememberToolzHapticFeedback()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val corner by animateDpAsState(
+        targetValue = if (isPressed) 14.dp else 22.dp,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "statCardCorner",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !noMotion) 0.94f else 1f,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "statCardScale",
+    )
+    val shape = RoundedCornerShape(corner)
+    Surface(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    haptic.click()
+                    onClick()
+                },
+            ),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -594,18 +705,30 @@ private fun SummaryStatCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-            Text(
-                text = sublabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            AnimatedContent(
+                targetState = value to sublabel,
+                transitionSpec = {
+                    if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    else (fadeIn(PeriodicMotion.effectsSpring()) + slideInVertically { it / 2 }) togetherWith
+                        (fadeOut(PeriodicMotion.effectsSpring()) + slideOutVertically { -it / 2 })
+                },
+                label = "statValueAnim",
+            ) { (v, sub) ->
+                Column {
+                    Text(
+                        text = v,
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
