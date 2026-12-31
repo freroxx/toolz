@@ -19,24 +19,35 @@ package com.frerox.toolz.ui.screens.utils
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,26 +61,28 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.automirrored.rounded.CompareArrows
-import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -78,22 +91,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.frerox.toolz.R
 import com.frerox.toolz.data.periodic.*
-import com.frerox.toolz.ui.components.ExpressiveFilterChip
+import com.frerox.toolz.ui.components.ExpressiveContainedLoadingIndicator
 import com.frerox.toolz.ui.components.ExpressiveSearchField
 import com.frerox.toolz.ui.components.ExpressiveSlider
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
-import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzExpressiveIconToggleButton
@@ -101,12 +118,13 @@ import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.ToolzHorizontalFloatingToolbar
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
-import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.screens.utils.periodic.*
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -116,9 +134,8 @@ fun PeriodicTableScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val performanceMode = LocalPerformanceMode.current
-    val reducedMotion = rememberReducedMotionEnabled()
-    val noMotion = performanceMode || reducedMotion
-    val chipRowState = rememberLazyListState()
+    val noMotion = rememberPeriodicNoMotion()
+    val searchFocusRequester = remember { FocusRequester() }
 
     val dataset = (state.dataState as? PeriodicDataState.Ready)?.dataset
     val allElements = dataset?.elements ?: emptyList()
@@ -169,15 +186,21 @@ fun PeriodicTableScreen(
     val compareSelected = remember(state.compareFirstZ, state.compareSecondZ) {
         listOfNotNull(state.compareFirstZ, state.compareSecondZ).toSet()
     }
-
     val elementsByZ = remember(allElements) { allElements.associateBy { it.atomicNumber } }
+
+    LaunchedEffect(state.searchExpanded) {
+        if (state.searchExpanded) {
+            try {
+                searchFocusRequester.requestFocus()
+            } catch (_: IllegalStateException) {
+                // Field may not be attached yet during entrance transition.
+            }
+        }
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
-        // Zero insets, like the other Toolz screens: the top bar column pads
-        // for the status bar itself. With the default system-bar insets the
-        // Scaffold consumes them first and the title lands under the clock.
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Column(
                 modifier = Modifier
@@ -191,8 +214,15 @@ fun PeriodicTableScreen(
                     } else {
                         null
                     },
+                    titleHorizontalAlignment = Alignment.Start,
                     navigationIcon = {
-                        ToolzExpressiveIconButton(onClick = onBack, modifier = Modifier.padding(start = 6.dp)) {
+                        ToolzExpressiveIconButton(
+                            onClick = onBack,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                            ),
+                            modifier = Modifier.padding(start = 6.dp),
+                        ) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.st_WorldClockScreen_c3d4),
@@ -200,98 +230,87 @@ fun PeriodicTableScreen(
                         }
                     },
                     actions = {
-                        ToolzExpressiveIconButton(onClick = { viewModel.openSheet(ActiveSheet.MOLAR_MASS) }) {
-                            Icon(
-                                Icons.Rounded.Calculate,
-                                contentDescription = stringResource(R.string.periodic_molar_calc),
-                            )
-                        }
-                        ToolzExpressiveIconToggleButton(
-                            checked = state.compareMode,
-                            onCheckedChange = { viewModel.toggleCompareMode(it) },
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.CompareArrows,
-                                contentDescription = stringResource(R.string.st_PeriodicTableScreen_c3d4),
-                            )
+                        if (dataset != null) {
+                            val searchOpen = state.searchExpanded || state.searchQuery.isNotEmpty()
+                            ToolzExpressiveIconToggleButton(
+                                checked = searchOpen,
+                                onCheckedChange = { viewModel.setSearchExpanded(it) },
+                            ) {
+                                AnimatedContent(
+                                    targetState = searchOpen,
+                                    transitionSpec = {
+                                        if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                        else (fadeIn() + scaleIn(initialScale = 0.7f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.7f))
+                                    },
+                                    label = "searchIcon",
+                                ) { open ->
+                                    Icon(
+                                        imageVector = if (open) Icons.Rounded.Close else Icons.Rounded.Search,
+                                        contentDescription = stringResource(R.string.ps_search_toggle_desc),
+                                    )
+                                }
+                            }
+                            ToolzExpressiveIconToggleButton(
+                                checked = state.filters.savedOnly,
+                                onCheckedChange = { viewModel.toggleSavedOnlyQuick() },
+                            ) {
+                                BadgedBox(
+                                    badge = {
+                                        if (state.prefs.bookmarks.isNotEmpty()) {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                            ) {
+                                                Text(state.prefs.bookmarks.size.toString())
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    AnimatedContent(
+                                        targetState = state.filters.savedOnly,
+                                        transitionSpec = {
+                                            if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                            else (fadeIn() + scaleIn(initialScale = 0.7f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.7f))
+                                        },
+                                        label = "savedIcon",
+                                    ) { saved ->
+                                        Icon(
+                                            imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                            contentDescription = stringResource(R.string.periodic_saved),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     },
                 )
 
                 if (dataset != null) {
-                    ExpressiveSearchField(
-                        query = state.searchQuery,
-                        onQueryChange = { viewModel.setSearchQuery(it) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 4.dp),
-                        placeholder = { Text(stringResource(R.string.st_PeriodicTableScreen_e5f6)) },
-                        trailingIcon = if (state.searchQuery.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.periodic_clear_search),
-                                    )
-                                }
-                            }
-                        } else null,
-                    )
-
-                    Spacer(Modifier.height(6.dp))
-
-                    ToolzConnectedButtonGroup(
-                        selectedIndex = TableViewMode.entries.indexOf(state.viewMode),
-                        options = TableViewMode.entries.map { it.labelRes() },
-                        onOptionSelected = { viewModel.setViewMode(TableViewMode.entries[it]) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                    )
-
-                    if (state.viewMode != TableViewMode.TRENDS) {
-                        LazyRow(
-                            state = chipRowState,
+                    AnimatedVisibility(
+                        visible = state.searchExpanded || state.searchQuery.isNotEmpty(),
+                        enter = if (noMotion) fadeIn(tween(0)) else fadeIn(PeriodicMotion.effectsSpring()) + expandVertically(PeriodicMotion.spatialSpring()),
+                        exit = if (noMotion) fadeOut(tween(0)) else fadeOut(PeriodicMotion.effectsSpring()) + shrinkVertically(PeriodicMotion.spatialSpring()),
+                    ) {
+                        ExpressiveSearchField(
+                            query = state.searchQuery,
+                            onQueryChange = { viewModel.setSearchQuery(it) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(
-                                    if (performanceMode) Modifier
-                                    else Modifier.horizontalFadingEdges(chipRowState, left = 20.dp, right = 20.dp),
-                                ),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            item {
-                                val filterCount = state.filters.activeCount
-                                ExpressiveFilterChip(
-                                    selected = filterCount > 0,
-                                    onClick = { viewModel.openSheet(ActiveSheet.FILTERS) },
-                                    leadingIcon = {
+                                .padding(horizontal = 20.dp)
+                                .padding(bottom = 8.dp)
+                                .focusRequester(searchFocusRequester),
+                            placeholder = { Text(stringResource(R.string.st_PeriodicTableScreen_e5f6)) },
+                            trailingIcon = if (state.searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
                                         Icon(
-                                            Icons.Rounded.FilterList,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
+                                            Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.periodic_clear_search),
                                         )
-                                    },
-                                    label = {
-                                        Text(
-                                            if (filterCount > 0) stringResource(R.string.ps_filters_count, filterCount)
-                                            else stringResource(R.string.periodic_filters),
-                                        )
-                                    },
-                                )
-                            }
-                            items(TableOverlayMode.entries) { mode ->
-                                ExpressiveFilterChip(
-                                    selected = state.overlayMode == mode,
-                                    onClick = { viewModel.setOverlayMode(mode) },
-                                    label = { Text(mode.labelRes()) },
-                                )
-                            }
-                        }
-                    } else {
-                        Spacer(Modifier.height(8.dp))
+                                    }
+                                }
+                            } else null,
+                        )
                     }
                 }
             }
@@ -308,12 +327,15 @@ fun PeriodicTableScreen(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            CircularProgressIndicator()
+                            ExpressiveContainedLoadingIndicator(
+                                modifier = Modifier.size(64.dp),
+                            )
                             Text(
                                 text = stringResource(R.string.st_PeriodicTableScreen_i9j0),
                                 style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -327,28 +349,36 @@ fun PeriodicTableScreen(
                             .padding(32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Surface(
+                            shape = RoundedCornerShape(32.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
                         ) {
-                            Icon(
-                                Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(44.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.ps_could_not_load),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = ds.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            ToolzExpressiveButton(onClick = { viewModel.loadElements(forceReload = true) }) {
-                                Text(stringResource(R.string.periodic_retry))
+                            Column(
+                                modifier = Modifier.padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(44.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.ps_could_not_load),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = ds.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                ToolzExpressiveButton(onClick = { viewModel.loadElements(forceReload = true) }) {
+                                    Text(stringResource(R.string.periodic_retry))
+                                }
                             }
                         }
                     }
@@ -356,13 +386,19 @@ fun PeriodicTableScreen(
 
                 is PeriodicDataState.Ready -> {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        AnimatedVisibility(visible = state.compareMode) {
+                        AnimatedVisibility(
+                            visible = state.compareMode,
+                            enter = if (noMotion) fadeIn(tween(0)) else fadeIn(PeriodicMotion.effectsSpring()) + expandVertically(PeriodicMotion.spatialSpring()) + scaleIn(initialScale = 0.96f),
+                            exit = if (noMotion) fadeOut(tween(0)) else fadeOut(PeriodicMotion.effectsSpring()) + shrinkVertically(PeriodicMotion.spatialSpring()),
+                        ) {
                             CompareBanner(
                                 first = state.compareFirstZ?.let { elementsByZ[it] },
                                 second = state.compareSecondZ?.let { elementsByZ[it] },
                                 onOpenCompare = {
-                                    if (state.compareFirstZ != null && state.compareSecondZ != null) {
-                                        viewModel.openSheet(ActiveSheet.COMPARE)
+                                    val a = state.compareFirstZ
+                                    val b = state.compareSecondZ
+                                    if (a != null && b != null) {
+                                        viewModel.pushSheet(PeriodicSheetRoute.Compare(a, b))
                                     }
                                 },
                                 onExit = { viewModel.toggleCompareMode(false) },
@@ -371,9 +407,11 @@ fun PeriodicTableScreen(
 
                         AnimatedVisibility(
                             visible = state.viewMode == TableViewMode.TABLE && filteredElements.isEmpty(),
+                            enter = if (noMotion) fadeIn(tween(0)) else fadeIn() + expandVertically(PeriodicMotion.spatialSpring()),
+                            exit = if (noMotion) fadeOut(tween(0)) else fadeOut() + shrinkVertically(),
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -387,6 +425,7 @@ fun PeriodicTableScreen(
                                     Text(
                                         text = stringResource(R.string.ps_no_match_banner),
                                         style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
                                     )
                                     ToolzExpressiveTextButton(onClick = { viewModel.resetFilters() }) {
                                         Text(stringResource(R.string.ps_reset_short))
@@ -399,29 +438,53 @@ fun PeriodicTableScreen(
                             targetState = state.viewMode,
                             transitionSpec = {
                                 if (noMotion) {
-                                    fadeIn() togetherWith fadeOut()
+                                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                                 } else {
                                     val forward = targetState.ordinal >= initialState.ordinal
-                                    val floatSpec = spring<Float>(
-                                        dampingRatio = 0.85f,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    )
-                                    val intSpec = spring<androidx.compose.ui.unit.IntOffset>(
-                                        dampingRatio = 0.85f,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    )
-                                    ((fadeIn(floatSpec) +
-                                        slideInHorizontally(intSpec) { w -> if (forward) w / 4 else -w / 4 } +
-                                        scaleIn(initialScale = 0.985f, animationSpec = floatSpec)) togetherWith
-                                        (fadeOut(floatSpec) +
-                                            slideOutHorizontally(intSpec) { w -> if (forward) -w / 5 else w / 5 } +
-                                            scaleOut(targetScale = 0.99f, animationSpec = floatSpec)))
+                                    (fadeIn(PeriodicMotion.effectsSpring()) +
+                                        slideInHorizontally(PeriodicMotion.intOffsetSpring()) { w -> if (forward) w / 4 else -w / 4 } +
+                                        scaleIn(initialScale = 0.96f, animationSpec = PeriodicMotion.spatialSpring())) togetherWith
+                                        (fadeOut(PeriodicMotion.effectsSpring()) +
+                                            slideOutHorizontally(PeriodicMotion.intOffsetSpring()) { w -> if (forward) -w / 5 else w / 5 } +
+                                            scaleOut(targetScale = 0.97f, animationSpec = PeriodicMotion.spatialSpring()))
                                 }
                             },
                             modifier = Modifier.weight(1f),
                             label = "periodicViewMode",
                         ) { mode ->
                             when (mode) {
+                                TableViewMode.INDEX -> ElementIndexView(
+                                    elements = filteredElements,
+                                    totalCount = allElements.size,
+                                    overlayMode = state.overlayMode,
+                                    sortOption = state.sortOption,
+                                    sortAscending = state.sortAscending,
+                                    compactList = state.indexAsCompactList,
+                                    activeFilterCount = state.filters.activeCount,
+                                    selectedCategories = state.filters.categories,
+                                    savedOnly = state.filters.savedOnly,
+                                    savedCount = state.prefs.bookmarks.size,
+                                    massMode = state.prefs.massDisplayMode,
+                                    tempUnit = state.prefs.tempUnit,
+                                    tempKelvin = state.temperatureK,
+                                    bookmarks = state.prefs.bookmarks,
+                                    compareMode = state.compareMode,
+                                    compareSelected = compareSelected,
+                                    ranges = ranges,
+                                    onSelectSort = { viewModel.setSortOption(it) },
+                                    onSelectOverlay = { viewModel.setOverlayMode(it) },
+                                    onToggleQuickCategory = { cat ->
+                                        viewModel.updateFilters { f ->
+                                            val next = if (cat in f.categories) f.categories - cat else setOf(cat)
+                                            f.copy(categories = next)
+                                        }
+                                    },
+                                    onOpenFilters = { viewModel.pushSheet(PeriodicSheetRoute.Filters) },
+                                    onToggleCompactList = { viewModel.toggleIndexLayout() },
+                                    onElementTap = { viewModel.onTileTapped(it) },
+                                    onResetFilters = { viewModel.resetFilters() },
+                                )
+
                                 TableViewMode.TABLE -> PeriodicTableGridView(
                                     elements = allElements,
                                     matchingAtomicNumbers = matchingZ,
@@ -434,26 +497,16 @@ fun PeriodicTableScreen(
                                     compareMode = state.compareMode,
                                     compareSelected = compareSelected,
                                     ranges = ranges,
+                                    onSelectOverlay = { viewModel.setOverlayMode(it) },
+                                    onTogglePhaseSimulator = {
+                                        val next = if (state.overlayMode == TableOverlayMode.PHASE_AT_TEMP) {
+                                            TableOverlayMode.CATEGORY
+                                        } else {
+                                            TableOverlayMode.PHASE_AT_TEMP
+                                        }
+                                        viewModel.setOverlayMode(next)
+                                    },
                                     onElementTap = { viewModel.onTileTapped(it) },
-                                )
-
-                                TableViewMode.INDEX -> ElementIndexView(
-                                    elements = filteredElements,
-                                    overlayMode = state.overlayMode,
-                                    sortOption = state.sortOption,
-                                    sortAscending = state.sortAscending,
-                                    compactList = state.indexAsCompactList,
-                                    massMode = state.prefs.massDisplayMode,
-                                    tempUnit = state.prefs.tempUnit,
-                                    tempKelvin = state.temperatureK,
-                                    bookmarks = state.prefs.bookmarks,
-                                    compareMode = state.compareMode,
-                                    compareSelected = compareSelected,
-                                    ranges = ranges,
-                                    onSelectSort = { viewModel.setSortOption(it) },
-                                    onToggleCompactList = { viewModel.toggleIndexLayout() },
-                                    onElementTap = { viewModel.onTileTapped(it) },
-                                    onResetFilters = { viewModel.resetFilters() },
                                 )
 
                                 TableViewMode.TRENDS -> ElementTrendsView(
@@ -468,24 +521,31 @@ fun PeriodicTableScreen(
                                     onSelectGroup = { viewModel.setTrendGroupFilter(it) },
                                     onToggleLogScale = { viewModel.toggleTrendLogScale() },
                                     onSelectElementPoint = { viewModel.selectTrendElement(it) },
-                                    onOpenElementDetail = { viewModel.selectElement(it) },
+                                    onOpenElementDetail = { viewModel.pushSheet(PeriodicSheetRoute.Detail(it)) },
                                 )
                             }
                         }
                     }
 
-                    // Bottom floating controls: Temperature simulator (when active) + Expressive toolbar
+                    // Bottom thumb-zone dock: optional Phase Simulator + Floating Pill Navigation + Morphing Tools FAB
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         AnimatedVisibility(
                             visible = state.viewMode != TableViewMode.TRENDS && state.overlayMode == TableOverlayMode.PHASE_AT_TEMP,
+                            enter = if (noMotion) fadeIn(tween(0)) else fadeIn(PeriodicMotion.effectsSpring()) +
+                                slideInVertically(PeriodicMotion.intOffsetSpring()) { it / 2 } +
+                                expandVertically(PeriodicMotion.spatialSpring()) +
+                                scaleIn(initialScale = 0.92f, animationSpec = PeriodicMotion.bouncySpatialSpring()),
+                            exit = if (noMotion) fadeOut(tween(0)) else fadeOut(PeriodicMotion.effectsSpring()) +
+                                slideOutVertically(PeriodicMotion.intOffsetSpring()) { it / 2 } +
+                                shrinkVertically(PeriodicMotion.spatialSpring()),
                         ) {
                             TemperatureSimulatorDock(
                                 elements = allElements,
@@ -503,105 +563,132 @@ fun PeriodicTableScreen(
                             )
                         }
 
-                        ToolzHorizontalFloatingToolbar(
-                            expanded = true,
-                            content = {
-                                ToolbarAction(
-                                    icon = Icons.Rounded.School,
-                                    label = stringResource(R.string.periodic_quiz),
-                                    active = state.activeSheet == ActiveSheet.QUIZ,
-                                    onClick = { viewModel.openSheet(ActiveSheet.QUIZ) },
-                                )
-                                ToolbarAction(
-                                    icon = Icons.Rounded.Info,
-                                    label = stringResource(R.string.periodic_legend),
-                                    active = state.activeSheet == ActiveSheet.LEGEND,
-                                    onClick = { viewModel.openSheet(ActiveSheet.LEGEND) },
-                                )
-                                ToolbarAction(
-                                    icon = Icons.Rounded.Tune,
-                                    label = stringResource(R.string.periodic_settings),
-                                    active = state.activeSheet == ActiveSheet.SETTINGS,
-                                    onClick = { viewModel.openSheet(ActiveSheet.SETTINGS) },
-                                )
-                                ToolbarAction(
-                                    icon = if (state.filters.savedOnly) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                    label = if (state.prefs.bookmarks.isNotEmpty()) {
-                                        "Saved (${state.prefs.bookmarks.size})"
-                                    } else {
-                                        stringResource(R.string.periodic_saved)
-                                    },
-                                    active = state.filters.savedOnly,
-                                    onClick = { viewModel.toggleSavedOnlyQuick() },
-                                )
-                            },
-                        )
+                        val filterCount = state.filters.activeCount
+                        val toolsOpen = state.sheetStack.lastOrNull() is PeriodicSheetRoute.ToolsHub
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ToolzHorizontalFloatingToolbar(
+                                expanded = true,
+                                content = {
+                                    FloatingNavTab(
+                                        icon = Icons.Rounded.GridView,
+                                        label = TableViewMode.INDEX.labelRes(),
+                                        selected = state.viewMode == TableViewMode.INDEX,
+                                        onClick = { viewModel.setViewMode(TableViewMode.INDEX) },
+                                    )
+                                    FloatingNavTab(
+                                        icon = Icons.Rounded.TableChart,
+                                        label = TableViewMode.TABLE.labelRes(),
+                                        selected = state.viewMode == TableViewMode.TABLE,
+                                        onClick = { viewModel.setViewMode(TableViewMode.TABLE) },
+                                    )
+                                    FloatingNavTab(
+                                        icon = Icons.AutoMirrored.Rounded.ShowChart,
+                                        label = TableViewMode.TRENDS.labelRes(),
+                                        selected = state.viewMode == TableViewMode.TRENDS,
+                                        onClick = { viewModel.setViewMode(TableViewMode.TRENDS) },
+                                    )
+                                },
+                            )
+
+                            ToolsCompanionFab(
+                                active = toolsOpen || state.compareMode || filterCount > 0,
+                                badgeCount = filterCount,
+                                onClick = { viewModel.pushSheet(PeriodicSheetRoute.ToolsHub) },
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    // Active element detail sheet
-    val selectedElement = state.selectedElementZ?.let { elementsByZ[it] }
-    if (selectedElement != null) {
-        ElementDetailSheet(
-            element = selectedElement,
-            isBookmarked = selectedElement.atomicNumber in state.prefs.bookmarks,
-            audienceDepth = state.prefs.audienceDepth,
-            massMode = state.prefs.massDisplayMode,
-            tempUnit = state.prefs.tempUnit,
-            currentTempK = state.temperatureK,
-            onDepthSelected = { viewModel.setAudienceDepth(it) },
-            onToggleBookmark = { viewModel.toggleBookmark(selectedElement.atomicNumber) },
-            onCompare = { viewModel.startComparisonWith(selectedElement.atomicNumber) },
-            onStepElement = { delta -> viewModel.stepSelectedElement(delta) },
-            onDismiss = { viewModel.selectElement(null) },
-        )
-    }
-
-    // Active companion sheets
+    // Unified sealed sheet back-stack
     if (dataset != null) {
-        when (state.activeSheet) {
-            ActiveSheet.COMPARE -> {
-                val e1 = state.compareFirstZ?.let { elementsByZ[it] } ?: allElements.first()
-                val e2 = state.compareSecondZ?.let { elementsByZ[it] } ?: allElements.getOrElse(7) { allElements.first() }
+        val hasBackStack = state.sheetStack.size > 1
+        when (val top = state.sheetStack.lastOrNull()) {
+            PeriodicSheetRoute.ToolsHub -> {
+                PeriodicToolsHubSheet(
+                    overlayMode = state.overlayMode,
+                    activeFilterCount = state.filters.activeCount,
+                    compareMode = state.compareMode,
+                    bestScore = state.prefs.quizBestScore,
+                    bestStreak = state.prefs.quizBestStreak,
+                    onOpenMolarMass = { viewModel.pushSheet(PeriodicSheetRoute.MolarMass) },
+                    onToggleCompare = {
+                        viewModel.popSheet()
+                        viewModel.toggleCompareMode(!state.compareMode)
+                    },
+                    onOpenQuiz = { viewModel.pushSheet(PeriodicSheetRoute.Quiz) },
+                    onOpenFilters = { viewModel.pushSheet(PeriodicSheetRoute.Filters) },
+                    onOpenLegend = { viewModel.pushSheet(PeriodicSheetRoute.Legend) },
+                    onOpenSettings = { viewModel.pushSheet(PeriodicSheetRoute.Settings) },
+                    onDismiss = { viewModel.popSheet() },
+                )
+            }
+
+            is PeriodicSheetRoute.Detail -> {
+                val selectedElement = elementsByZ[top.atomicNumber]
+                if (selectedElement != null) {
+                    val prevElement = elementsByZ[top.atomicNumber - 1]
+                    val nextElement = elementsByZ[top.atomicNumber + 1]
+                    ElementDetailSheet(
+                        element = selectedElement,
+                        prevElement = prevElement,
+                        nextElement = nextElement,
+                        isBookmarked = selectedElement.atomicNumber in state.prefs.bookmarks,
+                        audienceDepth = state.prefs.audienceDepth,
+                        massMode = state.prefs.massDisplayMode,
+                        tempUnit = state.prefs.tempUnit,
+                        currentTempK = state.temperatureK,
+                        showBack = hasBackStack,
+                        onDepthSelected = { viewModel.setAudienceDepth(it) },
+                        onToggleBookmark = { viewModel.toggleBookmark(selectedElement.atomicNumber) },
+                        onCompare = { viewModel.startComparisonWith(selectedElement.atomicNumber) },
+                        onStepElement = { delta -> viewModel.stepSelectedElement(delta) },
+                        onDismiss = { viewModel.popSheet() },
+                    )
+                }
+            }
+
+            is PeriodicSheetRoute.Compare -> {
+                val e1 = elementsByZ[top.firstZ] ?: allElements.first()
+                val e2 = elementsByZ[top.secondZ] ?: allElements.getOrElse(7) { allElements.first() }
                 ElementComparisonSheet(
                     allElements = allElements,
                     element1 = e1,
                     element2 = e2,
                     massMode = state.prefs.massDisplayMode,
                     tempUnit = state.prefs.tempUnit,
+                    showBack = hasBackStack,
                     onSwap = { viewModel.swapComparisonElements() },
                     onChangeElements = { a, b -> viewModel.setComparisonElements(a, b) },
-                    onOpenDetail = { z ->
-                        viewModel.closeSheet()
-                        viewModel.selectElement(z)
-                    },
-                    onDismiss = { viewModel.closeSheet() },
+                    onOpenDetail = { z -> viewModel.pushSheet(PeriodicSheetRoute.Detail(z)) },
+                    onDismiss = { viewModel.popSheet() },
                 )
             }
 
-            ActiveSheet.MOLAR_MASS -> {
+            PeriodicSheetRoute.MolarMass -> {
                 MolarMassSheet(
                     formulaInput = state.formulaInput,
                     outcome = state.formulaOutcome,
+                    showBack = hasBackStack,
                     onFormulaChange = { viewModel.updateFormulaInput(it) },
-                    onOpenElement = { z ->
-                        viewModel.closeSheet()
-                        viewModel.selectElement(z)
-                    },
-                    onDismiss = { viewModel.closeSheet() },
+                    onOpenElement = { z -> viewModel.pushSheet(PeriodicSheetRoute.Detail(z)) },
+                    onDismiss = { viewModel.popSheet() },
                 )
             }
 
-            ActiveSheet.QUIZ -> {
+            PeriodicSheetRoute.Quiz -> {
                 QuizAndFlashcardsSheet(
                     allElements = allElements,
                     bookmarks = state.prefs.bookmarks,
                     quizState = state.quiz,
                     bestScore = state.prefs.quizBestScore,
                     bestStreak = state.prefs.quizBestStreak,
+                    showBack = hasBackStack,
                     onSelectTopic = { viewModel.setQuizTopic(it) },
                     onSelectPool = { viewModel.setQuizPool(it) },
                     onToggleFlashcardMode = { viewModel.setFlashcardMode(it) },
@@ -611,48 +698,244 @@ fun PeriodicTableScreen(
                     onResetRound = { viewModel.resetQuizSession() },
                     onFlipCard = { viewModel.flipFlashcard() },
                     onStepCard = { d, size -> viewModel.stepFlashcard(d, size) },
-                    onDismiss = { viewModel.closeSheet() },
+                    onDismiss = { viewModel.popSheet() },
                 )
             }
 
-            ActiveSheet.LEGEND -> {
+            PeriodicSheetRoute.Legend -> {
                 LegendAndBeyond118Sheet(
                     dataset = dataset,
                     overlayMode = state.overlayMode,
-                    onDismiss = { viewModel.closeSheet() },
+                    showBack = hasBackStack,
+                    onDismiss = { viewModel.popSheet() },
                 )
             }
 
-            ActiveSheet.SETTINGS -> {
+            PeriodicSheetRoute.Settings -> {
                 DisplaySettingsSheet(
                     tempUnit = state.prefs.tempUnit,
                     massMode = state.prefs.massDisplayMode,
                     audienceDepth = state.prefs.audienceDepth,
                     tileMetric = state.prefs.tileMetric,
+                    currentTempK = state.temperatureK,
+                    showBack = hasBackStack,
                     onSelectTempUnit = { viewModel.setTempUnit(it) },
                     onSelectMassMode = { viewModel.setMassDisplayMode(it) },
                     onSelectAudienceDepth = { viewModel.setAudienceDepth(it) },
                     onSelectTileMetric = { viewModel.setTileMetric(it) },
-                    onDismiss = { viewModel.closeSheet() },
+                    onDismiss = { viewModel.popSheet() },
                 )
             }
 
-            ActiveSheet.FILTERS -> {
+            PeriodicSheetRoute.Filters -> {
                 FilterSheet(
                     filters = state.filters,
+                    overlayMode = state.overlayMode,
                     savedCount = state.prefs.bookmarks.size,
                     matchCount = filteredElements.size,
                     tempDescription = PeriodicTableRepository.formatTemperature(
                         state.temperatureK,
                         state.prefs.tempUnit,
                     ),
+                    showBack = hasBackStack,
+                    onSelectOverlay = { viewModel.setOverlayMode(it) },
                     onUpdateFilters = { viewModel.updateFilters(it) },
                     onReset = { viewModel.resetFilters() },
-                    onDismiss = { viewModel.closeSheet() },
+                    onDismiss = { viewModel.popSheet() },
                 )
             }
 
-            ActiveSheet.NONE -> Unit
+            null -> Unit
+        }
+    }
+}
+
+@Composable
+private fun FloatingNavTab(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val noMotion = rememberPeriodicNoMotion()
+    val haptic = rememberToolzHapticFeedback()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.effectsSpring(),
+        label = "navTabBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.effectsSpring(),
+        label = "navTabFg",
+    )
+    val corner by animateDpAsState(
+        targetValue = when {
+            isPressed -> 14.dp
+            selected -> 26.dp
+            else -> 20.dp
+        },
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "navTabCorner",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !noMotion) 0.90f else 1f,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "navTabScale",
+    )
+
+    Surface(
+        shape = RoundedCornerShape(corner),
+        color = bg,
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(corner))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    haptic.tick()
+                    onClick()
+                },
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                this.selected = selected
+            }
+            .animateContentSize(
+                animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (selected) 16.dp else 14.dp,
+                vertical = 12.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(21.dp),
+            )
+            AnimatedVisibility(
+                visible = selected,
+                enter = if (noMotion) fadeIn(tween(0)) else fadeIn(PeriodicMotion.effectsSpring()) + expandHorizontally(PeriodicMotion.spatialSpring()),
+                exit = if (noMotion) fadeOut(tween(0)) else fadeOut(PeriodicMotion.effectsSpring()) + shrinkHorizontally(PeriodicMotion.spatialSpring()),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolsCompanionFab(
+    active: Boolean,
+    badgeCount: Int,
+    onClick: () -> Unit,
+) {
+    val noMotion = rememberPeriodicNoMotion()
+    val haptic = rememberToolzHapticFeedback()
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val performanceMode = LocalPerformanceMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val rotation by animateFloatAsState(
+        targetValue = if (active && !noMotion) 90f else 0f,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "toolsFabRotate",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !noMotion) 0.88f else 1f,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "toolsFabScale",
+    )
+    val corner by animateDpAsState(
+        targetValue = when {
+            isPressed -> 14.dp
+            active -> 28.dp
+            else -> 18.dp
+        },
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "toolsFabCorner",
+    )
+    val bg by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.effectsSpring(),
+        label = "toolsFabBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.effectsSpring(),
+        label = "toolsFabFg",
+    )
+    val toolsDesc = stringResource(R.string.ps_tools_hub_desc)
+    val shape = RoundedCornerShape(corner)
+    val baseMod = Modifier
+        .size(56.dp)
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .then(
+            if (liquidGlass && !performanceMode) Modifier.liquidGlassEffect(shape = shape, shadowRadius = 8.dp)
+            else Modifier,
+        )
+        .clip(shape)
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = {
+                haptic.click()
+                onClick()
+            },
+        )
+        .semantics(mergeDescendants = true) { contentDescription = toolsDesc }
+
+    Surface(
+        shape = shape,
+        color = if (liquidGlass && !performanceMode) bg.copy(alpha = 0.78f) else bg,
+        shadowElevation = if (liquidGlass) 0.dp else 4.dp,
+        modifier = baseMod,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            BadgedBox(
+                badge = {
+                    if (badgeCount > 0) {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ) {
+                            Text(badgeCount.toString())
+                        }
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .graphicsLayer { rotationZ = rotation },
+                )
+            }
         }
     }
 }
@@ -670,16 +953,16 @@ private fun CompareBanner(
         else -> stringResource(R.string.ps_comparing_two_fmt, first.symbol, second.symbol)
     }
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 4.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = message,
@@ -693,7 +976,7 @@ private fun CompareBanner(
                     Text(stringResource(R.string.ps_view_button))
                 }
             }
-            IconButton(onClick = onExit, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onExit, modifier = Modifier.size(44.dp)) {
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.ps_exit_compare_desc),
@@ -715,8 +998,6 @@ private fun TemperatureSimulatorDock(
 ) {
     val liquidGlass = LocalLiquidGlassEnabled.current
     val performanceMode = LocalPerformanceMode.current
-    // Isolate 60/120 Hz drag scrubbing locally so the entire PeriodicTableScreen
-    // only updates phase colors when the user releases the thumb or taps a preset.
     var localTempK by remember(temperatureK) { mutableDoubleStateOf(temperatureK) }
     val counts by remember(elements) {
         derivedStateOf {
@@ -746,7 +1027,7 @@ private fun TemperatureSimulatorDock(
         stringResource(R.string.ps_preset_sun) to 5778.0,
     )
 
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(26.dp)
     val dockModifier = if (liquidGlass && !performanceMode) {
         Modifier
             .fillMaxWidth()
@@ -761,9 +1042,9 @@ private fun TemperatureSimulatorDock(
         modifier = dockModifier,
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -771,19 +1052,25 @@ private fun TemperatureSimulatorDock(
             ) {
                 val switchUnitDesc = stringResource(R.string.ps_switch_unit_desc)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .bouncyClick(scaleDown = 0.94f, onClick = onCycleUnit)
+                        .clip(RoundedCornerShape(12.dp))
+                        .bouncyClick(scaleDown = 0.93f, onClick = onCycleUnit)
                         .semantics { contentDescription = switchUnitDesc },
                 ) {
-                    Text(
-                        text = PeriodicTableRepository.formatTemperature(localTempK, tempUnit),
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
+                    AnimatedContent(
+                        targetState = PeriodicTableRepository.formatTemperature(localTempK, tempUnit),
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "tempDockReadout",
+                    ) { readout ->
+                        Text(
+                            text = readout,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
                 Text(
                     text = stringResource(R.string.ps_phase_counts_fmt, counts[0], counts[1], counts[2], counts[3]),
@@ -804,68 +1091,31 @@ private fun TemperatureSimulatorDock(
             val presetRowState = rememberLazyListState()
             LazyRow(
                 state = presetRowState,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.then(
-                    if (performanceMode) Modifier
-                    else Modifier.horizontalFadingEdges(presetRowState, left = 14.dp, right = 14.dp),
-                ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (performanceMode) Modifier
+                        else Modifier.horizontalFadingEdges(presetRowState, left = 16.dp, right = 16.dp),
+                    ),
             ) {
                 items(presets) { (label, k) ->
-                    val active = kotlin.math.abs(localTempK - k) < 5.0
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .bouncyClick(scaleDown = 0.92f) {
-                                localTempK = k
-                                onTemperatureChange(k)
-                            },
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
+                    val active = abs(localTempK - k) < 5.0
+                    ExpressiveMorphChip(
+                        label = label,
+                        selected = active,
+                        onClick = {
+                            localTempK = k
+                            onTemperatureChange(k)
+                        },
+                        accentContainer = MaterialTheme.colorScheme.secondaryContainer,
+                        accentContent = MaterialTheme.colorScheme.onSecondaryContainer,
+                        restCorner = 12.dp,
+                        selectedCorner = 20.dp,
+                        minHeight = 36.dp,
+                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ToolbarAction(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    val bg = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-    val fg = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = bg,
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .bouncyClick(scaleDown = 0.94f, onClick = onClick)
-            .semantics { contentDescription = label }
-            .padding(horizontal = 2.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = fg,
-                maxLines = 1,
-            )
         }
     }
 }
