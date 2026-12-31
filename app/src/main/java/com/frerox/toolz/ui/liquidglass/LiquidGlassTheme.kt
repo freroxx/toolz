@@ -6,8 +6,8 @@
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Uses backdrop library © Kyant, Apache License 2.0
- * https://github.com/Kyant0/AndroidLiquidGlass
+ * Uses MaterialGlass engine (MIT License, © 2026 Rikin Marfatia)
+ * https://github.com/Rahkeen/MaterialGlass
  */
 
 package com.frerox.toolz.ui.liquidglass
@@ -19,18 +19,18 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.liquidglass.engine.GlassAppearance
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
+import com.frerox.toolz.ui.liquidglass.engine.LocalGlassScope
+import com.frerox.toolz.ui.liquidglass.engine.toGlassAppearance
+import com.frerox.toolz.ui.theme.LocalPerformanceMode
 
 /**
  * Canonical Liquid Glass defaults and slider ranges. Single source of truth:
  * settings storage, scene roots, the settings card sliders and the reset
  * action all reference these so a default can never drift between layers.
- *
- * The defaults sit well below the old ones (blur 8, refraction 24): a 6dp
- * blur with a 16dp lens reads as the same glass shelf over Toolz's mostly
- * flat surfaces, keeps button/card text calm instead of wobbling it at the
- * refraction band, and costs less per frame on every glass surface.
  */
 object LiquidGlassDefaults {
     const val BLUR_DP = 6f
@@ -59,18 +59,13 @@ data class LiquidGlassConfig(
 val LocalLiquidGlassConfig = compositionLocalOf { LiquidGlassConfig() }
 
 /**
- * Specular highlight gravity angle. Deliberately static (135°, top-lit):
- * a live accelerometer angle recomposes every glass surface at sensor rate
- * for no visible benefit, so no sensor is registered anywhere.
+ * Specular highlight light angle in degrees. Deliberately static (zero sensor cost).
  */
 val LocalLiquidGlassGravityAngle = compositionLocalOf { 135f }
 
 /**
  * True when the user has disabled animations system-wide
- * (`Settings.Global.ANIMATOR_DURATION_SCALE == 0`, the "Remove animations"
- * accessibility setting). Glass motion must collapse to instant/static in
- * that case. Read once per composition entry (cached per context); the
- * activation overlay re-reads it on every show.
+ * (`Settings.Global.ANIMATOR_DURATION_SCALE == 0`).
  */
 @Composable
 fun rememberReducedMotionEnabled(): Boolean {
@@ -90,40 +85,54 @@ fun rememberReducedMotionEnabled(): Boolean {
 
 /**
  * Whether Liquid Glass mode is active.
- * Read by every Expressive component to decide between glass and normal rendering.
  */
 val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
 
 /**
- * The shared [Backdrop] provided by [LiquidGlassSceneRoot].
- * Glass components read this to access the blurred content behind them.
- * Null outside a scene root (safe — components check [LocalLiquidGlassEnabled] first).
+ * Active MaterialGlass [GlassScope] exposed under the existing
+ * [LocalLiquidGlassBackdrop] name for seamless compatibility across screens.
+ * Null when Liquid Glass is disabled, in performance mode, or outside a scene root.
  */
-val LocalLiquidGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+val LocalLiquidGlassBackdrop = LocalGlassScope
 
 /**
- * Root composable that activates the Liquid Glass scene.
+ * Root composable that activates the MaterialGlass scene.
  *
- * Place this around any screen/surface that has a rendered background
- * (wallpaper, gradient, etc.). It provides the [Backdrop] context that
- * makes blur/refraction/lens effects work for every child component.
- *
- * When [enabled] is false the children render with their normal styles.
+ * When [enabled] is false or performance mode is active, children render
+ * directly with zero capture/shader overhead.
  */
 @Composable
 fun LiquidGlassSceneRoot(
     enabled: Boolean,
-    backdrop: Backdrop,
     config: LiquidGlassConfig = LocalLiquidGlassConfig.current,
+    modifier: Modifier = Modifier,
+    appearance: GlassAppearance = config.toGlassAppearance(),
     content: @Composable () -> Unit,
 ) {
-    // Static 135f angle: zero sensor cost, no per-frame recompositions.
+    val effectiveEnabled = enabled && !config.performanceMode && !LocalPerformanceMode.current
     val gravityAngle = 135f
+
+    if (!effectiveEnabled) {
+        CompositionLocalProvider(
+            LocalLiquidGlassEnabled provides enabled,
+            LocalLiquidGlassConfig provides config,
+            LocalLiquidGlassGravityAngle provides gravityAngle,
+            LocalGlassScope provides null,
+            content = content,
+        )
+        return
+    }
+
     CompositionLocalProvider(
-        LocalLiquidGlassEnabled provides enabled,
-        LocalLiquidGlassBackdrop provides if (enabled) backdrop else null,
+        LocalLiquidGlassEnabled provides true,
         LocalLiquidGlassConfig provides config,
         LocalLiquidGlassGravityAngle provides gravityAngle,
-        content = content,
-    )
+    ) {
+        GlassScope(
+            modifier = modifier,
+            appearance = appearance,
+        ) {
+            content()
+        }
+    }
 }

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.R
 import com.frerox.toolz.data.skin.IconShape
 import com.frerox.toolz.data.skin.IconSpec
-import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 
 /**
  * Renders the official Liquid Glass mark drawable for every preset.
@@ -34,7 +34,7 @@ import com.kyant.backdrop.Backdrop
 @Composable
 fun ToolzMarkGlass(
     spec: IconSpec,
-    backdrop: Backdrop?,
+    backdrop: GlassScope?,
     modifier: Modifier = Modifier,
     frame: IconShape = IconShape.OCTAGON,
     isDark: Boolean = false,

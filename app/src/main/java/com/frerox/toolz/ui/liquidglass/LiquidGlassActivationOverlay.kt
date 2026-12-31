@@ -80,10 +80,9 @@ import com.frerox.toolz.data.skin.IconCatalog
 import com.frerox.toolz.data.skin.IconShape
 import com.frerox.toolz.ui.components.MarkPalettes
 import com.frerox.toolz.ui.components.ToolzMarkCanvas
+import com.frerox.toolz.ui.liquidglass.components.GlassToggle
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import com.frerox.toolz.ui.theme.LocalVibrationManager
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.catalog.components.LiquidToggle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -274,7 +273,6 @@ private fun EnableTransition(onFinished: () -> Unit) {
     val sparks = remember { buildSparks() }
     val panes = remember { buildPanes() }
     val glassPainter = painterResource(R.drawable.ic_liquid_glass_mark)
-    val activationBackdrop = rememberLayerBackdrop()
 
     LaunchedEffect(Unit) {
         // Haptics are tied to the same beats the visuals use.
@@ -307,24 +305,24 @@ private fun EnableTransition(onFinished: () -> Unit) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    if (time() > 600f) finishOnce()
-                }
-        ) {
-            // ── World layer: scrim, aurora, vignette, bloom, shockwaves, shards, iris ──
-            Canvas(
+        GlassScope(modifier = Modifier.fillMaxSize()) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(activationBackdrop)
-                    // Offscreen so the iris can erase everything with DstOut.
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (time() > 600f) finishOnce()
+                    }
             ) {
+                // ── World layer: scrim, aurora, vignette, bloom, shockwaves, shards, iris ──
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // Offscreen so the iris can erase everything with DstOut.
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+                ) {
                 val t = time()
                 val c = Offset(size.width / 2f, size.height / 2f - GROUP_SHIFT.toPx())
                 val reach = hypot(max(c.x, size.width - c.x), max(c.y, size.height - c.y)) * 1.1f
@@ -456,7 +454,7 @@ private fun EnableTransition(onFinished: () -> Unit) {
 
             // ── Real Liquid Glass Showcase Card ────────────────────────────────
             GlassShowcaseCard(
-                backdrop = activationBackdrop,
+                glassScope = this@GlassScope,
                 time = time,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -493,6 +491,7 @@ private fun EnableTransition(onFinished: () -> Unit) {
                         modifier = Modifier.size(16.dp)
                     )
                 }
+            }
             }
         }
     }
@@ -705,7 +704,7 @@ private fun DisableTransition(onFinished: () -> Unit) {
 
 @Composable
 private fun GlassShowcaseCard(
-    backdrop: com.kyant.backdrop.Backdrop,
+    glassScope: GlassScope,
     time: () -> Float,
     modifier: Modifier = Modifier,
 ) {
@@ -718,9 +717,10 @@ private fun GlassShowcaseCard(
     val slideY = 32.dp * (1f - enter)
 
     GlassCard(
-        backdrop = backdrop,
+        backdrop = glassScope,
         shape = RoundedCornerShape(24.dp),
         tint = Color(0xFF9D5FFF).copy(alpha = 0.22f),
+        floating = true,
         modifier = modifier
             .offset(y = slideY)
             .graphicsLayer { this.alpha = alpha }
@@ -767,11 +767,12 @@ private fun GlassShowcaseCard(
                     )
                 }
             }
-            com.kyant.backdrop.catalog.components.LiquidToggle(
-                selected = { true },
-                onSelect = {},
-                backdrop = backdrop,
-            )
+            with(glassScope) {
+                GlassToggle(
+                    checked = true,
+                    onCheckedChange = {},
+                )
+            }
         }
 
         Row(
@@ -783,7 +784,7 @@ private fun GlassShowcaseCard(
             LiquidGlassChip(
                 selected = true,
                 onClick = {},
-                backdrop = backdrop,
+                backdrop = glassScope,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
@@ -797,7 +798,7 @@ private fun GlassShowcaseCard(
             LiquidGlassChip(
                 selected = false,
                 onClick = {},
-                backdrop = backdrop,
+                backdrop = glassScope,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
