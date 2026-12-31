@@ -18,11 +18,16 @@
 package com.frerox.toolz.ui.screens.utils.periodic
 
 import com.frerox.toolz.R
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -81,6 +86,7 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.log10
+import kotlin.math.pow
 
 /**
  * Interactive periodic trends chart answering a specific chemistry question per
@@ -105,9 +111,23 @@ fun ElementTrendsView(
 ) {
     val isDark = LocalIsDarkTheme.current
     val performanceMode = LocalPerformanceMode.current
+    val noMotion = rememberPeriodicNoMotion()
     val scroll = rememberScrollState()
     val propertyRowState = rememberLazyListState()
     val scopeRowState = rememberLazyListState()
+    val chartSweep = remember { Animatable(if (noMotion) 1f else 0f) }
+
+    LaunchedEffect(property, periodFilter, groupFilter, logScale, noMotion) {
+        if (noMotion) {
+            chartSweep.snapTo(1f)
+        } else {
+            chartSweep.snapTo(0f)
+            chartSweep.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+            )
+        }
+    }
 
     val plotted = remember(allElements, property, periodFilter, groupFilter, logScale) {
         allElements
@@ -158,65 +178,77 @@ fun ElementTrendsView(
             state = propertyRowState,
             modifier = Modifier.then(
                 if (performanceMode) Modifier
-                else Modifier.horizontalFadingEdges(propertyRowState, left = 20.dp, right = 20.dp),
+                else Modifier.horizontalFadingEdges(propertyRowState, left = 24.dp, right = 24.dp),
             ),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(TrendProperty.entries) { prop ->
-                ExpressiveFilterChip(
+                ExpressiveMorphChip(
+                    label = prop.labelRes(),
                     selected = property == prop,
+                    showCheckWhenSelected = true,
                     onClick = { onSelectProperty(prop) },
-                    label = { Text(prop.labelRes()) },
                 )
             }
         }
 
-        // Question header
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-            Text(
-                text = property.questionRes(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = property.explanationRes(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        // Animated question header
+        AnimatedContent(
+            targetState = property,
+            transitionSpec = {
+                if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                else fadeIn(PeriodicMotion.effectsSpring()) togetherWith fadeOut(PeriodicMotion.effectsSpring())
+            },
+            label = "trendQuestionHeader",
+        ) { prop ->
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Text(
+                    text = prop.questionRes(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = prop.explanationRes(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
-        // Scope filter chips: All, Periods 1..7, main groups. Re-tapping the
-        // active chip clears it back to All.
+        // Scope filter chips: All, Periods 1..7, main groups.
         LazyRow(
             state = scopeRowState,
             modifier = Modifier.then(
                 if (performanceMode) Modifier
-                else Modifier.horizontalFadingEdges(scopeRowState, left = 20.dp, right = 20.dp),
+                else Modifier.horizontalFadingEdges(scopeRowState, left = 24.dp, right = 24.dp),
             ),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                ExpressiveFilterChip(
+                ExpressiveMorphChip(
+                    label = stringResource(R.string.ps_all_118),
                     selected = periodFilter == null && groupFilter == null,
+                    minHeight = 40.dp,
                     onClick = { onSelectPeriod(null) },
-                    label = { Text(stringResource(R.string.ps_all_118)) },
                 )
             }
             items((1..7).toList()) { period ->
-                ExpressiveFilterChip(
+                ExpressiveMorphChip(
+                    label = stringResource(R.string.ps_period_fmt, period),
                     selected = periodFilter == period,
+                    minHeight = 40.dp,
                     onClick = { onSelectPeriod(if (periodFilter == period) null else period) },
-                    label = { Text(stringResource(R.string.ps_period_fmt, period)) },
                 )
             }
             items(listOf(1, 2, 13, 14, 15, 16, 17, 18)) { group ->
-                ExpressiveFilterChip(
+                ExpressiveMorphChip(
+                    label = stringResource(R.string.ps_group_fmt, group),
                     selected = groupFilter == group,
+                    minHeight = 40.dp,
                     onClick = { onSelectGroup(if (groupFilter == group) null else group) },
-                    label = { Text(stringResource(R.string.ps_group_fmt, group)) },
                 )
             }
         }
@@ -266,7 +298,7 @@ fun ElementTrendsView(
                     }
                 } else {
                     fun formatY(v: Double): String {
-                        val real = if (logScale) Math.pow(10.0, v) else v
+                        val real = if (logScale) 10.0.pow(v) else v
                         return String.format(Locale.US, "%.3g", real)
                     }
                     val chartDesc = buildString {
@@ -337,8 +369,11 @@ fun ElementTrendsView(
                             drawLine(gridColor, Offset(pad, gy), Offset(size.width - pad, gy), strokeWidth = 1.dp.toPx())
                         }
 
+                        val sweep = chartSweep.value
+                        val visibleCount = (plotted.size * sweep).toInt().coerceIn(0, plotted.size)
                         val path = Path()
                         plotted.forEachIndexed { idx, (el, _, yv) ->
+                            if (idx >= visibleCount) return@forEachIndexed
                             val px = pad + ((el.atomicNumber - xMin) / xSpan).toFloat() * plotW
                             val py = pad + (1f - ((yv - yMin) / ySpan).toFloat()) * plotH
                             // Break the line where data is missing instead of
@@ -349,17 +384,25 @@ fun ElementTrendsView(
                         drawPath(
                             path = path,
                             color = lineColor.copy(alpha = 0.72f),
-                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                         )
 
-                        plotted.forEach { (el, _, yv) ->
+                        plotted.forEachIndexed { idx, (el, _, yv) ->
+                            if (idx >= visibleCount) return@forEachIndexed
                             val px = pad + ((el.atomicNumber - xMin) / xSpan).toFloat() * plotW
                             val py = pad + (1f - ((yv - yMin) / ySpan).toFloat()) * plotH
                             val isSelected = el.atomicNumber == selectedZ
                             val dotColor = PeriodicElementPalette.categoryAccent(el.category, isDark)
+                            if (isSelected) {
+                                drawCircle(
+                                    color = lineColor.copy(alpha = 0.22f),
+                                    radius = 12.dp.toPx(),
+                                    center = Offset(px, py),
+                                )
+                            }
                             drawCircle(
                                 color = if (isSelected) lineColor else dotColor,
-                                radius = if (isSelected) 7.dp.toPx() else 3.6.dp.toPx(),
+                                radius = if (isSelected) 7.5.dp.toPx() else 3.8.dp.toPx(),
                                 center = Offset(px, py),
                             )
                             if (isSelected) {
@@ -433,50 +476,70 @@ fun ElementTrendsView(
             }
         }
 
-        // Selected point inspector
-        AnimatedVisibility(
-            visible = selectedPoint != null,
-            enter = fadeIn() + slideInVertically { it / 3 },
-            exit = fadeOut() + slideOutVertically { it / 3 },
-        ) {
-            val (el, raw, _) = selectedPoint!!
-            val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
-            ExpressiveCard(
-                onClick = { onOpenElementDetail(el.atomicNumber) },
-                compactGlass = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(22.dp),
-                containerColor = colors.container,
-                border = BorderStroke(1.dp, colors.border),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+        // Reserved-height selected point inspector (prevents abrupt layout shift when tapping points)
+        AnimatedContent(
+            targetState = selectedPoint,
+            transitionSpec = {
+                (fadeIn(spring()) + scaleIn(initialScale = 0.98f)) togetherWith fadeOut(spring())
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            label = "selectedTrendPoint",
+        ) { point ->
+            if (point == null) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.ps_tap_point_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
+                }
+            } else {
+                val (el, raw, _) = point
+                val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
+                ExpressiveCard(
+                    onClick = { onOpenElementDetail(el.atomicNumber) },
+                    compactGlass = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = colors.container,
+                    contentColor = colors.content,
+                    border = BorderStroke(1.dp, colors.border),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${el.name} (${el.symbol}), Z = ${el.atomicNumber}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.content,
+                            )
+                            Text(
+                                text = "${String.format(Locale.US, "%.3g", raw)} ${property.unit} (${el.category})",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = colors.content.copy(alpha = 0.88f),
+                            )
+                        }
                         Text(
-                            text = "${el.name} (${el.symbol}), Z = ${el.atomicNumber}",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = stringResource(R.string.ps_open_detail),
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = colors.content,
                         )
-                        Text(
-                            text = "${String.format(Locale.US, "%.3g", raw)} ${property.unit} (${el.category})",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                            color = colors.content.copy(alpha = 0.88f),
-                        )
                     }
-                    Text(
-                        text = stringResource(R.string.ps_open_detail),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.content,
-                    )
                 }
             }
         }
