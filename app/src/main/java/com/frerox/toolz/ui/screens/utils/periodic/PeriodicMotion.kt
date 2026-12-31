@@ -33,6 +33,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -41,7 +42,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
@@ -64,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
@@ -88,6 +94,42 @@ object PeriodicMotion {
 
     fun fastColorTween() = tween<Color>(durationMillis = 220)
 }
+
+/**
+ * Applies viewport-pinned vertical fading edges BEFORE [verticalScroll] so the
+ * top and bottom dissolve masks never scroll away with document content.
+ */
+fun Modifier.periodicSheetScroll(
+    scrollState: ScrollState,
+    top: Dp = 26.dp,
+    bottom: Dp = 44.dp,
+): Modifier = this
+    .fadingEdges(scrollState = scrollState, top = top, bottom = bottom)
+    .verticalScroll(scrollState)
+
+fun Modifier.periodicVerticalFade(
+    scrollState: ScrollState,
+    top: Dp = 24.dp,
+    bottom: Dp = 84.dp,
+): Modifier = this.fadingEdges(scrollState = scrollState, top = top, bottom = bottom)
+
+fun Modifier.periodicLazyFade(
+    listState: LazyListState,
+    top: Dp = 24.dp,
+    bottom: Dp = 88.dp,
+): Modifier = this.fadingEdges(listState = listState, top = top, bottom = bottom)
+
+fun Modifier.periodicGridFade(
+    gridState: LazyGridState,
+    top: Dp = 24.dp,
+    bottom: Dp = 88.dp,
+): Modifier = this.fadingEdges(gridState = gridState, top = top, bottom = bottom)
+
+fun Modifier.periodicRowFade(
+    listState: LazyListState,
+    left: Dp = 26.dp,
+    right: Dp = 26.dp,
+): Modifier = this.horizontalFadingEdges(listState = listState, left = left, right = right)
 
 @Composable
 fun rememberPeriodicNoMotion(): Boolean {
