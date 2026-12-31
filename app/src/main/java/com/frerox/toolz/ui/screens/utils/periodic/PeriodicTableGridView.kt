@@ -18,10 +18,16 @@
 package com.frerox.toolz.ui.screens.utils.periodic
 
 import com.frerox.toolz.R
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -40,18 +46,26 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +73,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -80,6 +98,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.data.periodic.ChemicalElement
+import com.frerox.toolz.data.periodic.ElementPhase
 import com.frerox.toolz.data.periodic.MassDisplayMode
 import com.frerox.toolz.data.periodic.PeriodicElementPalette
 import com.frerox.toolz.data.periodic.PeriodicTableRepository
@@ -189,6 +208,8 @@ fun PeriodicTableGridView(
     compareMode: Boolean,
     compareSelected: Set<Int>,
     ranges: OverlayRanges,
+    onSelectOverlay: (TableOverlayMode) -> Unit,
+    onTogglePhaseSimulator: () -> Unit,
     onElementTap: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -211,6 +232,8 @@ fun PeriodicTableGridView(
     // of animating from a guessed zoom.
     var targetZoom by remember { mutableFloatStateOf(-1f) }
     var isPinching by remember { mutableStateOf(false) }
+    var overlayMenuOpen by remember { mutableStateOf(false) }
+    val legendRowState = rememberLazyListState()
     val byCoord = remember(elements) { elements.associateBy { it.gridRow to it.gridCol } }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -236,36 +259,158 @@ fun PeriodicTableGridView(
         val density = androidx.compose.ui.platform.LocalDensity.current
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Zoom presets row (kept outside pan surface so gestures never collide)
-            Row(
+            // Single calm fading horizontal control strip (kept outside pan surface)
+            val ctrlRowState = rememberLazyListState()
+            LazyRow(
+                state = ctrlRowState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                    .then(
+                        if (performanceMode) Modifier
+                        else Modifier.horizontalFadingEdges(ctrlRowState, left = 24.dp, right = 24.dp),
+                    ),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ZoomPresetChip(label = stringResource(R.string.ps_zoom_fit), active = kotlin.math.abs(effectiveTargetZoom - fitScale) < 0.04f) {
-                    isPinching = false
-                    targetZoom = fitScale
+                item(key = "tbl_overlay") {
+                    Box {
+                        ExpressiveMorphChip(
+                            label = overlayMode.labelRes(),
+                            selected = overlayMode != TableOverlayMode.CATEGORY,
+                            leadingIcon = Icons.Rounded.Palette,
+                            trailingIcon = Icons.Rounded.ArrowDropDown,
+                            minHeight = 40.dp,
+                            onClick = { overlayMenuOpen = true },
+                        )
+                        DropdownMenu(
+                            expanded = overlayMenuOpen,
+                            onDismissRequest = { overlayMenuOpen = false },
+                            shape = RoundedCornerShape(22.dp),
+                        ) {
+                            TableOverlayMode.entries.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            mode.labelRes(),
+                                            fontWeight = if (mode == overlayMode) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (mode == overlayMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    },
+                                    onClick = {
+                                        onSelectOverlay(mode)
+                                        overlayMenuOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
-                ZoomPresetChip(label = "100%", active = kotlin.math.abs(effectiveTargetZoom - 1.0f) < 0.05f) {
-                    isPinching = false
-                    targetZoom = 1.0f
+
+                item(key = "tbl_phase_sim") {
+                    ExpressiveMorphChip(
+                        label = stringResource(R.string.ps_phase_sim_chip),
+                        selected = overlayMode == TableOverlayMode.PHASE_AT_TEMP,
+                        leadingIcon = Icons.Rounded.Thermostat,
+                        accentContainer = MaterialTheme.colorScheme.primaryContainer,
+                        accentContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                        minHeight = 40.dp,
+                        onClick = onTogglePhaseSimulator,
+                    )
                 }
-                ZoomPresetChip(label = stringResource(R.string.ps_zoom_detail), active = kotlin.math.abs(effectiveTargetZoom - 1.32f) < 0.05f) {
-                    isPinching = false
-                    targetZoom = 1.32f
+
+                item(key = "tbl_fit") {
+                    ExpressiveMorphChip(
+                        label = stringResource(R.string.ps_zoom_fit),
+                        selected = abs(effectiveTargetZoom - fitScale) < 0.04f,
+                        minHeight = 40.dp,
+                        onClick = {
+                            isPinching = false
+                            targetZoom = fitScale
+                        },
+                    )
                 }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = if (lodLevel == 0 && !compareMode) {
-                        stringResource(R.string.ps_tap_to_zoom)
-                    } else {
-                        "${matchingAtomicNumbers.size}/${elements.size}"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+
+                item(key = "tbl_100") {
+                    ExpressiveMorphChip(
+                        label = "100%",
+                        selected = abs(effectiveTargetZoom - 1.0f) < 0.05f,
+                        minHeight = 40.dp,
+                        onClick = {
+                            isPinching = false
+                            targetZoom = 1.0f
+                        },
+                    )
+                }
+
+                item(key = "tbl_detail") {
+                    ExpressiveMorphChip(
+                        label = stringResource(R.string.ps_zoom_detail),
+                        selected = abs(effectiveTargetZoom - 1.32f) < 0.05f,
+                        minHeight = 40.dp,
+                        onClick = {
+                            isPinching = false
+                            targetZoom = 1.32f
+                        },
+                    )
+                }
+            }
+
+            // Smoothly crossfading inline legend strip for the active overlay
+            AnimatedContent(
+                targetState = overlayMode,
+                transitionSpec = {
+                    if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    else fadeIn(PeriodicMotion.effectsSpring()) togetherWith fadeOut(PeriodicMotion.effectsSpring())
+                },
+                label = "tableLegendMode",
+            ) { mode ->
+                LazyRow(
+                    state = legendRowState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 2.dp)
+                        .then(
+                            if (performanceMode) Modifier
+                            else Modifier.horizontalFadingEdges(legendRowState, left = 24.dp, right = 24.dp),
+                        ),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when (mode) {
+                        TableOverlayMode.CATEGORY -> items(PeriodicElementPalette.ALL_CATEGORIES) { cat ->
+                            InlineLegendSwatch(label = cat, color = PeriodicElementPalette.categoryAccent(cat, isDark))
+                        }
+                        TableOverlayMode.BLOCK -> items(PeriodicElementPalette.ALL_BLOCKS) { block ->
+                            InlineLegendSwatch(label = "$block-block", color = PeriodicElementPalette.blockTileColors(block, isDark).border.copy(alpha = 1f))
+                        }
+                        TableOverlayMode.PHASE_AT_TEMP -> items(
+                            listOf(ElementPhase.SOLID, ElementPhase.LIQUID, ElementPhase.GAS, ElementPhase.UNKNOWN),
+                        ) { phase ->
+                            InlineLegendSwatch(label = phaseLabelRes(phase), color = PeriodicElementPalette.phaseTileColors(phase, isDark).border.copy(alpha = 1f))
+                        }
+                        TableOverlayMode.RADIOACTIVITY -> {
+                            item { InlineLegendSwatch(label = stringResource(R.string.ps_stable_label), color = PeriodicElementPalette.radioactivityTileColors(false, isDark).border.copy(alpha = 1f)) }
+                            item { InlineLegendSwatch(label = stringResource(R.string.ps_radioactive_pill), color = PeriodicElementPalette.radioactivityTileColors(true, isDark).border.copy(alpha = 1f)) }
+                        }
+                        TableOverlayMode.SUPPLY_RISK -> items(listOf("low", "moderate", "elevated", "critical", "synthetic_lab")) { risk ->
+                            InlineLegendSwatch(label = supplyRiskLabelRes(risk), color = PeriodicElementPalette.supplyRiskTileColors(risk, isDark).border.copy(alpha = 1f))
+                        }
+                        else -> {
+                            val warm = mode in setOf(
+                                TableOverlayMode.ELECTRONEGATIVITY,
+                                TableOverlayMode.IONIZATION_ENERGY,
+                                TableOverlayMode.MELTING_POINT,
+                                TableOverlayMode.DISCOVERY_ERA,
+                            )
+                            item { InlineLegendSwatch(label = stringResource(R.string.ps_low_value), color = PeriodicElementPalette.sequentialTileColors(0.1f, isDark, warm).container) }
+                            item { InlineLegendSwatch(label = stringResource(R.string.ps_mid_value), color = PeriodicElementPalette.sequentialTileColors(0.55f, isDark, warm).container) }
+                            item { InlineLegendSwatch(label = stringResource(R.string.ps_high_value), color = PeriodicElementPalette.sequentialTileColors(1.0f, isDark, warm).container) }
+                            item { InlineLegendSwatch(label = stringResource(R.string.ps_unknown_na), color = PeriodicElementPalette.sequentialTileColors(null, isDark).container) }
+                        }
+                    }
+                }
             }
 
             // Extra horizontal inset reduces conflict with Android edge-swipe back gesture.
@@ -393,11 +538,11 @@ fun PeriodicTableGridView(
                                             isPinching = false
                                             targetZoom = 1.0f
                                             scope.launch {
-                                                // Scroll targets are computed for the
-                                                // settled 1.0 scale; wait out the zoom
-                                                // spring so max scroll is final, then
-                                                // move both axes together (diagonal).
-                                                if (!noMotion) kotlinx.coroutines.delay(360)
+                                                if (!noMotion) {
+                                                    withTimeoutOrNull(450L) {
+                                                        snapshotFlow { zoomScale }.first { abs(it - 1.0f) < 0.05f }
+                                                    }
+                                                }
                                                 with(density) {
                                                     val targetX = ((x - 100.dp).coerceAtLeast(0.dp)).toPx().toInt()
                                                     val targetY = ((y - 80.dp).coerceAtLeast(0.dp)).toPx().toInt()
@@ -491,11 +636,11 @@ fun PeriodicTableGridView(
                                             isPinching = false
                                             targetZoom = 1.0f
                                             scope.launch {
-                                                // Scroll targets are computed for the
-                                                // settled 1.0 scale; wait out the zoom
-                                                // spring so max scroll is final, then
-                                                // move both axes together (diagonal).
-                                                if (!noMotion) kotlinx.coroutines.delay(360)
+                                                if (!noMotion) {
+                                                    withTimeoutOrNull(450L) {
+                                                        snapshotFlow { zoomScale }.first { abs(it - 1.0f) < 0.05f }
+                                                    }
+                                                }
                                                 with(density) {
                                                     val targetX = ((x - 100.dp).coerceAtLeast(0.dp)).toPx().toInt()
                                                     val targetY = ((y - 80.dp).coerceAtLeast(0.dp)).toPx().toInt()
@@ -533,18 +678,37 @@ private fun PeriodicGridCell(
     modifier: Modifier = Modifier,
 ) {
     val liquidGlass = LocalLiquidGlassEnabled.current
+    val noMotion = rememberPeriodicNoMotion()
     val shape = RoundedCornerShape(12.dp)
-    // Plain alpha, not a per-tile spring: 118 simultaneous springs made
-    // filtering and zooming feel unstable. Dimming is a state, not motion.
-    val cellAlpha = if (dimmed) 0.22f else 1f
-    // Visible keyboard focus: bouncyClick has no indication, so the border
-    // itself carries focus (shape change, not color alone).
+    val animatedBg by animateColorAsState(
+        targetValue = colors.container,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.fastColorTween(),
+        label = "gridCellBg",
+    )
+    val animatedFg by animateColorAsState(
+        targetValue = colors.content,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.fastColorTween(),
+        label = "gridCellFg",
+    )
+    val cellAlpha by animateFloatAsState(
+        targetValue = if (dimmed) 0.20f else 1f,
+        animationSpec = if (noMotion) tween(0) else tween(200),
+        label = "gridCellAlpha",
+    )
     var isFocused by remember { mutableStateOf(false) }
-    val borderColor = when {
-        compareSelected || isFocused -> MaterialTheme.colorScheme.primary
-        else -> colors.border
-    }
-    val borderWidth = if (compareSelected || isFocused) 2.2.dp else 1.dp
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            compareSelected || isFocused -> MaterialTheme.colorScheme.primary
+            else -> colors.border
+        },
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.fastColorTween(),
+        label = "gridCellBorder",
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (compareSelected || isFocused) 2.2.dp else 1.dp,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.effectsSpring(),
+        label = "gridCellBorderW",
+    )
 
     val tileDesc = buildString {
         append(stringResource(R.string.ps_tile_desc_main, element.name, element.symbol, element.atomicNumber, element.category))
@@ -563,15 +727,15 @@ private fun PeriodicGridCell(
             if (liquidGlass) {
                 Modifier.liquidGlassTile(
                     shape = shape,
-                    tint = colors.container.copy(alpha = 0.80f),
+                    tint = animatedBg.copy(alpha = 0.80f),
                     rimColor = Color.White.copy(alpha = 0.28f),
                     shadowRadius = null,
                 )
             } else {
-                Modifier.background(colors.container, shape)
+                Modifier.background(animatedBg, shape)
             },
         )
-        .bouncyClick(scaleDown = 0.92f, onClick = onClick)
+        .bouncyClick(scaleDown = 0.90f, onClick = onClick)
         .semantics(mergeDescendants = true) {
             contentDescription = tileDesc
         }
@@ -591,7 +755,7 @@ private fun PeriodicGridCell(
                     text = element.symbol,
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp, lineHeight = 25.sp),
                     fontWeight = FontWeight.Black,
-                    color = colors.content,
+                    color = animatedFg,
                     maxLines = 1,
                 )
             }
@@ -615,7 +779,7 @@ private fun PeriodicGridCell(
                             fontFeatureSettings = "tnum",
                         ),
                         fontWeight = FontWeight.Bold,
-                        color = colors.content.copy(alpha = 0.88f),
+                        color = animatedFg.copy(alpha = 0.88f),
                         maxLines = 1,
                     )
                     if (lodLevel >= 2) {
@@ -630,14 +794,14 @@ private fun PeriodicGridCell(
                             Icon(
                                 imageVector = Icons.Rounded.Bookmark,
                                 contentDescription = null,
-                                tint = colors.accent,
+                                tint = animatedFg,
                                 modifier = Modifier.size(10.dp),
                             )
                         } else if (element.radioactive) {
                             Text(
                                 text = "rad",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, lineHeight = 9.sp),
-                                color = colors.content.copy(alpha = 0.92f),
+                                color = animatedFg.copy(alpha = 0.92f),
                                 maxLines = 1,
                             )
                         }
@@ -651,7 +815,7 @@ private fun PeriodicGridCell(
                         lineHeight = 22.sp,
                     ),
                     fontWeight = FontWeight.Black,
-                    color = colors.content,
+                    color = animatedFg,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 1,
@@ -666,7 +830,7 @@ private fun PeriodicGridCell(
                             letterSpacing = 0.sp,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = colors.content.copy(alpha = 0.88f),
+                        color = animatedFg.copy(alpha = 0.88f),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -723,47 +887,21 @@ private fun SeriesSlotCell(
 }
 
 @Composable
-private fun ZoomPresetChip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    val bg by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "zoomChipBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "zoomChipFg",
-    )
-    val zoomDesc = stringResource(R.string.ps_zoom_desc_fmt, label)
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = bg,
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .bouncyClick(scaleDown = 0.93f, onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                contentDescription = zoomDesc
-                this.selected = active
-            },
+private fun InlineLegendSwatch(label: String, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
             modifier = Modifier
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                color = fg,
-                maxLines = 1,
-            )
-        }
+                .size(9.dp)
+                .background(color, CircleShape),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
