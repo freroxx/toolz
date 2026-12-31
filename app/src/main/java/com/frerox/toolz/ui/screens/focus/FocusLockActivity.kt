@@ -77,6 +77,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.frerox.toolz.MainActivity
 import com.frerox.toolz.R
 import com.frerox.toolz.data.focus.FocusEnforcementState
+import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.theme.ToolzTheme
 import kotlinx.coroutines.Dispatchers
@@ -351,11 +352,13 @@ private fun FocusLockScreen(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
     ) {
+        val lockScrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
+                .fadingEdges(scrollState = lockScrollState, top = 16.dp, bottom = 24.dp)
+                .verticalScroll(lockScrollState)
                 .padding(horizontal = 28.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,

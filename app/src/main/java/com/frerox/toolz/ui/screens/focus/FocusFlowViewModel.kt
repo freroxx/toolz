@@ -34,6 +34,7 @@ import com.frerox.toolz.data.ai.MessageContent
 import com.frerox.toolz.data.ai.OpenAiMessage
 import com.frerox.toolz.data.ai.OpenAiRequest
 import com.frerox.toolz.data.ai.OpenAiService
+import com.frerox.toolz.data.ai.ResponseFormat
 import com.frerox.toolz.data.focus.AppCategory
 import com.frerox.toolz.data.focus.AppLimit
 import com.frerox.toolz.data.focus.AppLimitRepository
@@ -73,17 +74,7 @@ data class OverLimitStatus(
 )
 
 // ─────────────────────────────────────────────────────────────
-//  Focus session — UI-local timer state (NEW)
-//
-//  This is intentionally NOT persisted or backed by a repository — I don't
-//  have visibility into AppLimitRepository/SettingsRepository's full surface
-//  beyond what's used in the original file, so I'm not inventing a new DB
-//  entity or DataStore key. It's a ViewModel-scoped countdown that survives
-//  configuration change (survives as long as the ViewModel does, which is
-//  the standard Compose/Hilt lifecycle) but not process death. If you want
-//  it to survive process death or show up elsewhere (e.g. a notification),
-//  that's a deliberate follow-up wired through AppLimitRepository or a new
-//  small repository — flagging rather than guessing at that surface.
+//  Focus session state (persisted via SettingsRepository + ToolService)
 // ─────────────────────────────────────────────────────────────
 
 enum class FocusSessionState { IDLE, RUNNING, PAUSED, COMPLETED }
@@ -1110,7 +1101,7 @@ class FocusFlowViewModel @Inject constructor(
             val prompt    = buildClassificationPrompt(toClassify)
             val validPkgs = toClassify.map { it.packageName }
 
-            for (model in listOf(AI_MODEL_PRIMARY, AI_MODEL_FALLBACK)) {
+            for (model in listOf(AI_MODEL_FALLBACK, AI_MODEL_PRIMARY)) {
                 try {
                     val request = OpenAiRequest(
                         model    = model,
@@ -1122,7 +1113,8 @@ class FocusFlowViewModel @Inject constructor(
                             )),
                             OpenAiMessage("user", MessageContent.Text(prompt)),
                         ),
-                        maxTokens = 512,
+                        maxTokens = 1024,
+                        responseFormat = ResponseFormat("json_object"),
                     )
 
                     val raw = runGroqRequest(groqKey) { requestKey ->
@@ -1225,7 +1217,14 @@ class FocusFlowViewModel @Inject constructor(
                 var lastError: String? = null
                 var report: FocusInsightReport? = null
 
-                for (model in listOf(AI_MODEL_PRIMARY, AI_MODEL_FALLBACK)) {
+                val attempts = listOf(
+                    AI_MODEL_FALLBACK to true,
+                    AI_MODEL_PRIMARY to true,
+                    AI_MODEL_FALLBACK to false,
+                    AI_MODEL_PRIMARY to false,
+                )
+
+                for ((model, useJsonMode) in attempts) {
                     try {
                         val request = OpenAiRequest(
                             model = model,
@@ -1236,7 +1235,9 @@ class FocusFlowViewModel @Inject constructor(
                                     MessageContent.Text("$userContext\n\nGenerate 3 specific, realistic tips. Use packageName only if it matches an app above. Include suggestedLimitMinutes (15-180) only for distraction apps without a tight limit.")
                                 ),
                             ),
-                            maxTokens = 700,
+                            // Reasoning models on Groq spend tokens internally before outputting JSON.
+                            maxTokens = 2048,
+                            responseFormat = if (useJsonMode) ResponseFormat("json_object") else null,
                         )
                         val raw = runGroqRequest(groqKey) { key ->
                             openAiService.getChatCompletion(
@@ -1244,13 +1245,18 @@ class FocusFlowViewModel @Inject constructor(
                                 authHeader = "Bearer $key",
                                 request = request,
                             ).choices.firstOrNull()?.message?.content
-                        } ?: continue
+                        }
+                        if (raw.isNullOrBlank()) {
+                            lastError = "The AI returned an empty response."
+                            continue
+                        }
 
                         report = parseInsightsReport(raw, timeframeLabel, stats)
+                            ?: parseInsightsFallback(raw, timeframeLabel)
                         if (report != null) break
                     } catch (e: Exception) {
-                        lastError = e.message
-                        Log.w(TAG, "AI insights failed ($model): ${e.message}")
+                        lastError = humanizeAiError(e)
+                        Log.w(TAG, "AI insights failed ($model, json=$useJsonMode): ${e.message}")
                     }
                 }
 
@@ -1270,6 +1276,50 @@ class FocusFlowViewModel @Inject constructor(
                 _isLoadingTips.value = false
             }
         }
+    }
+
+    private fun humanizeAiError(e: Exception): String {
+        val msg = e.message.orEmpty()
+        return when {
+            msg.contains("401") -> "Invalid Groq API key. Check your key in AI settings."
+            msg.contains("429") -> "Rate limit reached on Groq. Wait a moment and try again."
+            msg.contains("timeout", ignoreCase = true) -> "Connection timed out. Check your network and try again."
+            msg.contains("Unable to resolve host", ignoreCase = true) ||
+                msg.contains("Failed to connect", ignoreCase = true) -> "No internet connection. Try again when online."
+            else -> "Could not load insights right now. Please try again."
+        }
+    }
+
+    private fun parseInsightsFallback(
+        raw: String,
+        timeframeLabel: String,
+    ): FocusInsightReport? {
+        val lines = raw.lines()
+            .map { it.trim().removePrefix("-").removePrefix("*").trim() }
+            .filter { it.length >= 12 && !it.startsWith("{") && !it.startsWith("}") && !it.startsWith("```") }
+        if (lines.isEmpty()) return null
+        val tips = lines.take(3).mapIndexed { index, line ->
+            val cleaned = line.replace(Regex("""^\d+[.)]\s*"""), "").replace("**", "").trim()
+            val split = cleaned.split(":", limit = 2)
+            if (split.size == 2 && split[0].length in 3..42) {
+                FocusInsightTip(
+                    title = split[0].trim(),
+                    action = split[1].trim(),
+                    impact = "",
+                )
+            } else {
+                FocusInsightTip(
+                    title = "Tip ${index + 1}",
+                    action = cleaned,
+                    impact = "",
+                )
+            }
+        }
+        return FocusInsightReport(
+            summary = "Snapshot for $timeframeLabel based on your recent activity.",
+            timeframeLabel = timeframeLabel,
+            tips = tips,
+        )
     }
 
     private fun stripCodeFences(raw: String): String {

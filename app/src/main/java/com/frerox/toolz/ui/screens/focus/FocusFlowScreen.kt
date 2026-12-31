@@ -295,12 +295,14 @@ fun FocusFlowScreen(
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) { padding ->
         Box(Modifier.fillMaxSize().toolzBackground().padding(top = padding.calculateTopPadding())) {
+            val mainListState = rememberLazyListState()
             LazyColumn(
+                state = mainListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
                         if (performanceMode) Modifier
-                        else Modifier.fadingEdges(top = 16.dp, bottom = 16.dp)
+                        else Modifier.fadingEdges(listState = mainListState, top = 20.dp, bottom = 28.dp)
                     ),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1104,7 +1106,15 @@ fun FocusSessionHeader(
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (performanceMode) Modifier
+                                else Modifier.horizontalFadingEdges(left = 10.dp, right = 18.dp)
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         items(blockedApps.take(10)) { app ->
                             Box(
                                 modifier = Modifier
@@ -2561,10 +2571,16 @@ fun FocusAppSettingsSheet(
             }
         },
     ) {
+        val appSheetScrollState = rememberScrollState()
+        val performanceMode = LocalPerformanceMode.current
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .then(
+                    if (performanceMode) Modifier
+                    else Modifier.fadingEdges(scrollState = appSheetScrollState, top = 16.dp, bottom = 28.dp)
+                )
+                .verticalScroll(appSheetScrollState)
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 40.dp)
                 .navigationBarsPadding()
@@ -3138,11 +3154,17 @@ fun WeeklyDetailedSheet(
                         },
                         label = "sheet_app_list",
                     ) { list ->
+                        val weekListScrollState = rememberScrollState()
+                        val performanceMode = LocalPerformanceMode.current
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 380.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .then(
+                                    if (performanceMode) Modifier
+                                    else Modifier.fadingEdges(scrollState = weekListScrollState, top = 16.dp, bottom = 28.dp)
+                                )
+                                .verticalScroll(weekListScrollState),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (list.isEmpty()) {
@@ -3503,11 +3525,17 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
 
                     is AiInsightsUiState.Ready -> {
                         val report = state.report
+                        val insightsScrollState = rememberScrollState()
+                        val performanceMode = LocalPerformanceMode.current
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 460.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .then(
+                                    if (performanceMode) Modifier
+                                    else Modifier.fadingEdges(scrollState = insightsScrollState, top = 18.dp, bottom = 28.dp)
+                                )
+                                .verticalScroll(insightsScrollState),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Surface(
@@ -3569,21 +3597,28 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                                         }
                                         if (linkedApp != null && tip.suggestedLimitMinutes != null) {
                                             val mins = tip.suggestedLimitMinutes
+                                            val alreadyApplied = linkedApp.limitMillis == mins * 60_000L && linkedApp.isLimitEnabled
                                             FilledTonalButton(
                                                 onClick = {
-                                                    haptic.success()
-                                                    viewModel.setAppLimit(linkedApp.packageName, mins.toLong())
+                                                    if (!alreadyApplied) {
+                                                        haptic.success()
+                                                        viewModel.setAppLimit(linkedApp.packageName, mins.toLong())
+                                                    }
                                                 },
+                                                enabled = !alreadyApplied,
                                                 shape = CapsuleShape,
                                                 modifier = Modifier.padding(top = 4.dp),
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.Timer,
+                                                    imageVector = if (alreadyApplied) Icons.Rounded.Check else Icons.Rounded.Timer,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(16.dp),
                                                 )
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Set ${mins}m limit on ${linkedApp.appName}")
+                                                Text(
+                                                    if (alreadyApplied) "Limit set (${mins}m)"
+                                                    else "Set ${mins}m limit on ${linkedApp.appName}"
+                                                )
                                             }
                                         }
                                     }
