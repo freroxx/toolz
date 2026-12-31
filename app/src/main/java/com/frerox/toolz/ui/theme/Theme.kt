@@ -198,23 +198,31 @@ fun Modifier.toolzBackground(): Modifier = composed {
     }
 
     if (liquidGlassEnabled) {
-        val primaryGlow = colorScheme.primary.copy(alpha = if (isDark) 0.28f else 0.22f)
-        val tertiaryGlow = colorScheme.tertiary.copy(alpha = if (isDark) 0.18f else 0.16f)
+        val primaryGlow = colorScheme.primary.copy(alpha = if (isDark) 0.36f else 0.28f)
+        val secondaryGlow = colorScheme.secondary.copy(alpha = if (isDark) 0.22f else 0.18f)
+        val tertiaryGlow = colorScheme.tertiary.copy(alpha = if (isDark) 0.26f else 0.22f)
         val base = colorScheme.background
         return@composed this.drawBehind {
             drawRect(base)
             drawRect(
                 Brush.radialGradient(
                     colors = listOf(primaryGlow, Color.Transparent),
-                    center = Offset(size.width * 0.2f, size.height * 0.15f),
-                    radius = size.maxDimension * 0.85f,
+                    center = Offset(size.width * 0.18f, size.height * 0.14f),
+                    radius = size.maxDimension * 0.80f,
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(secondaryGlow, Color.Transparent),
+                    center = Offset(size.width * 0.55f, size.height * 0.48f),
+                    radius = size.maxDimension * 0.72f,
                 )
             )
             drawRect(
                 Brush.radialGradient(
                     colors = listOf(tertiaryGlow, Color.Transparent),
-                    center = Offset(size.width * 0.85f, size.height * 0.78f),
-                    radius = size.maxDimension * 0.75f,
+                    center = Offset(size.width * 0.85f, size.height * 0.82f),
+                    radius = size.maxDimension * 0.78f,
                 )
             )
         }
