@@ -71,6 +71,8 @@ import com.frerox.toolz.ui.liquidglass.components.GlassMediaControls
 import com.frerox.toolz.ui.liquidglass.components.GlassRadialMenu
 import com.frerox.toolz.ui.liquidglass.components.GlassRadialMenuItem
 import com.frerox.toolz.ui.liquidglass.components.GlassRadialMenuState
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
+import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 
@@ -291,6 +293,8 @@ fun ExpressiveShapeMorphChip(
         animationSpec = if (noMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "shapeMorphChipCorner",
     )
+    val chipShape = RoundedCornerShape(corner)
+    val glassActive = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && !LocalLiquidGlassConfig.current.performanceMode
     FilterChip(
         selected = selected,
         onClick = {
@@ -298,10 +302,32 @@ fun ExpressiveShapeMorphChip(
             onClick()
         },
         label = { Text(label) },
-        modifier = modifier,
+        modifier = modifier.then(
+            if (glassActive) {
+                Modifier.materialGlassSurface(
+                    shape = chipShape,
+                    tint = if (selected) {
+                        glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.56f, 0.84f, 1.8f)
+                    } else {
+                        glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.30f, 0.58f, 1.25f)
+                    },
+                    rimStrength = 0.42f,
+                    bevelScale = 0.82f,
+                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                )
+            } else Modifier
+        ),
         enabled = enabled,
         leadingIcon = leadingIcon,
-        shape = RoundedCornerShape(corner),
+        shape = chipShape,
+        colors = if (glassActive) {
+            androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                containerColor = Color.Transparent,
+                selectedContainerColor = Color.Transparent,
+            )
+        } else {
+            androidx.compose.material3.FilterChipDefaults.filterChipColors()
+        },
     )
 }
 
@@ -331,11 +357,22 @@ fun ExpressiveStateSurface(
         MaterialTheme.colorScheme.onSurface
     }
     val noMotion = LocalPerformanceMode.current || rememberReducedMotionEnabled()
+    val glassActive = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && !LocalLiquidGlassConfig.current.performanceMode
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(
+            if (glassActive) {
+                Modifier.materialGlassSurface(
+                    shape = MaterialTheme.shapes.large,
+                    tint = glassSurfaceTint(containerColor, 0.38f, 0.72f, 1.45f),
+                    rimStrength = 0.38f,
+                    bevelScale = 0.85f,
+                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                )
+            } else Modifier
+        ),
         shape = MaterialTheme.shapes.large,
-        color = containerColor,
+        color = if (glassActive) Color.Transparent else containerColor,
         contentColor = contentColor,
     ) {
         Column(

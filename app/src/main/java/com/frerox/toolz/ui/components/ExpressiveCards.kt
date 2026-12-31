@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
+import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.ToolzTheme
 
@@ -66,10 +68,11 @@ fun ExpressiveCard(
     val performanceMode = LocalPerformanceMode.current
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
-    // Scrolling cards NEVER lift into the MaterialGlass overlay and never use
-    // legacy fake frosted sheen. Only explicitly pinned overlays pass
-    // floatingGlass = true for real MaterialGlass refraction.
+    // Scrolling cards use real in-place AGSL MaterialGlass (refraction, bevel,
+    // aberration, Fresnel rim) in exact Compose z-order and clipping.
+    // Explicitly pinned overlays can pass floatingGlass = true for GlassScope.
     val useFloatingGlass = floatingGlass && liquidGlassEnabled && !performanceMode && backdrop != null
+    val useInlineGlass = !useFloatingGlass && liquidGlassEnabled && !performanceMode
     val clickModifier = if (enabled) {
         Modifier.bouncyClick(
             enabled = enabled,
@@ -84,17 +87,37 @@ fun ExpressiveCard(
     }
 
     if (useFloatingGlass) {
-        val glassBorder = border ?: BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
         com.frerox.toolz.ui.liquidglass.GlassCard(
             backdrop = backdrop,
             modifier = modifier
                 .then(clickModifier)
-                .border(glassBorder, shape),
+                .then(if (border != null) Modifier.border(border, shape) else Modifier),
             shape = shape,
-            tint = containerColor.copy(alpha = 0.24f),
+            tint = containerColor.copy(alpha = 0.56f),
             floating = true,
             content = glassContent
         )
+    } else if (useInlineGlass) {
+        val cardTint = glassSurfaceTint(
+            containerColor = containerColor,
+            minAlpha = if (compactGlass) 0.40f else 0.44f,
+            maxAlpha = 0.76f,
+            multiplier = if (compactGlass) 1.35f else 1.55f,
+        )
+        Box(
+            modifier = modifier
+                .then(clickModifier)
+                .materialGlassSurface(
+                    shape = shape,
+                    tint = cardTint,
+                    rimStrength = if (compactGlass) 0.30f else 0.40f,
+                    bevelScale = if (compactGlass) 0.70f else 0.85f,
+                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                )
+                .then(if (border != null) Modifier.border(border, shape) else Modifier),
+        ) {
+            Column(content = glassContent)
+        }
     } else {
         Surface(
             modifier = modifier.then(clickModifier),

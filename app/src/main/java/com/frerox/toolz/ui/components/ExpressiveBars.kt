@@ -22,6 +22,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
+import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -339,9 +341,20 @@ fun ExpressiveFlexibleBottomAppBar(
     actions: AppBarRowScope.() -> Unit
 ) {
     val haptic = rememberToolzHapticFeedback()
+    val liquidGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current
     FlexibleBottomAppBar(
-        modifier = modifier,
-        containerColor = containerColor,
+        modifier = modifier.then(
+            if (liquidGlass) {
+                Modifier.materialGlassSurface(
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    tint = glassSurfaceTint(containerColor, minAlpha = 0.45f, maxAlpha = 0.78f, multiplier = 1.55f),
+                    rimStrength = 0.42f,
+                    bevelScale = 0.85f,
+                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                )
+            } else Modifier
+        ),
+        containerColor = if (liquidGlass) Color.Transparent else containerColor,
         contentColor = contentColor,
         contentPadding = contentPadding,
         horizontalArrangement = BottomAppBarDefaults.FlexibleFixedHorizontalArrangement,

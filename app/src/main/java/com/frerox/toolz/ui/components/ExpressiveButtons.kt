@@ -55,6 +55,8 @@ import androidx.compose.material3.ToggleButtonDefaults
 import com.frerox.toolz.ui.liquidglass.components.GlassButton
 import com.frerox.toolz.ui.liquidglass.components.GlassButtonSize
 import com.frerox.toolz.ui.liquidglass.components.GlassSplitButton
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
+import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
@@ -121,9 +123,10 @@ fun ToolzExpressiveButton(
 
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val resolvedShape = shape ?: shapes.shape
 
-    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
-        val resolvedShape = shape ?: shapes.shape
+    if (floatingGlass && glassActive && backdrop != null) {
         with(backdrop) {
             GlassButton(
                 onClick = { currentOnClick() },
@@ -137,14 +140,27 @@ fun ToolzExpressiveButton(
             )
         }
     } else {
+        val effectiveColors = if (glassActive) {
+            colors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
+        } else colors
+        val glassMod = if (glassActive) {
+            Modifier.materialGlassSurface(
+                shape = resolvedShape,
+                tint = if (enabled) glassSurfaceTint(colors.containerColor, minAlpha = 0.70f, maxAlpha = 0.86f, multiplier = 2.1f)
+                else colors.disabledContainerColor.copy(alpha = 0.35f),
+                rimStrength = 0.44f,
+                bevelScale = 0.85f,
+                fallbackBackingColor = MaterialTheme.colorScheme.surface,
+            )
+        } else Modifier
         Button(
             onClick = {
                 haptic.click()
                 currentOnClick()
             },
-            modifier = modifier.expressivePressScale(interactionSource, enabled),
+            modifier = modifier.expressivePressScale(interactionSource, enabled).then(glassMod),
             enabled = enabled,
-            colors = colors,
+            colors = effectiveColors,
             shapes = if (shape != null) ButtonShapes(shape, shapes.pressedShape) else shapes,
             contentPadding = contentPadding,
             interactionSource = interactionSource,
@@ -173,9 +189,10 @@ fun ToolzOutlinedExpressiveButton(
 
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val resolvedShape = shape ?: shapes.shape
 
-    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
-        val resolvedShape = shape ?: shapes.shape
+    if (floatingGlass && glassActive && backdrop != null) {
         with(backdrop) {
             GlassButton(
                 onClick = { currentOnClick() },
@@ -191,14 +208,27 @@ fun ToolzOutlinedExpressiveButton(
         return
     }
 
+    val effectiveColors = if (glassActive) {
+        colors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
+    } else colors
+    val glassMod = if (glassActive) {
+        Modifier.materialGlassSurface(
+            shape = resolvedShape,
+            tint = colors.contentColor.copy(alpha = 0.08f),
+            rimStrength = 0.40f,
+            bevelScale = 0.82f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else Modifier
+
     OutlinedButton(
         onClick = {
             haptic.click()
             currentOnClick()
         },
-        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        modifier = modifier.expressivePressScale(interactionSource, enabled).then(glassMod),
         enabled = enabled,
-        colors = colors,
+        colors = effectiveColors,
         shapes = if (shape != null) ButtonShapes(shape, shapes.pressedShape) else shapes,
         border = border,
         contentPadding = contentPadding,
@@ -226,9 +256,10 @@ fun ToolzElevatedExpressiveButton(
 
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val resolvedShape = shape ?: shapes.shape
 
-    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
-        val resolvedShape = shape ?: shapes.shape
+    if (floatingGlass && glassActive && backdrop != null) {
         with(backdrop) {
             GlassButton(
                 onClick = { currentOnClick() },
@@ -242,14 +273,26 @@ fun ToolzElevatedExpressiveButton(
             )
         }
     } else {
+        val effectiveColors = if (glassActive) {
+            colors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
+        } else colors
+        val glassMod = if (glassActive) {
+            Modifier.materialGlassSurface(
+                shape = resolvedShape,
+                tint = glassSurfaceTint(colors.containerColor, minAlpha = 0.50f, maxAlpha = 0.76f, multiplier = 1.70f),
+                rimStrength = 0.44f,
+                bevelScale = 0.85f,
+                fallbackBackingColor = MaterialTheme.colorScheme.surface,
+            )
+        } else Modifier
         ElevatedButton(
             onClick = {
                 haptic.click()
                 currentOnClick()
             },
-            modifier = modifier.expressivePressScale(interactionSource, enabled),
+            modifier = modifier.expressivePressScale(interactionSource, enabled).then(glassMod),
             enabled = enabled,
-            colors = colors,
+            colors = effectiveColors,
             shapes = if (shape != null) ButtonShapes(shape, shapes.pressedShape) else shapes,
             contentPadding = contentPadding,
             interactionSource = interactionSource,
@@ -330,6 +373,31 @@ fun ToolzElevatedExpressiveToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
+    val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val resolvedShape = shape ?: ButtonDefaults.shape
+    val baseColors = ToggleButtonDefaults.colors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.primary,
+    )
+    val effectiveColors = if (glassActive) {
+        baseColors.copy(
+            containerColor = Color.Transparent,
+            checkedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+    } else baseColors
+    val glassMod = if (glassActive) {
+        Modifier.materialGlassSurface(
+            shape = resolvedShape,
+            tint = if (checked) glassSurfaceTint(MaterialTheme.colorScheme.primary, 0.58f, 0.86f, 1.9f)
+            else glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerLow, 0.34f, 0.62f, 1.35f),
+            rimStrength = if (checked) 0.48f else 0.36f,
+            bevelScale = 0.82f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else Modifier
 
     ElevatedToggleButton(
         checked = checked,
@@ -337,9 +405,10 @@ fun ToolzElevatedExpressiveToggleButton(
             haptic.tick()
             currentOnCheckedChange(it)
         },
-        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        modifier = modifier.expressivePressScale(interactionSource, enabled).then(glassMod),
         enabled = enabled,
-        shapes = if (shape != null) ToggleButtonShapes(shape, shape, shape) else ToggleButtonShapes(ButtonDefaults.shape, ButtonDefaults.shape, ButtonDefaults.shape),
+        shapes = ToggleButtonShapes(resolvedShape, resolvedShape, resolvedShape),
+        colors = effectiveColors,
         contentPadding = contentPadding,
         interactionSource = interactionSource,
         content = content,
@@ -365,9 +434,10 @@ fun ToolzTonalExpressiveButton(
 
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val resolvedShape = shape ?: shapes.shape
 
-    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
-        val resolvedShape = shape ?: shapes.shape
+    if (floatingGlass && glassActive && backdrop != null) {
         with(backdrop) {
             GlassButton(
                 onClick = { currentOnClick() },
@@ -381,14 +451,27 @@ fun ToolzTonalExpressiveButton(
             )
         }
     } else {
+        val effectiveColors = if (glassActive) {
+            colors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
+        } else colors
+        val glassMod = if (glassActive) {
+            Modifier.materialGlassSurface(
+                shape = resolvedShape,
+                tint = if (enabled) glassSurfaceTint(colors.containerColor, minAlpha = 0.58f, maxAlpha = 0.80f, multiplier = 1.85f)
+                else colors.disabledContainerColor.copy(alpha = 0.35f),
+                rimStrength = 0.42f,
+                bevelScale = 0.85f,
+                fallbackBackingColor = MaterialTheme.colorScheme.surface,
+            )
+        } else Modifier
         FilledTonalButton(
             onClick = {
                 haptic.click()
                 currentOnClick()
             },
-            modifier = modifier.expressivePressScale(interactionSource, enabled),
+            modifier = modifier.expressivePressScale(interactionSource, enabled).then(glassMod),
             enabled = enabled,
-            colors = colors,
+            colors = effectiveColors,
             shapes = if (shape != null) ButtonShapes(shape, shapes.pressedShape) else shapes,
             contentPadding = contentPadding,
             interactionSource = interactionSource,
@@ -455,15 +538,39 @@ fun ToolzTonalExpressiveIconToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
 
+    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+    val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+
+    val effectiveColors = if (glassActive) {
+        colors.copy(
+            containerColor = Color.Transparent,
+            checkedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+    } else colors
+    val toggleGlassMod = if (glassActive) {
+        Modifier.materialGlassSurface(
+            shape = if (checked) shapes.checkedShape else shapes.shape,
+            tint = if (checked) {
+                glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.58f, maxAlpha = 0.85f, multiplier = 1.9f)
+            } else {
+                glassSurfaceTint(colors.containerColor, minAlpha = 0.34f, maxAlpha = 0.62f, multiplier = 1.35f)
+            },
+            rimStrength = if (checked) 0.48f else 0.36f,
+            bevelScale = 0.82f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else Modifier
+
     FilledTonalIconToggleButton(
         checked = checked,
         onCheckedChange = {
             haptic.tick()
             currentOnCheckedChange(it)
         },
-        modifier = modifier,
+        modifier = modifier.then(toggleGlassMod),
         enabled = enabled,
-        colors = colors,
+        colors = effectiveColors,
         shapes = shapes,
         content = content,
     )
@@ -533,15 +640,39 @@ fun ToolzExpressiveIconToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
 
+    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+    val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+
+    val effectiveColors = if (glassActive) {
+        colors.copy(
+            containerColor = Color.Transparent,
+            checkedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+    } else colors
+    val toggleGlassMod = if (glassActive) {
+        Modifier.materialGlassSurface(
+            shape = if (checked) shapes.checkedShape else shapes.shape,
+            tint = if (checked) {
+                glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.60f, maxAlpha = 0.86f, multiplier = 1.9f)
+            } else {
+                glassSurfaceTint(colors.containerColor, minAlpha = 0.34f, maxAlpha = 0.62f, multiplier = 1.35f)
+            },
+            rimStrength = if (checked) 0.48f else 0.36f,
+            bevelScale = 0.82f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else Modifier
+
     FilledIconToggleButton(
         checked = checked,
         onCheckedChange = {
             haptic.tick()
             currentOnCheckedChange(it)
         },
-        modifier = modifier,
+        modifier = modifier.then(toggleGlassMod),
         enabled = enabled,
-        colors = colors,
+        colors = effectiveColors,
         shapes = shapes,
         content = content,
     )
@@ -693,15 +824,39 @@ fun ExpressiveSplitButton(
         return
     }
 
+    val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val baseButtonColors = ButtonDefaults.buttonColors()
+    val leadingShapes = SplitButtonDefaults.leadingButtonShapesFor(SplitButtonDefaults.SmallContainerHeight)
+    val trailingShapes = SplitButtonDefaults.trailingButtonShapesFor(SplitButtonDefaults.SmallContainerHeight)
+    val splitColors = if (glassActive) {
+        baseButtonColors.copy(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+    } else baseButtonColors
+
     SplitButtonLayout(
         modifier = modifier,
         leadingButton = {
+            val leadingGlass = if (glassActive) {
+                Modifier.materialGlassSurface(
+                    shape = leadingShapes.shape,
+                    tint = if (enabled) glassSurfaceTint(baseButtonColors.containerColor, minAlpha = 0.56f, maxAlpha = 0.84f, multiplier = 1.9f)
+                    else baseButtonColors.disabledContainerColor.copy(alpha = 0.35f),
+                    rimStrength = 0.46f,
+                    bevelScale = 0.82f,
+                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                )
+            } else Modifier
             SplitButtonDefaults.LeadingButton(
                 onClick = {
                     haptic.click()
                     currentOnClick()
                 },
+                modifier = leadingGlass,
                 enabled = enabled,
+                shapes = leadingShapes,
+                colors = splitColors,
             ) {
                 if (leadingIcon != null) {
                     leadingIcon()
@@ -717,6 +872,17 @@ fun ExpressiveSplitButton(
             }
         },
         trailingButton = {
+            val trailingShape = if (expanded) (trailingShapes.checkedShape ?: trailingShapes.shape) else trailingShapes.shape
+            val trailingGlass = if (glassActive) {
+                Modifier.materialGlassSurface(
+                    shape = trailingShape,
+                    tint = if (enabled) glassSurfaceTint(baseButtonColors.containerColor, minAlpha = 0.56f, maxAlpha = 0.84f, multiplier = 1.9f)
+                    else baseButtonColors.disabledContainerColor.copy(alpha = 0.35f),
+                    rimStrength = 0.46f,
+                    bevelScale = 0.82f,
+                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                )
+            } else Modifier
             SplitButtonDefaults.TrailingButton(
                 checked = expanded,
                 onCheckedChange = { next ->
@@ -726,7 +892,9 @@ fun ExpressiveSplitButton(
                     currentOnMenuClick()
                 },
                 enabled = enabled,
-                modifier = Modifier.semantics {
+                shapes = trailingShapes,
+                colors = splitColors,
+                modifier = trailingGlass.semantics {
                     stateDescription = if (expanded) "Expanded" else "Collapsed"
                 },
             ) {
@@ -914,15 +1082,39 @@ fun ToolzOutlinedExpressiveIconToggleButton(
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
 
+    val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val effectiveColors = if (glassActive) {
+        colors.copy(
+            containerColor = Color.Transparent,
+            checkedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+    } else colors
+    val toggleGlassMod = if (glassActive) {
+        Modifier.materialGlassSurface(
+            shape = if (checked) shapes.checkedShape else shapes.shape,
+            tint = if (checked) {
+                glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.58f, maxAlpha = 0.85f, multiplier = 1.8f)
+            } else {
+                colors.contentColor.copy(alpha = 0.08f)
+            },
+            rimStrength = 0.40f,
+            bevelScale = 0.82f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else Modifier
+
     OutlinedIconToggleButton(
         checked = checked,
         onCheckedChange = {
             haptic.tick()
             currentOnCheckedChange(it)
         },
-        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        modifier = modifier.expressivePressScale(interactionSource, enabled).then(toggleGlassMod),
         enabled = enabled,
-        colors = colors,
+        colors = effectiveColors,
         shapes = shapes,
         border = border,
         interactionSource = interactionSource,
@@ -945,16 +1137,32 @@ fun ToolzExpressiveToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
+    val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val effectiveColors = if (glassActive) {
+        colors.copy(containerColor = Color.Transparent, checkedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
+    } else colors
+    val glassMod = if (glassActive) {
+        Modifier.materialGlassSurface(
+            shape = if (checked) shapes.checkedShape else shapes.shape,
+            tint = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.86f, 1.9f)
+            else glassSurfaceTint(colors.containerColor, 0.34f, 0.62f, 1.35f),
+            rimStrength = if (checked) 0.48f else 0.36f,
+            bevelScale = 0.82f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else Modifier
     ToggleButton(
         checked = checked,
         onCheckedChange = {
             haptic.tick()
             currentOnCheckedChange(it)
         },
-        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        modifier = modifier.expressivePressScale(interactionSource, enabled).then(glassMod),
         enabled = enabled,
         shapes = shapes,
-        colors = colors,
+        colors = effectiveColors,
         contentPadding = contentPadding,
         interactionSource = interactionSource,
         content = content,
@@ -976,16 +1184,32 @@ fun ToolzFilledTonalToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
+    val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val effectiveColors = if (glassActive) {
+        colors.copy(containerColor = Color.Transparent, checkedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
+    } else colors
+    val glassMod = if (glassActive) {
+        Modifier.materialGlassSurface(
+            shape = if (checked) shapes.checkedShape else shapes.shape,
+            tint = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.86f, 1.9f)
+            else glassSurfaceTint(colors.containerColor, 0.34f, 0.62f, 1.35f),
+            rimStrength = if (checked) 0.48f else 0.36f,
+            bevelScale = 0.82f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else Modifier
     FilledTonalToggleButton(
         checked = checked,
         onCheckedChange = {
             haptic.tick()
             currentOnCheckedChange(it)
         },
-        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        modifier = modifier.expressivePressScale(interactionSource, enabled).then(glassMod),
         enabled = enabled,
         shapes = shapes,
-        colors = colors,
+        colors = effectiveColors,
         contentPadding = contentPadding,
         interactionSource = interactionSource,
         content = content,
@@ -1008,16 +1232,32 @@ fun ToolzOutlinedToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
+    val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val effectiveColors = if (glassActive) {
+        colors.copy(containerColor = Color.Transparent, checkedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
+    } else colors
+    val glassMod = if (glassActive) {
+        Modifier.materialGlassSurface(
+            shape = if (checked) shapes.checkedShape else shapes.shape,
+            tint = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.85f, 1.8f)
+            else colors.contentColor.copy(alpha = 0.08f),
+            rimStrength = 0.40f,
+            bevelScale = 0.82f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else Modifier
     OutlinedToggleButton(
         checked = checked,
         onCheckedChange = {
             haptic.tick()
             currentOnCheckedChange(it)
         },
-        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        modifier = modifier.expressivePressScale(interactionSource, enabled).then(glassMod),
         enabled = enabled,
         shapes = shapes,
-        colors = colors,
+        colors = effectiveColors,
         border = border,
         contentPadding = contentPadding,
         interactionSource = interactionSource,

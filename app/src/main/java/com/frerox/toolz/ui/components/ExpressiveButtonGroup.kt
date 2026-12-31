@@ -53,6 +53,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.frerox.toolz.ui.liquidglass.components.GlassButtonGroup
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
+import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 
 /**
  * Expressive Button Group with overflow support.
@@ -130,6 +132,12 @@ fun ToolzConnectedButtonGroup(
             }
             val checked = selectedIndex == index
             val scheme = MaterialTheme.colorScheme
+            val useInlineGlass = liquidGlassEnabled && !performanceMode
+            val segmentTint = if (checked) {
+                glassSurfaceTint(scheme.secondaryContainer, minAlpha = 0.68f, maxAlpha = 0.86f, multiplier = 2.0f)
+            } else {
+                glassSurfaceTint(scheme.surfaceContainerHigh, minAlpha = 0.38f, maxAlpha = 0.64f, multiplier = 1.35f)
+            }
 
             ToggleButton(
                 checked = checked,
@@ -141,11 +149,33 @@ fun ToolzConnectedButtonGroup(
                 },
                 modifier = Modifier.weight(1f)
                     .expressivePressScale(interactionSource, enabled)
+                    .then(
+                        if (useInlineGlass) {
+                            Modifier.materialGlassSurface(
+                                shape = if (checked) shapes.checkedShape else shapes.shape,
+                                tint = segmentTint,
+                                rimStrength = if (checked) 0.48f else 0.32f,
+                                bevelScale = 0.82f,
+                                fallbackBackingColor = scheme.surface,
+                            )
+                        } else Modifier
+                    )
                     .semantics { role = Role.RadioButton },
                 enabled = enabled,
                 interactionSource = interactionSource,
                 shapes = shapes,
-                colors = ToggleButtonDefaults.colors(),
+                colors = if (useInlineGlass) {
+                    ToggleButtonDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = scheme.onSurfaceVariant,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = scheme.onSurfaceVariant.copy(alpha = 0.38f),
+                        checkedContainerColor = Color.Transparent,
+                        checkedContentColor = scheme.onSecondaryContainer,
+                    )
+                } else {
+                    ToggleButtonDefaults.colors()
+                },
             ) {
                 val hasIcons = unCheckedIcons.size > index && checkedIcons.size > index
                 if (hasIcons) {
@@ -214,6 +244,13 @@ fun ToolzMultiSelectButtonGroup(
                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
             }
             val isChecked = checked.getOrElse(index) { false }
+            val scheme = MaterialTheme.colorScheme
+            val useInlineGlass = liquidGlassEnabled && !performanceMode
+            val segmentTint = if (isChecked) {
+                glassSurfaceTint(scheme.secondaryContainer, minAlpha = 0.68f, maxAlpha = 0.86f, multiplier = 2.0f)
+            } else {
+                glassSurfaceTint(scheme.surfaceContainerHigh, minAlpha = 0.38f, maxAlpha = 0.64f, multiplier = 1.35f)
+            }
             ToggleButton(
                 checked = isChecked,
                 onCheckedChange = {
@@ -223,10 +260,33 @@ fun ToolzMultiSelectButtonGroup(
                 modifier = Modifier
                     .weight(1f)
                     .expressivePressScale(interactionSource, enabled)
+                    .then(
+                        if (useInlineGlass) {
+                            Modifier.materialGlassSurface(
+                                shape = if (isChecked) shapes.checkedShape else shapes.shape,
+                                tint = segmentTint,
+                                rimStrength = if (isChecked) 0.48f else 0.32f,
+                                bevelScale = 0.82f,
+                                fallbackBackingColor = scheme.surface,
+                            )
+                        } else Modifier
+                    )
                     .semantics { role = Role.Checkbox },
                 enabled = enabled,
                 interactionSource = interactionSource,
                 shapes = shapes,
+                colors = if (useInlineGlass) {
+                    ToggleButtonDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = scheme.onSurfaceVariant,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = scheme.onSurfaceVariant.copy(alpha = 0.38f),
+                        checkedContainerColor = Color.Transparent,
+                        checkedContentColor = scheme.onSecondaryContainer,
+                    )
+                } else {
+                    ToggleButtonDefaults.colors()
+                },
             ) {
                 Text(
                     text = label,

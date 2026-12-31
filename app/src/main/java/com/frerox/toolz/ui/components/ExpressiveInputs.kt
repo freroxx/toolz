@@ -27,28 +27,39 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import com.frerox.toolz.ui.liquidglass.components.GlassSlider
 import com.frerox.toolz.ui.liquidglass.components.GlassToggle
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
+import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.ToolzTheme
 
 /**
- * Custom switch with expressive animations and physics.
+ * Custom switch blending Material 3 Expressive state morphing with MaterialGlass:
+ * - Single clean glass track (never nested glass-on-glass).
+ * - Crisp solid high-contrast thumb with subtle shadow & check glyph when ON.
+ * - Exact non-overflowing stretch geometry inside 56x32dp matching [GlassToggle].
  */
 @Composable
 fun ExpressiveSwitch(
@@ -78,55 +89,97 @@ fun ExpressiveSwitch(
 
     val haptic = rememberToolzHapticFeedback()
     val interactionSource = remember { MutableInteractionSource() }
-    
     val isPressed by interactionSource.collectIsPressedAsState()
     val isDragged by interactionSource.collectIsDraggedAsState()
-    val isActivelyInteracting = isPressed || isDragged
+    val isActivelyInteracting = (isPressed || isDragged) && enabled
 
-    // Symmetrical offset calculation: inner width is 44.dp (52 - 8), thumb is 24.dp.
-    // Travel distance = 44 - 24 = 20.dp.
-    val targetOffset = if (checked) 20.dp else 0.dp
-    
-    val thumbOffset by animateDpAsState(
-        targetValue = targetOffset,
-        animationSpec = if (noMotion) {
-            snap()
-        } else {
-            spring(
-                dampingRatio = 0.6f,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        },
-        label = "ExpressiveSwitchThumbOffset"
+    val scheme = MaterialTheme.colorScheme
+    val trackWidth = 56.dp
+    val trackHeight = 32.dp
+    val horizontalPadding = 4.dp
+    val innerWidth = trackWidth - horizontalPadding * 2 // 48.dp
+
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = if (noMotion) snap() else spring(
+            dampingRatio = 0.74f,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "ExpressiveSwitchProgress",
     )
+    val clampedProgress = progress.coerceIn(0f, 1f)
 
-    // Dynamic width stretching when interacting (M3/iOS style physics)
-    val thumbWidthMultiplier = if (isActivelyInteracting) 1.25f else 1.0f
+    val thumbHeight by animateDpAsState(
+        targetValue = when {
+            isActivelyInteracting -> 24.dp
+            checked -> 24.dp
+            else -> 18.dp
+        },
+        animationSpec = if (noMotion) snap() else spring(
+            dampingRatio = 0.78f,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "ExpressiveSwitchThumbHeight",
+    )
     val thumbWidth by animateDpAsState(
-        targetValue = 24.dp * thumbWidthMultiplier,
-        animationSpec = if (noMotion) snap() else spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
-        label = "ExpressiveSwitchThumbWidth"
+        targetValue = when {
+            isActivelyInteracting -> 28.dp
+            checked -> 24.dp
+            else -> 18.dp
+        },
+        animationSpec = if (noMotion) snap() else spring(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "ExpressiveSwitchThumbWidth",
     )
 
     val containerColor by animateColorAsState(
         targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
-            checked -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            !enabled -> scheme.surfaceContainerHighest.copy(alpha = 0.45f)
+            checked -> scheme.primary
+            else -> scheme.surfaceContainerHighest
         },
-        animationSpec = tween(durationMillis = 200),
-        label = "ExpressiveSwitchContainerColor"
+        animationSpec = if (noMotion) snap() else tween(durationMillis = 180),
+        label = "ExpressiveSwitchContainerColor",
     )
-
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> scheme.outline.copy(alpha = 0.22f)
+            checked -> Color.Transparent
+            else -> scheme.outline.copy(alpha = 0.45f)
+        },
+        animationSpec = if (noMotion) snap() else tween(durationMillis = 180),
+        label = "ExpressiveSwitchBorderColor",
+    )
     val thumbColor by animateColorAsState(
         targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            checked -> MaterialTheme.colorScheme.onPrimary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+            !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+            checked -> scheme.onPrimary
+            else -> scheme.outline
         },
-        animationSpec = tween(durationMillis = 200),
-        label = "ExpressiveSwitchThumbColor"
+        animationSpec = if (noMotion) snap() else tween(durationMillis = 180),
+        label = "ExpressiveSwitchThumbColor",
     )
+    val checkAlpha by animateFloatAsState(
+        targetValue = if (checked && !isActivelyInteracting) 1f else 0f,
+        animationSpec = if (noMotion) snap() else tween(durationMillis = 140),
+        label = "ExpressiveSwitchCheckAlpha",
+    )
+
+    val useInlineGlass = liquidGlassEnabled && !performanceMode
+    val trackTint = if (checked) {
+        containerColor.copy(alpha = if (enabled) 0.86f else 0.42f)
+    } else {
+        containerColor.copy(alpha = if (enabled) 0.62f else 0.38f)
+    }
+    val trackBorder = if (!checked || !enabled) BorderStroke(1.dp, borderColor) else null
+
+    // Symmetrical inner travel so the thumb always stretches inward and never
+    // overflows the track edges at either state or during spring overshoot.
+    val uncheckedStart = if (isActivelyInteracting) 0.dp else 3.dp
+    val maxOffset = (innerWidth - thumbWidth).coerceAtLeast(0.dp)
+    val thumbOffset = lerp(uncheckedStart, maxOffset, clampedProgress).coerceIn(0.dp, maxOffset)
 
     Surface(
         checked = checked,
@@ -136,23 +189,53 @@ fun ExpressiveSwitch(
         },
         enabled = enabled,
         modifier = modifier
-            .size(52.dp, 32.dp),
-        color = containerColor,
+            .size(trackWidth, trackHeight)
+            .then(
+                if (useInlineGlass) {
+                    Modifier.materialGlassSurface(
+                        shape = CircleShape,
+                        tint = trackTint,
+                        rimStrength = if (checked) 0.42f else 0.34f,
+                        bevelScale = 0.72f,
+                        fallbackBackingColor = scheme.surface,
+                    )
+                } else Modifier
+            ),
+        color = if (useInlineGlass) Color.Transparent else containerColor,
+        border = trackBorder,
         shape = CircleShape,
         interactionSource = interactionSource,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(4.dp),
-            contentAlignment = Alignment.CenterStart
+                .padding(horizontal = horizontalPadding),
+            contentAlignment = Alignment.CenterStart,
         ) {
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(width = thumbWidth, height = 24.dp)
-                    .background(thumbColor, CircleShape)
-            )
+                    .size(width = thumbWidth, height = thumbHeight)
+                    .shadow(
+                        elevation = if (enabled) 2.dp else 0.dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = 0.16f),
+                        spotColor = Color.Black.copy(alpha = 0.18f),
+                    )
+                    .background(thumbColor, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checkAlpha > 0.01f) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = if (enabled) scheme.primary else scheme.onSurface.copy(alpha = 0.38f),
+                        modifier = Modifier
+                            .size(14.dp)
+                            .graphicsLayer { alpha = checkAlpha },
+                    )
+                }
+            }
         }
     }
 }
@@ -234,7 +317,7 @@ fun ExpressiveSlider(
     val sliderState = remember(valueRange) {
         SliderState(
             value = value(),
-            trackRange = valueRange
+            trackRange = valueRange,
         )
     }
     sliderState.value = value()
@@ -252,25 +335,60 @@ fun ExpressiveSlider(
         interactionSource = interactionSource,
         thumb = { _ ->
             val isPressed by interactionSource.collectIsPressedAsState()
+            val interacting = isPressed || isDragged
             val scale by animateFloatAsState(
-                targetValue = if (isPressed && !noMotion) 1.32f else 1f,
-                animationSpec = if (noMotion) snap() else spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
-                label = "slider_thumb_scale"
+                targetValue = if (interacting && !noMotion) 1.18f else 1f,
+                animationSpec = if (noMotion) snap() else spring(
+                    dampingRatio = 0.65f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                label = "slider_thumb_scale",
+            )
+            val thumbAlpha by animateFloatAsState(
+                targetValue = if (interacting) 0.28f else 0.86f,
+                animationSpec = if (noMotion) snap() else tween(durationMillis = 120),
+                label = "slider_thumb_alpha",
             )
 
-            Surface(
+            val useInlineGlass = liquidGlassEnabled && !performanceMode
+            val restThumbBase = lerp(Color.White, colors.thumbColor, 0.22f)
+            Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(
+                        width = if (useInlineGlass) 32.dp else 24.dp,
+                        height = if (useInlineGlass) 22.dp else 24.dp,
+                    )
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
-                    },
-                shape = CircleShape,
-                color = colors.thumbColor,
-                shadowElevation = 4.dp,
-                border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.9f))
-            ) {}
-        }
+                    }
+                    .then(
+                        if (useInlineGlass) {
+                            Modifier
+                                .materialGlassSurface(
+                                    shape = CircleShape,
+                                    tint = restThumbBase.copy(alpha = thumbAlpha),
+                                    rimStrength = if (interacting) 0.68f else 0.44f,
+                                    bevelScale = 0.78f,
+                                    fallbackBackingColor = restThumbBase,
+                                )
+                                .border(
+                                    width = 0.5.dp,
+                                    color = colors.thumbColor.copy(alpha = if (interacting) 0.35f else 0.24f),
+                                    shape = CircleShape,
+                                )
+                        } else {
+                            Modifier
+                                .shadow(4.dp, CircleShape)
+                                .background(colors.thumbColor, CircleShape)
+                                .border(
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.9f)),
+                                    CircleShape,
+                                )
+                        }
+                    ),
+            )
+        },
     )
 }
 
@@ -294,8 +412,25 @@ fun ExpressiveSearchField(
     val haptic = rememberToolzHapticFeedback()
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
 
-    val effectiveColors = colors
-    val fieldModifier = modifier
+    val performanceMode = LocalPerformanceMode.current
+    val useInlineGlass = liquidGlassEnabled && !performanceMode
+    val effectiveColors = if (useInlineGlass) {
+        TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            errorContainerColor = Color.Transparent,
+        )
+    } else colors
+    val fieldModifier = if (useInlineGlass) {
+        modifier.materialGlassSurface(
+            shape = RoundedCornerShape(28.dp),
+            tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, minAlpha = 0.42f, maxAlpha = 0.70f, multiplier = 1.55f),
+            rimStrength = 0.42f,
+            bevelScale = 0.85f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        )
+    } else modifier
 
     SearchBarDefaults.InputField(
         query = query,
@@ -324,18 +459,19 @@ private fun ExpressiveInputsPreview() {
     ToolzTheme(dynamicColor = false) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             var checked by remember { mutableStateOf(true) }
             ExpressiveSwitch(checked = checked, onCheckedChange = { checked = it })
-            
+            ExpressiveSwitch(checked = !checked, onCheckedChange = { checked = !it })
+
             var sliderValue by remember { mutableFloatStateOf(0.5f) }
             ExpressiveSlider(value = sliderValue, onValueChange = { sliderValue = it })
-            
+
             ExpressiveSearchField(
                 query = "",
                 onQueryChange = {},
-                placeholder = { Text("Search...") }
+                placeholder = { Text("Search...") },
             )
         }
     }

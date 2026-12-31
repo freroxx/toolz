@@ -48,8 +48,10 @@ import com.frerox.toolz.ui.liquidglass.components.GlassFabSize
 import com.frerox.toolz.ui.liquidglass.engine.GlassCorners
 import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import com.frerox.toolz.ui.liquidglass.engine.glassInScope
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
 import com.frerox.toolz.ui.liquidglass.engine.sizedFor
 import com.frerox.toolz.ui.liquidglass.engine.toGlassAppearance
+import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 import com.frerox.toolz.ui.screens.time.isPillVisible
 import com.frerox.toolz.ui.screens.time.isPillVisible as isPomodoroPillVisible
 import androidx.compose.material.icons.Icons
@@ -1089,9 +1091,20 @@ fun ToolzNavigationRail(
     windowInsets: WindowInsets = NavigationRailDefaults.windowInsets,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val liquidGlass = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && !LocalLiquidGlassConfig.current.performanceMode
     NavigationRail(
-        modifier = modifier,
-        containerColor = containerColor,
+        modifier = modifier.then(
+            if (liquidGlass) {
+                Modifier.materialGlassSurface(
+                    shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                    tint = glassSurfaceTint(containerColor, minAlpha = 0.45f, maxAlpha = 0.78f, multiplier = 1.55f),
+                    rimStrength = 0.40f,
+                    bevelScale = 0.85f,
+                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                )
+            } else Modifier
+        ),
+        containerColor = if (liquidGlass) Color.Transparent else containerColor,
         contentColor = contentColor,
         header = header,
         windowInsets = windowInsets,
