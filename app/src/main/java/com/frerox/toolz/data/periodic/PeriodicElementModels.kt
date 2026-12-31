@@ -267,6 +267,18 @@ enum class ElementPhase {
     UNKNOWN,
 }
 
+@Immutable
+sealed interface PeriodicSheetRoute {
+    data class Detail(val atomicNumber: Int) : PeriodicSheetRoute
+    data class Compare(val firstZ: Int, val secondZ: Int) : PeriodicSheetRoute
+    data object ToolsHub : PeriodicSheetRoute
+    data object MolarMass : PeriodicSheetRoute
+    data object Quiz : PeriodicSheetRoute
+    data object Legend : PeriodicSheetRoute
+    data object Settings : PeriodicSheetRoute
+    data object Filters : PeriodicSheetRoute
+}
+
 enum class ActiveSheet {
     NONE,
     COMPARE,

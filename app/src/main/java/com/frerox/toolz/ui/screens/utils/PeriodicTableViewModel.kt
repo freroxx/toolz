@@ -93,6 +93,8 @@ data class PeriodicTableUiState(
     val compareFirstZ: Int? = null,
     val compareSecondZ: Int? = null,
     val activeSheet: ActiveSheet = ActiveSheet.NONE,
+    val sheetStack: List<PeriodicSheetRoute> = emptyList(),
+    val searchExpanded: Boolean = false,
     val formulaInput: String = "C6H12O6",
     val formulaOutcome: FormulaParseOutcome = FormulaParseOutcome.Empty,
     val quiz: QuizSessionState = QuizSessionState(),
@@ -161,6 +163,15 @@ class PeriodicTableViewModel @Inject constructor(
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    fun setSearchExpanded(expanded: Boolean) {
+        _uiState.update { state ->
+            state.copy(
+                searchExpanded = expanded,
+                searchQuery = if (expanded) state.searchQuery else "",
+            )
+        }
+    }
+
     fun setTemperatureK(tempK: Double) {
         _uiState.update { it.copy(temperatureK = tempK.coerceIn(0.0, 6000.0)) }
     }
@@ -192,21 +203,26 @@ class PeriodicTableViewModel @Inject constructor(
     }
 
     fun selectElement(atomicNumber: Int?) {
-        _uiState.update { it.copy(selectedElementZ = atomicNumber) }
+        if (atomicNumber == null) {
+            popSheet()
+        } else {
+            pushSheet(PeriodicSheetRoute.Detail(atomicNumber))
+        }
     }
 
     fun stepSelectedElement(delta: Int) {
         _uiState.update { state ->
-            val current = state.selectedElementZ ?: return@update state
-            val next = (current + delta).coerceIn(1, 118)
-            state.copy(selectedElementZ = next)
+            val top = state.sheetStack.lastOrNull() as? PeriodicSheetRoute.Detail ?: return@update state
+            val next = (top.atomicNumber + delta).coerceIn(1, 118)
+            val updatedStack = state.sheetStack.dropLast(1) + PeriodicSheetRoute.Detail(next)
+            state.copy(selectedElementZ = next, sheetStack = updatedStack)
         }
     }
 
     fun onTileTapped(atomicNumber: Int) {
         val state = _uiState.value
         if (!state.compareMode) {
-            _uiState.update { it.copy(selectedElementZ = atomicNumber) }
+            pushSheet(PeriodicSheetRoute.Detail(atomicNumber))
             return
         }
         val first = state.compareFirstZ
@@ -215,11 +231,13 @@ class PeriodicTableViewModel @Inject constructor(
             first == atomicNumber -> _uiState.update { it.copy(compareFirstZ = null) }
             second == atomicNumber -> _uiState.update { it.copy(compareSecondZ = null) }
             first == null -> _uiState.update { it.copy(compareFirstZ = atomicNumber) }
-            second == null -> _uiState.update {
-                it.copy(compareSecondZ = atomicNumber, activeSheet = ActiveSheet.COMPARE)
-            }
             else -> _uiState.update {
-                it.copy(compareSecondZ = atomicNumber, activeSheet = ActiveSheet.COMPARE)
+                val route = PeriodicSheetRoute.Compare(first, atomicNumber)
+                it.copy(
+                    compareSecondZ = atomicNumber,
+                    activeSheet = ActiveSheet.COMPARE,
+                    sheetStack = it.sheetStack.pushUnique(route),
+                )
             }
         }
     }
@@ -237,31 +255,109 @@ class PeriodicTableViewModel @Inject constructor(
     fun startComparisonWith(atomicNumber: Int) {
         _uiState.update {
             val partner = if (atomicNumber == 1) 8 else 1
+            val route = PeriodicSheetRoute.Compare(atomicNumber, partner)
             it.copy(
                 compareMode = true,
-                selectedElementZ = null,
                 compareFirstZ = atomicNumber,
                 compareSecondZ = partner,
                 activeSheet = ActiveSheet.COMPARE,
+                sheetStack = it.sheetStack.pushUnique(route),
             )
         }
     }
 
     fun setComparisonElements(firstZ: Int, secondZ: Int) {
         if (firstZ == secondZ) return
-        _uiState.update { it.copy(compareFirstZ = firstZ, compareSecondZ = secondZ) }
+        _uiState.update { state ->
+            val top = state.sheetStack.lastOrNull()
+            val updatedStack = if (top is PeriodicSheetRoute.Compare) {
+                state.sheetStack.dropLast(1) + PeriodicSheetRoute.Compare(firstZ, secondZ)
+            } else {
+                state.sheetStack
+            }
+            state.copy(
+                compareFirstZ = firstZ,
+                compareSecondZ = secondZ,
+                sheetStack = updatedStack,
+            )
+        }
     }
 
     fun swapComparisonElements() {
-        _uiState.update { it.copy(compareFirstZ = it.compareSecondZ, compareSecondZ = it.compareFirstZ) }
+        _uiState.update { state ->
+            val f = state.compareSecondZ
+            val s = state.compareFirstZ
+            val top = state.sheetStack.lastOrNull()
+            val updatedStack = if (top is PeriodicSheetRoute.Compare && f != null && s != null) {
+                state.sheetStack.dropLast(1) + PeriodicSheetRoute.Compare(f, s)
+            } else {
+                state.sheetStack
+            }
+            state.copy(compareFirstZ = f, compareSecondZ = s, sheetStack = updatedStack)
+        }
+    }
+
+    fun pushSheet(route: PeriodicSheetRoute) {
+        _uiState.update { state ->
+            val stack = state.sheetStack.pushUnique(route)
+            syncLegacySheetFields(state.copy(sheetStack = stack))
+        }
+    }
+
+    fun popSheet() {
+        _uiState.update { state ->
+            val stack = if (state.sheetStack.isEmpty()) emptyList() else state.sheetStack.dropLast(1)
+            syncLegacySheetFields(state.copy(sheetStack = stack))
+        }
+    }
+
+    fun clearSheets() {
+        _uiState.update { state ->
+            syncLegacySheetFields(state.copy(sheetStack = emptyList()))
+        }
     }
 
     fun openSheet(sheet: ActiveSheet) {
-        _uiState.update { it.copy(activeSheet = sheet) }
+        when (sheet) {
+            ActiveSheet.NONE -> clearSheets()
+            ActiveSheet.COMPARE -> {
+                val s = _uiState.value
+                pushSheet(PeriodicSheetRoute.Compare(s.compareFirstZ ?: 1, s.compareSecondZ ?: 8))
+            }
+            ActiveSheet.MOLAR_MASS -> pushSheet(PeriodicSheetRoute.MolarMass)
+            ActiveSheet.QUIZ -> pushSheet(PeriodicSheetRoute.Quiz)
+            ActiveSheet.LEGEND -> pushSheet(PeriodicSheetRoute.Legend)
+            ActiveSheet.SETTINGS -> pushSheet(PeriodicSheetRoute.Settings)
+            ActiveSheet.FILTERS -> pushSheet(PeriodicSheetRoute.Filters)
+        }
     }
 
     fun closeSheet() {
-        _uiState.update { it.copy(activeSheet = ActiveSheet.NONE) }
+        popSheet()
+    }
+
+    private fun List<PeriodicSheetRoute>.pushUnique(route: PeriodicSheetRoute): List<PeriodicSheetRoute> {
+        if (lastOrNull() == route) return this
+        return (this + route).takeLast(6)
+    }
+
+    private fun syncLegacySheetFields(state: PeriodicTableUiState): PeriodicTableUiState {
+        return when (val top = state.sheetStack.lastOrNull()) {
+            is PeriodicSheetRoute.Detail -> state.copy(selectedElementZ = top.atomicNumber, activeSheet = ActiveSheet.NONE)
+            is PeriodicSheetRoute.Compare -> state.copy(
+                selectedElementZ = null,
+                compareFirstZ = top.firstZ,
+                compareSecondZ = top.secondZ,
+                activeSheet = ActiveSheet.COMPARE,
+            )
+            PeriodicSheetRoute.ToolsHub -> state.copy(selectedElementZ = null, activeSheet = ActiveSheet.NONE)
+            PeriodicSheetRoute.MolarMass -> state.copy(selectedElementZ = null, activeSheet = ActiveSheet.MOLAR_MASS)
+            PeriodicSheetRoute.Quiz -> state.copy(selectedElementZ = null, activeSheet = ActiveSheet.QUIZ)
+            PeriodicSheetRoute.Legend -> state.copy(selectedElementZ = null, activeSheet = ActiveSheet.LEGEND)
+            PeriodicSheetRoute.Settings -> state.copy(selectedElementZ = null, activeSheet = ActiveSheet.SETTINGS)
+            PeriodicSheetRoute.Filters -> state.copy(selectedElementZ = null, activeSheet = ActiveSheet.FILTERS)
+            null -> state.copy(selectedElementZ = null, activeSheet = ActiveSheet.NONE)
+        }
     }
 
     fun toggleBookmark(atomicNumber: Int) {
