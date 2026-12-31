@@ -52,6 +52,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.frerox.toolz.ui.liquidglass.components.GlassButtonGroup
 import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 
 /**
@@ -70,8 +71,9 @@ fun ToolzExpressiveButtonGroup(
             FilledIconButton(
                 onClick = {
                     haptic.tick()
-                    menuState.show() 
+                    menuState.show()
                 },
+                shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
@@ -96,9 +98,25 @@ fun ToolzConnectedButtonGroup(
     enabled: Boolean = true,
     unCheckedIcons: List<ImageVector> = emptyList(),
     checkedIcons: List<ImageVector> = emptyList(),
+    floatingGlass: Boolean = false,
 ) {
     val haptic = rememberToolzHapticFeedback()
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+    val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    val performanceMode = com.frerox.toolz.ui.theme.LocalPerformanceMode.current
+
+    if (floatingGlass && liquidGlassEnabled && backdrop != null && !performanceMode && unCheckedIcons.isEmpty()) {
+        with(backdrop) {
+            GlassButtonGroup(
+                selectedIndex = selectedIndex,
+                options = options,
+                onOptionSelected = onOptionSelected,
+                modifier = modifier,
+                enabled = enabled,
+            )
+        }
+        return
+    }
     
     Row(
         modifier = modifier.padding(horizontal = 8.dp),
@@ -169,6 +187,79 @@ fun ToolzConnectedButtonGroup(
                     text = label,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Multi-select connected button group mirroring M3 Expressive toggle semantics.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ToolzMultiSelectButtonGroup(
+    checked: List<Boolean>,
+    options: List<String>,
+    onCheckedChange: (index: Int, checked: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    floatingGlass: Boolean = false,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+    val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    val performanceMode = com.frerox.toolz.ui.theme.LocalPerformanceMode.current
+
+    if (floatingGlass && liquidGlassEnabled && backdrop != null && !performanceMode) {
+        with(backdrop) {
+            GlassButtonGroup(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = modifier,
+                enabled = enabled,
+                role = Role.Checkbox,
+            ) { idx ->
+                Text(
+                    text = options[idx],
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
+        return
+    }
+
+    Row(
+        modifier = modifier.padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        options.forEachIndexed { index, label ->
+            val interactionSource = remember { MutableInteractionSource() }
+            val shapes = when (index) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+            val isChecked = checked.getOrElse(index) { false }
+            ToggleButton(
+                checked = isChecked,
+                onCheckedChange = {
+                    haptic.tick()
+                    onCheckedChange(index, it)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .expressivePressScale(interactionSource, enabled)
+                    .semantics { role = Role.Checkbox },
+                enabled = enabled,
+                interactionSource = interactionSource,
+                shapes = shapes,
+            ) {
+                Text(
+                    text = label,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
         }

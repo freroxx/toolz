@@ -46,7 +46,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.ElevatedToggleButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButtonDefaults
+import androidx.compose.material3.OutlinedToggleButton
+import androidx.compose.material3.OutlinedToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonDefaults
+import com.frerox.toolz.ui.liquidglass.components.GlassButton
+import com.frerox.toolz.ui.liquidglass.components.GlassButtonSize
+import com.frerox.toolz.ui.liquidglass.components.GlassSplitButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
@@ -104,6 +112,7 @@ fun ToolzExpressiveButton(
     shapes: ButtonShapes = ButtonDefaults.shapes(),
     shape: Shape? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    floatingGlass: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
@@ -113,22 +122,20 @@ fun ToolzExpressiveButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
+    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
-        com.kyant.backdrop.catalog.components.LiquidButton(
-            onClick = {
-                haptic.click()
-                currentOnClick()
-            },
-            backdrop = backdrop,
-            modifier = modifier,
-            enabled = enabled,
-            shape = resolvedShape,
-            contentPadding = contentPadding,
-            tint = colors.containerColor,
-            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
-            content = content
-        )
+        with(backdrop) {
+            GlassButton(
+                onClick = { currentOnClick() },
+                modifier = modifier,
+                enabled = enabled,
+                shape = resolvedShape,
+                contentPadding = contentPadding,
+                tint = colors.containerColor,
+                contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
+                content = content,
+            )
+        }
     } else {
         Button(
             onClick = {
@@ -138,7 +145,7 @@ fun ToolzExpressiveButton(
             modifier = modifier.expressivePressScale(interactionSource, enabled),
             enabled = enabled,
             colors = colors,
-            shapes = if (shape != null) ButtonShapes(shape, shape) else shapes,
+            shapes = if (shape != null) ButtonShapes(shape, shapes.pressedShape) else shapes,
             contentPadding = contentPadding,
             interactionSource = interactionSource,
             content = content,
@@ -158,6 +165,7 @@ fun ToolzOutlinedExpressiveButton(
     border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    floatingGlass: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
@@ -166,22 +174,20 @@ fun ToolzOutlinedExpressiveButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
+    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
-        com.kyant.backdrop.catalog.components.LiquidButton(
-            onClick = {
-                haptic.click()
-                currentOnClick()
-            },
-            backdrop = backdrop,
-            modifier = modifier,
-            enabled = enabled,
-            shape = resolvedShape,
-            contentPadding = contentPadding,
-            tint = colors.contentColor.copy(alpha = 0.08f),
-            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
-            content = content
-        )
+        with(backdrop) {
+            GlassButton(
+                onClick = { currentOnClick() },
+                modifier = modifier,
+                enabled = enabled,
+                shape = resolvedShape,
+                contentPadding = contentPadding,
+                tint = colors.contentColor.copy(alpha = 0.08f),
+                contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
+                content = content,
+            )
+        }
         return
     }
 
@@ -193,7 +199,7 @@ fun ToolzOutlinedExpressiveButton(
         modifier = modifier.expressivePressScale(interactionSource, enabled),
         enabled = enabled,
         colors = colors,
-        shapes = if (shape != null) ButtonShapes(shape, shape) else shapes,
+        shapes = if (shape != null) ButtonShapes(shape, shapes.pressedShape) else shapes,
         border = border,
         contentPadding = contentPadding,
         interactionSource = interactionSource,
@@ -211,6 +217,7 @@ fun ToolzElevatedExpressiveButton(
     shapes: ButtonShapes = ButtonDefaults.shapes(),
     shape: Shape? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    floatingGlass: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
@@ -220,22 +227,20 @@ fun ToolzElevatedExpressiveButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
+    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
-        com.kyant.backdrop.catalog.components.LiquidButton(
-            onClick = {
-                haptic.click()
-                currentOnClick()
-            },
-            backdrop = backdrop,
-            modifier = modifier,
-            enabled = enabled,
-            shape = resolvedShape,
-            contentPadding = contentPadding,
-            tint = colors.containerColor.copy(alpha = 0.35f),
-            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
-            content = content
-        )
+        with(backdrop) {
+            GlassButton(
+                onClick = { currentOnClick() },
+                modifier = modifier,
+                enabled = enabled,
+                shape = resolvedShape,
+                contentPadding = contentPadding,
+                tint = colors.containerColor.copy(alpha = 0.35f),
+                contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
+                content = content,
+            )
+        }
     } else {
         ElevatedButton(
             onClick = {
@@ -245,7 +250,7 @@ fun ToolzElevatedExpressiveButton(
             modifier = modifier.expressivePressScale(interactionSource, enabled),
             enabled = enabled,
             colors = colors,
-            shapes = if (shape != null) ButtonShapes(shape, shape) else shapes,
+            shapes = if (shape != null) ButtonShapes(shape, shapes.pressedShape) else shapes,
             contentPadding = contentPadding,
             interactionSource = interactionSource,
             content = content,
@@ -261,6 +266,7 @@ fun ToolzLargeExtendedFloatingActionButton(
     icon: @Composable () -> Unit,
     text: @Composable () -> Unit,
     enabled: Boolean = true,
+    floatingGlass: Boolean = true,
 ) {
     val haptic = rememberToolzHapticFeedback()
     val currentOnClick by rememberUpdatedState(onClick)
@@ -269,29 +275,28 @@ fun ToolzLargeExtendedFloatingActionButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
-        com.kyant.backdrop.catalog.components.LiquidButton(
-            onClick = {
-                if (enabled) {
-                    haptic.click()
-                    currentOnClick()
-                }
-            },
-            backdrop = backdrop,
-            modifier = modifier,
-            enabled = enabled,
-            // Match the M3 large extended FAB color pair instead of raw
-            // primary, so the label keeps its designed contrast size/role.
-            tint = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        ) {
-            Row(
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
+        with(backdrop) {
+            GlassButton(
+                onClick = {
+                    if (enabled) {
+                        currentOnClick()
+                    }
+                },
+                modifier = modifier,
+                enabled = enabled,
+                cornerRadius = 28.dp,
+                tint = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
             ) {
-                icon()
-                text()
+                Row(
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    icon()
+                    text()
+                }
             }
         }
         return
@@ -351,6 +356,7 @@ fun ToolzTonalExpressiveButton(
     shapes: ButtonShapes = ButtonDefaults.shapes(),
     shape: Shape? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    floatingGlass: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
@@ -360,24 +366,20 @@ fun ToolzTonalExpressiveButton(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
-        // The glass path used to drop enabled, shape and contentPadding, so
-        // a disabled tonal button still fired clicks and ignored its shape.
+    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
         val resolvedShape = shape ?: shapes.shape
-        com.kyant.backdrop.catalog.components.LiquidButton(
-            onClick = {
-                haptic.click()
-                currentOnClick()
-            },
-            backdrop = backdrop,
-            modifier = modifier,
-            enabled = enabled,
-            shape = resolvedShape,
-            contentPadding = contentPadding,
-            tint = colors.containerColor.copy(alpha = 0.40f),
-            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
-            content = content
-        )
+        with(backdrop) {
+            GlassButton(
+                onClick = { currentOnClick() },
+                modifier = modifier,
+                enabled = enabled,
+                shape = resolvedShape,
+                contentPadding = contentPadding,
+                tint = colors.containerColor,
+                contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
+                content = content,
+            )
+        }
     } else {
         FilledTonalButton(
             onClick = {
@@ -387,7 +389,7 @@ fun ToolzTonalExpressiveButton(
             modifier = modifier.expressivePressScale(interactionSource, enabled),
             enabled = enabled,
             colors = colors,
-            shapes = if (shape != null) ButtonShapes(shape, shape) else shapes,
+            shapes = if (shape != null) ButtonShapes(shape, shapes.pressedShape) else shapes,
             contentPadding = contentPadding,
             interactionSource = interactionSource,
             content = content,
@@ -656,6 +658,7 @@ fun ExpressiveSplitButton(
     onCheckedChange: ((Boolean) -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingContentDescription: String? = "Expand",
+    floatingGlass: Boolean = false,
 ) {
     val haptic = rememberToolzHapticFeedback()
     val currentOnClick by rememberUpdatedState(onClick)
@@ -663,6 +666,32 @@ fun ExpressiveSplitButton(
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     var internalChecked by remember { mutableStateOf(false) }
     val expanded = checked ?: internalChecked
+
+    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+    val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    if (floatingGlass && liquidGlassEnabled && backdrop != null && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode) {
+        with(backdrop) {
+            GlassSplitButton(
+                onLeadingClick = currentOnClick,
+                checked = expanded,
+                onCheckedChange = { next ->
+                    if (checked == null) internalChecked = next
+                    currentOnCheckedChange?.invoke(next)
+                    currentOnMenuClick()
+                },
+                modifier = modifier,
+                enabled = enabled,
+                size = GlassButtonSize.Small,
+                trailingContentDescription = trailingContentDescription,
+            ) {
+                if (leadingIcon != null) {
+                    leadingIcon()
+                }
+                label()
+            }
+        }
+        return
+    }
 
     SplitButtonLayout(
         modifier = modifier,
@@ -869,6 +898,7 @@ fun ToolzOutlinedExpressiveIconButton(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ToolzOutlinedExpressiveIconToggleButton(
     checked: Boolean,
@@ -882,6 +912,7 @@ fun ToolzOutlinedExpressiveIconToggleButton(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    val interactionSource = remember { MutableInteractionSource() }
 
     OutlinedIconToggleButton(
         checked = checked,
@@ -889,11 +920,107 @@ fun ToolzOutlinedExpressiveIconToggleButton(
             haptic.tick()
             currentOnCheckedChange(it)
         },
-        modifier = modifier,
+        modifier = modifier.expressivePressScale(interactionSource, enabled),
         enabled = enabled,
         colors = colors,
         shapes = shapes,
         border = border,
+        interactionSource = interactionSource,
+        content = content,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ToolzExpressiveToggleButton(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shapes: ToggleButtonShapes = ToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
+    colors: ToggleButtonColors = ToggleButtonDefaults.colors(),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    val interactionSource = remember { MutableInteractionSource() }
+    ToggleButton(
+        checked = checked,
+        onCheckedChange = {
+            haptic.tick()
+            currentOnCheckedChange(it)
+        },
+        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        enabled = enabled,
+        shapes = shapes,
+        colors = colors,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        content = content,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ToolzFilledTonalToggleButton(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shapes: ToggleButtonShapes = FilledTonalToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
+    colors: ToggleButtonColors = FilledTonalToggleButtonDefaults.colors(),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    val interactionSource = remember { MutableInteractionSource() }
+    FilledTonalToggleButton(
+        checked = checked,
+        onCheckedChange = {
+            haptic.tick()
+            currentOnCheckedChange(it)
+        },
+        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        enabled = enabled,
+        shapes = shapes,
+        colors = colors,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        content = content,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ToolzOutlinedToggleButton(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shapes: ToggleButtonShapes = OutlinedToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
+    colors: ToggleButtonColors = OutlinedToggleButtonDefaults.colors(),
+    border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    val interactionSource = remember { MutableInteractionSource() }
+    OutlinedToggleButton(
+        checked = checked,
+        onCheckedChange = {
+            haptic.tick()
+            currentOnCheckedChange(it)
+        },
+        modifier = modifier.expressivePressScale(interactionSource, enabled),
+        enabled = enabled,
+        shapes = shapes,
+        colors = colors,
+        border = border,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
         content = content,
     )
 }
