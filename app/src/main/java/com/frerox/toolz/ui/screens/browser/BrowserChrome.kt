@@ -130,7 +130,7 @@ import com.frerox.toolz.ui.screens.dashboard.DashShape
 import com.frerox.toolz.ui.screens.dashboard.DashSpace
 import com.frerox.toolz.ui.screens.search.components.PrivacyFaviconImage
 import com.frerox.toolz.ui.screens.search.components.safeHostFromUrl
-import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 
 data class OmniboxSuggestion(
     val title: String,
@@ -237,7 +237,7 @@ fun BrowserBottomPill(
     onTabs: () -> Unit,
     onMenu: () -> Unit,
     onStop: () -> Unit,
-    glassBackdrop: Backdrop?,
+    glassBackdrop: GlassScope?,
     modifier: Modifier = Modifier,
 ) {
     val glassOn = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && glassBackdrop != null
@@ -930,7 +930,7 @@ fun BrowserOptionsSheet(
     downloads: List<DownloadItem>,
     sitePermissions: Map<BrowserPermissionType, BrowserSitePermission>,
     scrollToSiteSection: Boolean,
-    glassBackdrop: Backdrop? = null,
+    glassBackdrop: GlassScope? = null,
     onDismiss: () -> Unit,
     onBookmarkToggle: () -> Unit,
     onReadingListToggle: () -> Unit,
@@ -1360,11 +1360,11 @@ internal fun browserPermissionIcon(type: BrowserPermissionType): ImageVector = w
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-fun browserGlassEnabled(backdrop: Backdrop?): Boolean =
+fun browserGlassEnabled(backdrop: GlassScope?): Boolean =
     LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && backdrop != null
 
 @Composable
-fun Modifier.browserGlassSheet(backdrop: Backdrop?): Modifier =
+fun Modifier.browserGlassSheet(backdrop: GlassScope?): Modifier =
     if (browserGlassEnabled(backdrop)) {
         this.liquidGlassEffect(
             backdrop = backdrop,
@@ -1377,7 +1377,7 @@ fun Modifier.browserGlassSheet(backdrop: Backdrop?): Modifier =
     }
 
 @Composable
-fun Modifier.browserGlassDialog(backdrop: Backdrop?): Modifier =
+fun Modifier.browserGlassDialog(backdrop: GlassScope?): Modifier =
     if (browserGlassEnabled(backdrop)) {
         this.liquidGlassEffect(
             backdrop = backdrop,

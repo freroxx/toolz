@@ -125,9 +125,8 @@ import com.frerox.toolz.ui.screens.search.components.safeHostFromUrl
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.util.network.AdBlockWebViewClient
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -504,7 +503,7 @@ fun WebViewScreen(
 
     // Liquid glass over the live page: the dock samples this backdrop layer.
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val webBackdrop = rememberLayerBackdrop()
+    val webBackdrop: GlassScope? = LocalLiquidGlassBackdrop.current
     val isDarkUi = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     // Small, rect-clipped, downscaled preview of the WebView surface itself
@@ -801,8 +800,7 @@ fun WebViewScreen(
                     .then(if (!expanded) Modifier.statusBarsPadding() else Modifier)
             ) {
                         AndroidView(
-                            modifier = Modifier.fillMaxSize()
-                                .then(if (liquidGlassEnabled) Modifier.layerBackdrop(webBackdrop) else Modifier),
+                            modifier = Modifier.fillMaxSize(),
                     factory  = { ctx ->
                         WebView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(

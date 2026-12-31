@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.data.password.PasswordEntity
-import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.screens.browser.BrowserSheetHandle
 import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
@@ -52,7 +52,7 @@ fun AutofillBottomSheet(
     passwords: List<PasswordEntity>,
     onDismiss: () -> Unit,
     onSelect: (PasswordEntity) -> Unit,
-    glassBackdrop: Backdrop? = null
+    glassBackdrop: GlassScope? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,

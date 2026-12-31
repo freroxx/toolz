@@ -40,7 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.password.PasswordEntity
 import androidx.compose.ui.graphics.Color
-import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import com.frerox.toolz.ui.screens.browser.BrowserSheetHandle
 import com.frerox.toolz.ui.screens.browser.browserGlassDialog
 import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
@@ -53,7 +53,7 @@ fun ManualPasswordBottomSheet(
     passwords: List<PasswordEntity>,
     onDismiss: () -> Unit,
     onFill: (PasswordEntity) -> Unit,
-    glassBackdrop: Backdrop? = null
+    glassBackdrop: GlassScope? = null
 ) {
     val clipboardManager = LocalClipboardManager.current
     var passwordToView by remember { mutableStateOf<PasswordEntity?>(null) }

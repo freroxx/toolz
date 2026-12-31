@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.browser.DownloadItem
-import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import com.frerox.toolz.ui.screens.browser.BrowserSheetHandle
 import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
 import com.frerox.toolz.ui.screens.browser.browserGlassSheet
@@ -54,7 +54,7 @@ fun DownloadsSheet(
     onOpenFile: (DownloadItem) -> Unit,
     onShareFile: (DownloadItem) -> Unit,
     onDeleteFile: (DownloadItem) -> Unit,
-    glassBackdrop: Backdrop? = null
+    glassBackdrop: GlassScope? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,

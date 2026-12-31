@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 import android.content.Intent
 import com.frerox.toolz.data.browser.BrowserReaderArticle
 import androidx.compose.ui.graphics.Color
-import com.kyant.backdrop.Backdrop
+import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import com.frerox.toolz.ui.screens.browser.BrowserSheetHandle
 import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
 import com.frerox.toolz.ui.screens.browser.browserGlassSheet
@@ -52,7 +52,7 @@ fun ReaderViewSheet(
     article: BrowserReaderArticle,
     onDismiss: () -> Unit,
     onLinkClick: (String) -> Unit = {},
-    glassBackdrop: Backdrop? = null,
+    glassBackdrop: GlassScope? = null,
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
