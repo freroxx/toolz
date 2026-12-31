@@ -278,7 +278,7 @@ fun ElementIndexView(
 
             item(key = "ctrl_layout") {
                 ExpressiveMorphChip(
-                    label = if (compactList) "Grid" else "List",
+                    label = stringResource(if (compactList) R.string.ps_view_grid_label else R.string.ps_view_list_label),
                     selected = compactList,
                     leadingIcon = if (compactList) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList,
                     onClick = onToggleCompactList,
@@ -288,7 +288,7 @@ fun ElementIndexView(
             items(PeriodicElementPalette.ALL_CATEGORIES, key = { "cat_$it" }) { cat ->
                 val catColors = PeriodicElementPalette.categoryTileColors(cat, isDark)
                 ExpressiveMorphChip(
-                    label = cat,
+                    label = categoryLabelRes(cat),
                     selected = cat in selectedCategories,
                     showCheckWhenSelected = true,
                     accentContainer = catColors.container,
@@ -541,8 +541,8 @@ private fun EditorialSpecimenCard(
                 if (liquidGlass) {
                     Modifier.liquidGlassTile(
                         shape = shape,
-                        tint = bg.copy(alpha = 0.80f),
-                        rimColor = Color.White.copy(alpha = 0.30f),
+                        tint = bg.copy(alpha = if (selected) 0.86f else 0.72f),
+                        rimColor = if (selected || focused) fg.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.36f),
                         shadowRadius = null,
                     )
                 } else Modifier,
@@ -578,14 +578,13 @@ private fun EditorialSpecimenCard(
                     .offset(x = 12.dp, y = (-8).dp),
             )
 
-            // Real electron-shell concentric arc fingerprint unique to this element
+            // Real electron-shell concentric arc fingerprint pinned EXACTLY to the top-right card corner
             ShellFingerprintArcs(
                 shellCount = element.shells.size,
-                color = fg.copy(alpha = 0.22f),
+                color = fg.copy(alpha = 0.24f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 12.dp, end = 12.dp)
-                    .size(46.dp),
+                    .size(86.dp),
             )
 
             Column(
@@ -811,7 +810,7 @@ private fun EditorialSpecimenRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = element.category,
+                        text = categoryLabelRes(element.category),
                         style = MaterialTheme.typography.labelSmall,
                         color = fg.copy(alpha = 0.78f),
                         maxLines = 1,
@@ -841,7 +840,9 @@ private fun EditorialSpecimenRow(
 }
 
 /**
- * Minimal concentric arc glyph encoding real electron shell count (1..7).
+ * Concentric arc fingerprint encoding real electron shell count (1..7).
+ * The center of every ring sits flush on the exact top-right corner (width, 0)
+ * of the host card so rings radiate smoothly inward from the corner itself.
  */
 @Composable
 private fun ShellFingerprintArcs(
@@ -851,20 +852,26 @@ private fun ShellFingerprintArcs(
 ) {
     val count = shellCount.coerceIn(1, 7)
     Canvas(modifier = modifier) {
-        val center = Offset(size.width * 0.85f, size.height * 0.15f)
-        val maxR = size.minDimension * 0.92f
-        val minR = size.minDimension * 0.18f
-        val stroke = 1.5.dp.toPx()
+        val cornerCenter = Offset(size.width, 0f)
+        val maxR = size.minDimension * 0.94f
+        val minR = size.minDimension * 0.16f
+        val stroke = 1.4.dp.toPx()
         for (i in 0 until count) {
-            val frac = if (count == 1) 0.55f else i / (count - 1f)
+            val frac = if (count == 1) 0.34f else i / (count - 1f)
             val r = minR + (maxR - minR) * frac
             drawCircle(
-                color = color.copy(alpha = 0.25f + 0.55f * (1f - frac * 0.4f)),
+                color = color.copy(alpha = 0.72f - 0.42f * frac),
                 radius = r,
-                center = center,
+                center = cornerCenter,
                 style = Stroke(width = stroke),
             )
         }
+        // Crisp nucleus dot anchored cleanly at the corner origin
+        drawCircle(
+            color = color.copy(alpha = 0.55f),
+            radius = 3.dp.toPx(),
+            center = cornerCenter,
+        )
     }
 }
 

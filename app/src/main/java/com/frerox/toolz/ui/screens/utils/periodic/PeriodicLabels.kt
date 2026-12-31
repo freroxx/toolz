@@ -211,3 +211,20 @@ fun supplyRiskLabelRes(risk: String): String = stringResource(
         else -> R.string.ps_phase_unknown
     },
 )
+
+@Composable
+fun categoryLabelRes(category: String): String = stringResource(
+    when (category) {
+        "Alkali Metal" -> R.string.ps_cat_alkali
+        "Alkaline Earth Metal" -> R.string.ps_cat_alkaline_earth
+        "Transition Metal" -> R.string.ps_cat_transition
+        "Post-Transition Metal" -> R.string.ps_cat_post_transition
+        "Metalloid" -> R.string.ps_cat_metalloid
+        "Reactive Nonmetal" -> R.string.ps_cat_nonmetal
+        "Halogen" -> R.string.ps_cat_halogen
+        "Noble Gas" -> R.string.ps_cat_noble_gas
+        "Lanthanide" -> R.string.ps_cat_lanthanide
+        "Actinide" -> R.string.ps_cat_actinide
+        else -> R.string.ps_phase_unknown
+    },
+)

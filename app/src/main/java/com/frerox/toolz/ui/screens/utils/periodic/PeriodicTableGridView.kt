@@ -379,10 +379,10 @@ fun PeriodicTableGridView(
                 ) {
                     when (mode) {
                         TableOverlayMode.CATEGORY -> items(PeriodicElementPalette.ALL_CATEGORIES) { cat ->
-                            InlineLegendSwatch(label = cat, color = PeriodicElementPalette.categoryAccent(cat, isDark))
+                            InlineLegendSwatch(label = categoryLabelRes(cat), color = PeriodicElementPalette.categoryAccent(cat, isDark))
                         }
                         TableOverlayMode.BLOCK -> items(PeriodicElementPalette.ALL_BLOCKS) { block ->
-                            InlineLegendSwatch(label = "$block-block", color = PeriodicElementPalette.blockTileColors(block, isDark).border.copy(alpha = 1f))
+                            InlineLegendSwatch(label = stringResource(R.string.ps_block_chip_fmt, block), color = PeriodicElementPalette.blockTileColors(block, isDark).border.copy(alpha = 1f))
                         }
                         TableOverlayMode.PHASE_AT_TEMP -> items(
                             listOf(ElementPhase.SOLID, ElementPhase.LIQUID, ElementPhase.GAS, ElementPhase.UNKNOWN),
@@ -802,17 +802,23 @@ fun PeriodicTableGridView(
             // Compact one-hand zoom pill floating at top-end so it never collides with bottom dock or temperature simulator
             val zoomPct = ((currentScale / fitScale) * 100f).roundToInt()
             val pillShape = RoundedCornerShape(22.dp)
+            val useGlassPill = liquidGlass && !performanceMode
             val pillMod = Modifier
                 .align(Alignment.TopEnd)
                 .padding(end = 16.dp, top = 8.dp)
                 .then(
-                    if (liquidGlass && !performanceMode) Modifier.liquidGlassEffect(shape = pillShape, shadowRadius = 6.dp)
-                    else Modifier,
+                    if (useGlassPill) {
+                        Modifier.liquidGlassEffect(
+                            shape = pillShape,
+                            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.44f),
+                            shadowRadius = 6.dp,
+                        )
+                    } else Modifier,
                 )
             Surface(
                 shape = pillShape,
-                color = if (liquidGlass && !performanceMode) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                color = if (useGlassPill) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = if (useGlassPill) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
                 modifier = pillMod,
             ) {
                 Row(
@@ -1093,16 +1099,28 @@ private fun SeriesSlotCell(
     modifier: Modifier = Modifier,
 ) {
     val slotDesc = stringResource(R.string.ps_series_slot_desc_fmt, label, sublabel)
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val slotShape = RoundedCornerShape(12.dp)
     Surface(
         modifier = modifier
             .size(width = width, height = height)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(slotShape)
+            .then(
+                if (liquidGlass) {
+                    Modifier.liquidGlassTile(
+                        shape = slotShape,
+                        tint = colors.container.copy(alpha = 0.52f),
+                        rimColor = Color.White.copy(alpha = 0.26f),
+                        shadowRadius = null,
+                    )
+                } else Modifier,
+            )
             .bouncyClick(scaleDown = 0.92f, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = slotDesc
             },
-        shape = RoundedCornerShape(10.dp),
-        color = colors.container.copy(alpha = 0.65f),
+        shape = slotShape,
+        color = if (liquidGlass) Color.Transparent else colors.container.copy(alpha = 0.65f),
         border = BorderStroke(1.dp, colors.border),
     ) {
         Column(
