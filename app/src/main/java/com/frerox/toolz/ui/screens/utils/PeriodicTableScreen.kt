@@ -698,6 +698,8 @@ fun PeriodicTableScreen(
                     onResetRound = { viewModel.resetQuizSession() },
                     onFlipCard = { viewModel.flipFlashcard() },
                     onStepCard = { d, size -> viewModel.stepFlashcard(d, size) },
+                    onShuffleCard = { size -> viewModel.shuffleFlashcard(size) },
+                    onOpenElement = { z -> viewModel.pushSheet(PeriodicSheetRoute.Detail(z)) },
                     onDismiss = { viewModel.popSheet() },
                 )
             }
@@ -1094,10 +1096,7 @@ private fun TemperatureSimulatorDock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (performanceMode) Modifier
-                        else Modifier.horizontalFadingEdges(presetRowState, left = 16.dp, right = 16.dp),
-                    ),
+                    .periodicRowFade(presetRowState, left = 22.dp, right = 22.dp),
             ) {
                 items(presets) { (label, k) ->
                     val active = abs(localTempK - k) < 5.0
