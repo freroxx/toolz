@@ -42,6 +42,7 @@ import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,7 +69,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -90,14 +93,15 @@ import com.frerox.toolz.data.periodic.PeriodicTableRepository
 import com.frerox.toolz.data.periodic.TrendProperty
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
-import com.frerox.toolz.ui.components.fadingEdges
-import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
+import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
-import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Interactive periodic trends chart answering a specific chemistry question per
@@ -121,12 +125,14 @@ fun ElementTrendsView(
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val performanceMode = LocalPerformanceMode.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
     val noMotion = rememberPeriodicNoMotion()
+    val haptic = rememberToolzHapticFeedback()
     val scroll = rememberScrollState()
     val propertyRowState = rememberLazyListState()
     val scopeRowState = rememberLazyListState()
     val chartSweep = remember { Animatable(if (noMotion) 1f else 0f) }
+    var showAreaFill by remember { mutableStateOf(true) }
 
     LaunchedEffect(property, periodFilter, groupFilter, logScale, noMotion) {
         if (noMotion) {
@@ -169,10 +175,22 @@ fun ElementTrendsView(
 
     val peakPoint = remember(plotted) { plotted.maxByOrNull { it.second } }
     val lowPoint = remember(plotted) { plotted.minByOrNull { it.second } }
+    val avgRaw = remember(plotted) {
+        if (plotted.isEmpty()) null else plotted.map { it.second }.average()
+    }
+    val avgYValue = remember(avgRaw, logScale) {
+        avgRaw?.let { if (logScale && it > 0.0) log10(it) else if (!logScale) it else null }
+    }
 
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val avgLineColor = MaterialTheme.colorScheme.tertiary
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val areaAlpha by animateFloatAsState(
+        targetValue = if (showAreaFill) 0.11f else 0f,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.effectsSpring(),
+        label = "trendAreaAlpha",
+    )
 
     Column(
         modifier = modifier
@@ -256,13 +274,24 @@ fun ElementTrendsView(
         }
 
         // Main interactive chart card
+        val chartCardShape = RoundedCornerShape(24.dp)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = surfaceColor,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                .padding(horizontal = 20.dp)
+                .then(
+                    if (liquidGlass) {
+                        Modifier.liquidGlassTile(
+                            shape = chartCardShape,
+                            tint = surfaceColor.copy(alpha = 0.68f),
+                            rimColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.65f),
+                            shadowRadius = null,
+                        )
+                    } else Modifier,
+                ),
+            shape = chartCardShape,
+            color = if (liquidGlass) Color.Transparent else surfaceColor,
+            border = if (liquidGlass) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -274,13 +303,22 @@ fun ElementTrendsView(
                         text = if (logScale) stringResource(R.string.ps_chart_title_log, property.labelRes(), property.unit) else stringResource(R.string.ps_chart_title, property.labelRes(), property.unit),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
                     )
-                    if (property.supportsLog) {
-                        ExpressiveFilterChip(
-                            selected = logScale,
-                            onClick = onToggleLogScale,
-                            label = { Text(stringResource(R.string.ps_log_scale)) },
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ExpressiveMorphChip(
+                            label = stringResource(R.string.ps_trends_area_toggle),
+                            selected = showAreaFill,
+                            minHeight = 36.dp,
+                            onClick = { showAreaFill = !showAreaFill },
                         )
+                        if (property.supportsLog) {
+                            ExpressiveFilterChip(
+                                selected = logScale,
+                                onClick = onToggleLogScale,
+                                label = { Text(stringResource(R.string.ps_log_scale)) },
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -368,7 +406,7 @@ fun ElementTrendsView(
                             .height(240.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .pointerInput(plotted, yMin, yMax, xMin, xMax) {
-                                detectTapGestures { tap ->
+                                fun pickNearestZ(x: Float, y: Float, maxDistPx: Float?): Int? {
                                     val pad = 16.dp.toPx()
                                     val plotW = size.width - pad * 2
                                     val plotH = size.height - pad * 2
@@ -379,15 +417,49 @@ fun ElementTrendsView(
                                     plotted.forEach { (el, _, yv) ->
                                         val px = pad + ((el.atomicNumber - xMin) / xSpan).toFloat() * plotW
                                         val py = pad + (1f - ((yv - yMin) / ySpan).toFloat()) * plotH
-                                        val dist = hypot(tap.x - px, tap.y - py)
+                                        val dist = if (maxDistPx == null) abs(x - px) else hypot(x - px, y - py)
                                         if (dist < bestDist) {
                                             bestDist = dist
                                             bestZ = el.atomicNumber
                                         }
                                     }
-                                    val threshold = 30.dp.toPx()
-                                    onSelectElementPoint(if (bestDist <= threshold) bestZ else null)
+                                    return if (maxDistPx == null || bestDist <= maxDistPx) bestZ else null
                                 }
+                                detectTapGestures { tap ->
+                                    val picked = pickNearestZ(tap.x, tap.y, 30.dp.toPx())
+                                    if (picked != null && picked != selectedZ) haptic.tick()
+                                    onSelectElementPoint(picked)
+                                }
+                            }
+                            .pointerInput(plotted, yMin, yMax, xMin, xMax) {
+                                var lastScrubbedZ: Int? = selectedZ
+                                fun scrubAt(x: Float) {
+                                    val pad = 16.dp.toPx()
+                                    val plotW = (size.width - pad * 2).coerceAtLeast(1f)
+                                    val xSpan = (xMax - xMin).coerceAtLeast(1.0)
+                                    var bestZ: Int? = null
+                                    var bestDist = Float.MAX_VALUE
+                                    plotted.forEach { (el, _, _) ->
+                                        val px = pad + ((el.atomicNumber - xMin) / xSpan).toFloat() * plotW
+                                        val dist = abs(x - px)
+                                        if (dist < bestDist) {
+                                            bestDist = dist
+                                            bestZ = el.atomicNumber
+                                        }
+                                    }
+                                    if (bestZ != null && bestZ != lastScrubbedZ) {
+                                        lastScrubbedZ = bestZ
+                                        haptic.tick()
+                                        onSelectElementPoint(bestZ)
+                                    }
+                                }
+                                detectHorizontalDragGestures(
+                                    onDragStart = { offset -> scrubAt(offset.x) },
+                                    onHorizontalDrag = { change, _ ->
+                                        change.consume()
+                                        scrubAt(change.position.x)
+                                    },
+                                )
                             }
                             .semantics { contentDescription = chartDesc },
                     ) {
@@ -401,6 +473,18 @@ fun ElementTrendsView(
                         for (i in 0..3) {
                             val gy = pad + plotH * (i / 3f)
                             drawLine(gridColor, Offset(pad, gy), Offset(size.width - pad, gy), strokeWidth = 1.dp.toPx())
+                        }
+
+                        // Dashed average reference line
+                        avgYValue?.let { ayv ->
+                            val ay = pad + (1f - ((ayv - yMin) / ySpan).toFloat()).coerceIn(0f, 1f) * plotH
+                            drawLine(
+                                color = avgLineColor.copy(alpha = 0.65f),
+                                start = Offset(pad, ay),
+                                end = Offset(size.width - pad, ay),
+                                strokeWidth = 1.4.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
+                            )
                         }
 
                         val sweep = chartSweep.value
@@ -441,13 +525,15 @@ fun ElementTrendsView(
                         closeAreaSeg()
 
                         // Soft flat translucent area fill under plotted curve
-                        drawPath(
-                            path = areaPath,
-                            color = lineColor.copy(alpha = 0.08f),
-                        )
+                        if (areaAlpha > 0.004f) {
+                            drawPath(
+                                path = areaPath,
+                                color = lineColor.copy(alpha = areaAlpha),
+                            )
+                        }
                         drawPath(
                             path = path,
-                            color = lineColor.copy(alpha = 0.78f),
+                            color = lineColor.copy(alpha = 0.86f),
                             style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                         )
 
@@ -513,9 +599,10 @@ fun ElementTrendsView(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = stringResource(R.string.ps_tap_point_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = avgRaw?.let { stringResource(R.string.ps_trends_avg_fmt, String.format(Locale.US, "%.3g", it), property.unit) }
+                                ?: stringResource(R.string.ps_tap_point_hint),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = avgLineColor,
                         )
                         Text(
                             text = stringResource(R.string.ps_z_fmt, xMax.toInt()),
@@ -549,7 +636,7 @@ fun ElementTrendsView(
                                             .background(PeriodicElementPalette.categoryAccent(cat, isDark), CircleShape),
                                     )
                                     Text(
-                                        text = cat,
+                                        text = categoryLabelRes(cat),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -589,14 +676,31 @@ fun ElementTrendsView(
             } else {
                 val (el, raw, _) = point
                 val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
+                val deltaPct = avgRaw?.takeIf { abs(it) > 1e-9 }?.let { ((raw - it) / abs(it) * 100.0).roundToInt() }
+                val deltaBadge = deltaPct?.let { pct ->
+                    if (pct >= 0) stringResource(R.string.ps_trends_above_avg_fmt, pct)
+                    else stringResource(R.string.ps_trends_below_avg_fmt, abs(pct))
+                }
+                val selShape = RoundedCornerShape(20.dp)
                 ExpressiveCard(
                     onClick = { onOpenElementDetail(el.atomicNumber) },
                     compactGlass = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = colors.container,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (liquidGlass) {
+                                Modifier.liquidGlassTile(
+                                    shape = selShape,
+                                    tint = colors.container.copy(alpha = 0.78f),
+                                    rimColor = colors.content.copy(alpha = 0.34f),
+                                    shadowRadius = null,
+                                )
+                            } else Modifier,
+                        ),
+                    shape = selShape,
+                    containerColor = if (liquidGlass) Color.Transparent else colors.container,
                     contentColor = colors.content,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = if (liquidGlass) null else BorderStroke(1.dp, colors.border),
                 ) {
                     Row(
                         modifier = Modifier
@@ -605,7 +709,7 @@ fun ElementTrendsView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "${el.name} (${el.symbol}), Z = ${el.atomicNumber}",
                                 style = MaterialTheme.typography.titleSmall,
@@ -613,10 +717,18 @@ fun ElementTrendsView(
                                 color = colors.content,
                             )
                             Text(
-                                text = "${String.format(Locale.US, "%.3g", raw)} ${property.unit} (${el.category})",
+                                text = "${String.format(Locale.US, "%.3g", raw)} ${property.unit} (${categoryLabelRes(el.category)})",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 color = colors.content.copy(alpha = 0.88f),
                             )
+                            if (deltaBadge != null) {
+                                Text(
+                                    text = deltaBadge,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.content.copy(alpha = 0.8f),
+                                )
+                            }
                         }
                         Text(
                             text = stringResource(R.string.ps_open_detail),
@@ -664,6 +776,8 @@ private fun SummaryStatCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
     val noMotion = rememberPeriodicNoMotion()
     val haptic = rememberToolzHapticFeedback()
     val interactionSource = remember { MutableInteractionSource() }
@@ -679,6 +793,7 @@ private fun SummaryStatCard(
         label = "statCardScale",
     )
     val shape = RoundedCornerShape(corner)
+    val baseColor = MaterialTheme.colorScheme.surfaceContainerLow
     Surface(
         modifier = modifier
             .graphicsLayer {
@@ -686,6 +801,16 @@ private fun SummaryStatCard(
                 scaleY = scale
             }
             .clip(shape)
+            .then(
+                if (liquidGlass) {
+                    Modifier.liquidGlassTile(
+                        shape = shape,
+                        tint = baseColor.copy(alpha = 0.68f),
+                        rimColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.65f),
+                        shadowRadius = null,
+                    )
+                } else Modifier,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -695,8 +820,8 @@ private fun SummaryStatCard(
                 },
             ),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+        color = if (liquidGlass) Color.Transparent else baseColor,
+        border = if (liquidGlass) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
