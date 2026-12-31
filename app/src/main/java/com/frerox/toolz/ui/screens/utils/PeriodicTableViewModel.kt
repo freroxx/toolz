@@ -65,9 +65,11 @@ data class QuizSessionState(
     val score: Int = 0,
     val streak: Int = 0,
     val bestStreakInRound: Int = 0,
+    val missedQuestions: List<QuizQuestion> = emptyList(),
     val finished: Boolean = false,
     val error: String? = null,
     val flashcardIndex: Int = 0,
+    val flashcardDirection: Int = 1,
     val flashcardFlipped: Boolean = false,
 )
 
@@ -431,7 +433,29 @@ class PeriodicTableViewModel @Inject constructor(
         if (poolSize <= 0) return
         _uiState.update { state ->
             val next = ((state.quiz.flashcardIndex + delta) % poolSize + poolSize) % poolSize
-            state.copy(quiz = state.quiz.copy(flashcardIndex = next, flashcardFlipped = false))
+            state.copy(
+                quiz = state.quiz.copy(
+                    flashcardIndex = next,
+                    flashcardDirection = if (delta >= 0) 1 else -1,
+                    flashcardFlipped = false,
+                ),
+            )
+        }
+    }
+
+    fun shuffleFlashcard(poolSize: Int) {
+        if (poolSize <= 1) return
+        _uiState.update { state ->
+            val current = state.quiz.flashcardIndex
+            var next = kotlin.random.Random.nextInt(poolSize)
+            if (next == current) next = (current + 1) % poolSize
+            state.copy(
+                quiz = state.quiz.copy(
+                    flashcardIndex = next,
+                    flashcardDirection = 1,
+                    flashcardFlipped = false,
+                ),
+            )
         }
     }
 
@@ -454,6 +478,7 @@ class PeriodicTableViewModel @Inject constructor(
                     score = 0,
                     streak = 0,
                     bestStreakInRound = 0,
+                    missedQuestions = emptyList(),
                     finished = false,
                     error = result.error,
                 ),
@@ -468,12 +493,14 @@ class PeriodicTableViewModel @Inject constructor(
             val current = q.questions.getOrNull(q.currentIndex) ?: return@update state
             val isCorrect = optionIndex == current.correctIndex
             val newStreak = if (isCorrect) q.streak + 1 else 0
+            val newMissed = if (isCorrect) q.missedQuestions else q.missedQuestions + current
             state.copy(
                 quiz = q.copy(
                     selectedOptionIndex = optionIndex,
                     score = if (isCorrect) q.score + 1 else q.score,
                     streak = newStreak,
                     bestStreakInRound = maxOf(q.bestStreakInRound, newStreak),
+                    missedQuestions = newMissed,
                 ),
             )
         }
@@ -504,6 +531,7 @@ class PeriodicTableViewModel @Inject constructor(
                     score = 0,
                     streak = 0,
                     bestStreakInRound = 0,
+                    missedQuestions = emptyList(),
                     finished = false,
                     error = null,
                 ),

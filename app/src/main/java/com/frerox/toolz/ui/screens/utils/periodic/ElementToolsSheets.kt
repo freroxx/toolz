@@ -18,16 +18,22 @@
 package com.frerox.toolz.ui.screens.utils.periodic
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -39,10 +45,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -65,6 +73,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -80,6 +89,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,9 +109,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.frerox.toolz.R
 import com.frerox.toolz.data.periodic.*
+import com.frerox.toolz.ui.components.ExpressiveCircularProgressIndicator
 import com.frerox.toolz.ui.components.ExpressiveLinearProgressIndicator
+import com.frerox.toolz.ui.components.StaggeredEntrance
 import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
@@ -146,11 +159,7 @@ fun PeriodicToolsHubSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 28.dp),
-                )
+                .periodicSheetScroll(scrollState, top = 28.dp, bottom = 48.dp)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -161,75 +170,108 @@ fun PeriodicToolsHubSheet(
                 fontWeight = FontWeight.Black,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                ToolHubTile(
-                    icon = Icons.Rounded.Calculate,
-                    title = stringResource(R.string.periodic_molar_calc),
-                    subtitle = stringResource(R.string.ps_tools_molar_sub),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    onClick = onOpenMolarMass,
-                    modifier = Modifier.weight(1f),
-                )
-                ToolHubTile(
-                    icon = Icons.AutoMirrored.Rounded.CompareArrows,
-                    title = stringResource(R.string.st_PeriodicTableScreen_c3d4),
-                    subtitle = stringResource(R.string.ps_tools_compare_sub),
-                    containerColor = if (compareMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = if (compareMode) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onToggleCompare,
-                    modifier = Modifier.weight(1f),
-                )
+            StaggeredEntrance(index = 0, delayMillis = 0L) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                ) {
+                    ToolHubTile(
+                        icon = Icons.Rounded.Calculate,
+                        title = stringResource(R.string.periodic_molar_calc),
+                        subtitle = stringResource(R.string.ps_tools_molar_sub),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = onOpenMolarMass,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                    ToolHubTile(
+                        icon = Icons.AutoMirrored.Rounded.CompareArrows,
+                        title = stringResource(R.string.st_PeriodicTableScreen_c3d4),
+                        subtitle = stringResource(R.string.ps_tools_compare_sub),
+                        containerColor = if (compareMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (compareMode) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = onToggleCompare,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                ToolHubTile(
-                    icon = Icons.Rounded.School,
-                    title = stringResource(R.string.ps_study_quiz),
-                    subtitle = if (bestScore > 0) {
-                        stringResource(R.string.ps_tools_quiz_best_fmt, bestScore, bestStreak)
-                    } else {
-                        stringResource(R.string.ps_tools_quiz_sub)
-                    },
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    onClick = onOpenQuiz,
-                    modifier = Modifier.weight(1f),
-                )
-                ToolHubTile(
-                    icon = Icons.Rounded.FilterList,
-                    title = stringResource(R.string.periodic_filters),
-                    subtitle = if (activeFilterCount > 0) {
-                        stringResource(R.string.ps_tools_filters_active_fmt, activeFilterCount)
-                    } else {
-                        stringResource(R.string.ps_tools_filters_sub)
-                    },
-                    containerColor = if (activeFilterCount > 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = if (activeFilterCount > 0) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                    onClick = onOpenFilters,
-                    modifier = Modifier.weight(1f),
-                )
+            StaggeredEntrance(index = 1, delayMillis = 35L) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                ) {
+                    ToolHubTile(
+                        icon = Icons.Rounded.School,
+                        title = stringResource(R.string.ps_study_quiz),
+                        subtitle = if (bestScore > 0) {
+                            stringResource(R.string.ps_tools_quiz_best_fmt, bestScore, bestStreak)
+                        } else {
+                            stringResource(R.string.ps_tools_quiz_sub)
+                        },
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = onOpenQuiz,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                    ToolHubTile(
+                        icon = Icons.Rounded.FilterList,
+                        title = stringResource(R.string.periodic_filters),
+                        subtitle = if (activeFilterCount > 0) {
+                            stringResource(R.string.ps_tools_filters_active_fmt, activeFilterCount)
+                        } else {
+                            stringResource(R.string.ps_tools_filters_sub)
+                        },
+                        containerColor = if (activeFilterCount > 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (activeFilterCount > 0) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenFilters,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                ToolHubTile(
-                    icon = Icons.Rounded.Info,
-                    title = stringResource(R.string.ps_legend_title),
-                    subtitle = stringResource(R.string.ps_tools_legend_sub) + " (${overlayMode.labelRes()})",
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    onClick = onOpenLegend,
-                    modifier = Modifier.weight(1f),
-                )
-                ToolHubTile(
-                    icon = Icons.Rounded.Tune,
-                    title = stringResource(R.string.ps_display_title),
-                    subtitle = stringResource(R.string.ps_tools_display_sub),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    onClick = onOpenSettings,
-                    modifier = Modifier.weight(1f),
-                )
+            StaggeredEntrance(index = 2, delayMillis = 70L) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                ) {
+                    ToolHubTile(
+                        icon = Icons.Rounded.Info,
+                        title = stringResource(R.string.ps_legend_title),
+                        subtitle = stringResource(R.string.ps_tools_legend_sub) + " (${overlayMode.labelRes()})",
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenLegend,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                    ToolHubTile(
+                        icon = Icons.Rounded.Tune,
+                        title = stringResource(R.string.ps_display_title),
+                        subtitle = stringResource(R.string.ps_tools_display_sub),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
             }
         }
     }
@@ -260,13 +302,18 @@ private fun ToolHubTile(
         animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
         label = "hubTileScale",
     )
+    val iconScale by animateFloatAsState(
+        targetValue = if (isPressed && !noMotion) 1.18f else 1f,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "hubIconScale",
+    )
     val shape = RoundedCornerShape(corner)
 
     Surface(
         shape = shape,
         color = containerColor,
         modifier = modifier
-            .heightIn(min = 122.dp)
+            .heightIn(min = 136.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -282,23 +329,38 @@ private fun ToolHubTile(
             ),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(26.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = contentColor.copy(alpha = 0.12f),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = contentColor,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -425,10 +487,7 @@ fun ElementComparisonSheet(
                         LazyColumn(
                             state = pickerListState,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.then(
-                                if (performanceMode) Modifier
-                                else Modifier.fadingEdges(pickerListState, top = 14.dp, bottom = 28.dp),
-                            ),
+                            modifier = Modifier.periodicLazyFade(pickerListState, top = 22.dp, bottom = 40.dp),
                         ) {
                             items(pickerResults, key = { it.atomicNumber }) { el ->
                                 val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
@@ -493,11 +552,7 @@ fun ElementComparisonSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(mainScrollState)
-                        .then(
-                            if (performanceMode) Modifier
-                            else Modifier.fadingEdges(mainScrollState, top = 12.dp, bottom = 30.dp),
-                        )
+                        .periodicSheetScroll(mainScrollState, top = 28.dp, bottom = 48.dp)
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -791,11 +846,7 @@ fun MolarMassSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
-                )
+                .periodicSheetScroll(scrollState, top = 28.dp, bottom = 48.dp)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -842,10 +893,7 @@ fun MolarMassSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (performanceMode) Modifier
-                        else Modifier.horizontalFadingEdges(presetRowState, left = 18.dp, right = 18.dp),
-                    ),
+                    .periodicRowFade(presetRowState, left = 24.dp, right = 24.dp),
             ) {
                 items(presets) { preset ->
                     ExpressiveMorphChip(
@@ -995,16 +1043,36 @@ fun QuizAndFlashcardsSheet(
     onResetRound: () -> Unit,
     onFlipCard: () -> Unit,
     onStepCard: (Int, Int) -> Unit,
+    onShuffleCard: (Int) -> Unit,
+    onOpenElement: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val performanceMode = LocalPerformanceMode.current
     val noMotion = rememberPeriodicNoMotion()
     val scrollState = rememberScrollState()
     val poolElements = remember(allElements, quizState.pool, bookmarks) {
         PeriodicQuizEngine.buildPool(allElements, quizState.pool, bookmarks)
     }
     val density = LocalDensity.current.density
+    var shuffleAngle by remember { mutableFloatStateOf(0f) }
+    val animatedShuffleAngle by animateFloatAsState(
+        targetValue = shuffleAngle,
+        animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
+        label = "shuffleSpin",
+    )
+    val wrongShake = remember { Animatable(0f) }
+    val currentQ = quizState.questions.getOrNull(quizState.currentIndex)
+    LaunchedEffect(quizState.selectedOptionIndex, quizState.currentIndex) {
+        val sel = quizState.selectedOptionIndex
+        if (!noMotion && sel != null && currentQ != null && sel != currentQ.correctIndex) {
+            val offsets = listOf(14f, -12f, 9f, -6f, 3f, 0f)
+            offsets.forEach { target ->
+                wrongShake.animateTo(target, tween(42))
+            }
+        } else {
+            wrongShake.snapTo(0f)
+        }
+    }
 
     val stageKey = when {
         quizState.flashcardMode -> 0
@@ -1023,11 +1091,7 @@ fun QuizAndFlashcardsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
-                )
+                .periodicSheetScroll(scrollState, top = 28.dp, bottom = 48.dp)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1056,16 +1120,34 @@ fun QuizAndFlashcardsSheet(
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(stringResource(R.string.ps_best_score), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("$bestScore", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
+                        AnimatedContent(
+                            targetState = bestScore,
+                            transitionSpec = {
+                                if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                else (fadeIn() + slideInVertically { it / 2 }) togetherWith (fadeOut() + slideOutVertically { -it / 2 })
+                            },
+                            label = "bestScoreAnim",
+                        ) { sc ->
+                            Text("$sc", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
+                        }
                     }
                 }
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(stringResource(R.string.ps_best_streak), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("$bestStreak", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
+                        AnimatedContent(
+                            targetState = bestStreak,
+                            transitionSpec = {
+                                if (noMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                else (fadeIn() + slideInVertically { it / 2 }) togetherWith (fadeOut() + slideOutVertically { -it / 2 })
+                            },
+                            label = "bestStreakAnim",
+                        ) { st ->
+                            Text("$st", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black)
+                        }
                     }
                 }
             }
@@ -1110,100 +1192,173 @@ fun QuizAndFlashcardsSheet(
                                 val idx = quizState.flashcardIndex.coerceIn(0, poolElements.lastIndex)
                                 val el = poolElements[idx]
                                 val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
-                                val flipRotation by animateFloatAsState(
-                                    targetValue = if (quizState.flashcardFlipped) 180f else 0f,
-                                    animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(dampingRatio = 0.78f, stiffness = 280f),
-                                    label = "flashcardFlipY",
+                                val deckProgress by animateFloatAsState(
+                                    targetValue = (idx + 1).toFloat() / poolElements.size.coerceAtLeast(1),
+                                    animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(),
+                                    label = "deckProgress",
                                 )
-                                val showBackFace = flipRotation > 90f
 
-                                Surface(
-                                    shape = RoundedCornerShape(30.dp),
-                                    color = colors.container,
-                                    border = BorderStroke(1.5.dp, colors.border),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 230.dp)
-                                        .graphicsLayer {
-                                            rotationY = flipRotation
-                                            cameraDistance = 14f * density
+                                // Directional swipe/slide animation across deck cards + true 3D flip inside
+                                AnimatedContent(
+                                    targetState = idx,
+                                    transitionSpec = {
+                                        if (noMotion) {
+                                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                        } else {
+                                            val dir = quizState.flashcardDirection
+                                            (fadeIn(PeriodicMotion.effectsSpring()) +
+                                                slideInHorizontally(PeriodicMotion.intOffsetSpring()) { w -> dir * (w / 3) } +
+                                                scaleIn(initialScale = 0.94f, animationSpec = PeriodicMotion.spatialSpring())) togetherWith
+                                                (fadeOut(PeriodicMotion.effectsSpring()) +
+                                                    slideOutHorizontally(PeriodicMotion.intOffsetSpring()) { w -> -dir * (w / 3) } +
+                                                    scaleOut(targetScale = 0.94f, animationSpec = PeriodicMotion.spatialSpring()))
                                         }
-                                        .clip(RoundedCornerShape(30.dp))
-                                        .bouncyClick(scaleDown = 0.96f, onClick = onFlipCard),
-                                ) {
-                                    Box(
+                                    },
+                                    label = "flashcardDeckSlide",
+                                ) { cardIdx ->
+                                    val cardEl = poolElements.getOrElse(cardIdx) { el }
+                                    val cardColors = PeriodicElementPalette.categoryTileColors(cardEl.category, isDark)
+                                    val flipRotation by animateFloatAsState(
+                                        targetValue = if (quizState.flashcardFlipped) 180f else 0f,
+                                        animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(dampingRatio = 0.74f, stiffness = 260f),
+                                        label = "flashcardFlipY",
+                                    )
+                                    val midFlipSwell = 1f + 0.045f * kotlin.math.sin(Math.toRadians(flipRotation.toDouble())).toFloat()
+                                    val showBackFace = flipRotation > 90f
+
+                                    Surface(
+                                        shape = RoundedCornerShape(30.dp),
+                                        color = cardColors.container,
+                                        border = BorderStroke(1.5.dp, cardColors.border),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(24.dp)
+                                            .heightIn(min = 248.dp)
                                             .graphicsLayer {
-                                                // Counter-flip the back text so it reads left-to-right.
-                                                rotationY = if (showBackFace) 180f else 0f
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (!showBackFace) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                Text(
-                                                    stringResource(R.string.ps_z_fmt, el.atomicNumber),
-                                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                                    color = colors.content.copy(alpha = 0.8f),
-                                                )
-                                                Text(
-                                                    el.symbol,
-                                                    style = MaterialTheme.typography.displayLarge,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = colors.content,
-                                                )
-                                                Spacer(Modifier.height(4.dp))
-                                                Text(
-                                                    stringResource(R.string.ps_tap_card_reveal),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.content.copy(alpha = 0.85f),
-                                                )
+                                                rotationY = flipRotation
+                                                scaleX = midFlipSwell
+                                                scaleY = midFlipSwell
+                                                cameraDistance = 14f * density
                                             }
-                                        } else {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                Text(
-                                                    el.name,
-                                                    style = MaterialTheme.typography.headlineSmall,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = colors.content,
-                                                )
-                                                Text(
-                                                    el.category,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = colors.content.copy(alpha = 0.85f),
-                                                )
-                                                Spacer(Modifier.height(4.dp))
-                                                Text(
-                                                    el.everydaySummary,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    textAlign = TextAlign.Center,
-                                                    color = colors.content,
-                                                )
-                                                Spacer(Modifier.height(4.dp))
-                                                Text(
-                                                    stringResource(R.string.ps_config_mass_fmt, el.electronConfig, el.standardAtomicWeightDisplay),
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                    color = colors.content.copy(alpha = 0.85f),
-                                                    textAlign = TextAlign.Center,
-                                                )
+                                            .clip(RoundedCornerShape(30.dp))
+                                            .bouncyClick(scaleDown = 0.96f, onClick = onFlipCard),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(24.dp)
+                                                .graphicsLayer {
+                                                    rotationY = if (showBackFace) 180f else 0f
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (!showBackFace) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    Text(
+                                                        stringResource(R.string.ps_z_fmt, cardEl.atomicNumber),
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                        color = cardColors.content.copy(alpha = 0.8f),
+                                                    )
+                                                    Text(
+                                                        cardEl.symbol,
+                                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp),
+                                                        fontWeight = FontWeight.Black,
+                                                        color = cardColors.content,
+                                                    )
+                                                    ShellMicroBars(shells = cardEl.shells, color = cardColors.content)
+                                                    Spacer(Modifier.height(2.dp))
+                                                    Text(
+                                                        stringResource(R.string.ps_flashcard_flip_hint),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = cardColors.content.copy(alpha = 0.78f),
+                                                    )
+                                                }
+                                            } else {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    Text(
+                                                        cardEl.name,
+                                                        style = MaterialTheme.typography.headlineSmall,
+                                                        fontWeight = FontWeight.Black,
+                                                        color = cardColors.content,
+                                                    )
+                                                    Text(
+                                                        cardEl.category,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = cardColors.content.copy(alpha = 0.85f),
+                                                    )
+                                                    Spacer(Modifier.height(2.dp))
+                                                    Text(
+                                                        cardEl.everydaySummary,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        textAlign = TextAlign.Center,
+                                                        color = cardColors.content,
+                                                    )
+                                                    Spacer(Modifier.height(2.dp))
+                                                    Text(
+                                                        stringResource(R.string.ps_config_mass_fmt, cardEl.electronConfig, cardEl.standardAtomicWeightDisplay),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                        color = cardColors.content.copy(alpha = 0.85f),
+                                                        textAlign = TextAlign.Center,
+                                                    )
+                                                    Text(
+                                                        stringResource(R.string.ps_flashcard_shells_fmt, cardEl.shells.joinToString(" ")),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                        color = cardColors.content.copy(alpha = 0.78f),
+                                                    )
+                                                    Spacer(Modifier.height(4.dp))
+                                                    ToolzExpressiveTextButton(onClick = { onOpenElement(cardEl.atomicNumber) }) {
+                                                        Text(stringResource(R.string.ps_flashcard_open_detail), color = cardColors.content, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    ToolzTonalExpressiveButton(onClick = { onStepCard(-1, poolElements.size) }, enabled = poolElements.size > 1) {
+
+                                ExpressiveLinearProgressIndicator(
+                                    progress = { deckProgress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ToolzTonalExpressiveButton(
+                                        onClick = { onStepCard(-1, poolElements.size) },
+                                        enabled = poolElements.size > 1,
+                                    ) {
                                         Text(stringResource(R.string.ps_previous_button))
                                     }
-                                    Text("${idx + 1} / ${poolElements.size}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-                                    ToolzTonalExpressiveButton(onClick = { onStepCard(1, poolElements.size) }, enabled = poolElements.size > 1) {
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        "${idx + 1} / ${poolElements.size}",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    )
+                                    ToolzTonalExpressiveIconButton(
+                                        onClick = {
+                                            shuffleAngle += 180f
+                                            onShuffleCard(poolElements.size)
+                                        },
+                                        enabled = poolElements.size > 1,
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Shuffle,
+                                            contentDescription = stringResource(R.string.ps_flashcard_shuffle_desc),
+                                            modifier = Modifier.graphicsLayer { rotationZ = animatedShuffleAngle },
+                                        )
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    ToolzTonalExpressiveButton(
+                                        onClick = { onStepCard(1, poolElements.size) },
+                                        enabled = poolElements.size > 1,
+                                    ) {
                                         Text(stringResource(R.string.ps_next_button))
                                     }
                                 }
@@ -1258,13 +1413,118 @@ fun QuizAndFlashcardsSheet(
                         }
 
                         2 -> {
-                            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(stringResource(R.string.ps_round_complete), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Text("${quizState.score} / ${quizState.questions.size}", style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Text(stringResource(R.string.ps_best_streak_round_fmt, quizState.bestStreakInRound), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                            val totalQ = quizState.questions.size.coerceAtLeast(1)
+                            val accuracyFloat = quizState.score.toFloat() / totalQ
+                            val accuracyPct = (accuracyFloat * 100f).toInt()
+                            val animAcc by animateFloatAsState(
+                                targetValue = accuracyFloat,
+                                animationSpec = if (noMotion) tween(0) else PeriodicMotion.spatialSpring(dampingRatio = 0.78f, stiffness = 200f),
+                                label = "quizResultRing",
+                            )
+                            val resultMsg = stringResource(
+                                when {
+                                    quizState.score == totalQ -> R.string.ps_quiz_perfect_msg
+                                    accuracyFloat >= 0.75f -> R.string.ps_quiz_strong_msg
+                                    else -> R.string.ps_quiz_keep_msg
+                                },
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(30.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(116.dp)) {
+                                        ExpressiveCircularProgressIndicator(
+                                            progress = { animAcc },
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
+                                            modifier = Modifier.size(116.dp),
+                                        )
+                                        Text(
+                                            text = "${quizState.score}/${quizState.questions.size}",
+                                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Black,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                    Text(
+                                        stringResource(R.string.ps_quiz_accuracy_fmt, accuracyPct),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                    Text(
+                                        resultMsg,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        stringResource(R.string.ps_best_streak_round_fmt, quizState.bestStreakInRound),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                    )
                                 }
                             }
+
+                            if (quizState.missedQuestions.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.ps_quiz_review_missed, quizState.missedQuestions.size),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                quizState.missedQuestions.forEach { missed ->
+                                    val el = missed.targetElement
+                                    val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .bouncyClick(scaleDown = 0.97f) { onOpenElement(el.atomicNumber) },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = colors.container,
+                                                modifier = Modifier.size(44.dp),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(el.symbol, fontWeight = FontWeight.Black, color = colors.content)
+                                                }
+                                            }
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    missed.prompt,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    stringResource(R.string.ps_quiz_correct_answer_fmt, missed.options[missed.correctIndex]),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 ToolzTonalExpressiveButton(onClick = onResetRound, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ps_change_topic)) }
                                 ToolzExpressiveButton(onClick = onStartRound, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ps_play_again)) }
@@ -1332,12 +1592,13 @@ fun QuizAndFlashcardsSheet(
                                         val bg by animateColorAsState(targetBg, if (noMotion) tween(0) else PeriodicMotion.effectsSpring(), label = "optBg")
                                         val fg by animateColorAsState(targetFg, if (noMotion) tween(0) else PeriodicMotion.effectsSpring(), label = "optFg")
                                         val optScale by animateFloatAsState(
-                                            targetValue = if (answered && isCorrect && !noMotion) 1.02f else 1f,
+                                            targetValue = if (answered && isCorrect && !noMotion) 1.025f else 1f,
                                             animationSpec = PeriodicMotion.bouncySpatialSpring(),
                                             label = "optScale",
                                         )
+                                        val shakeX = if (answered && isSelected && !isCorrect) wrongShake.value else 0f
                                         Surface(
-                                            shape = RoundedCornerShape(18.dp),
+                                            shape = RoundedCornerShape(if (answered && isCorrect) 24.dp else 18.dp),
                                             color = bg,
                                             border = if (isSelected || (answered && isCorrect)) BorderStroke(1.5.dp, fg.copy(alpha = 0.45f)) else null,
                                             modifier = Modifier
@@ -1346,8 +1607,9 @@ fun QuizAndFlashcardsSheet(
                                                 .graphicsLayer {
                                                     scaleX = optScale
                                                     scaleY = optScale
+                                                    translationX = shakeX
                                                 }
-                                                .clip(RoundedCornerShape(18.dp))
+                                                .clip(RoundedCornerShape(if (answered && isCorrect) 24.dp else 18.dp))
                                                 .bouncyClick(enabled = !answered, scaleDown = 0.96f) { onAnswerOption(idx) },
                                         ) {
                                             Row(
@@ -1363,12 +1625,18 @@ fun QuizAndFlashcardsSheet(
                                     }
                                 }
                             }
-                            if (answered) {
-                                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                                    Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
-                                }
-                                ToolzExpressiveButton(onClick = onNextQuestion, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (quizState.currentIndex + 1 >= quizState.questions.size) stringResource(R.string.ps_see_results) else stringResource(R.string.ps_next_question))
+                            AnimatedVisibility(
+                                visible = answered,
+                                enter = if (noMotion) fadeIn(tween(0)) else fadeIn(PeriodicMotion.effectsSpring()) + expandVertically(PeriodicMotion.spatialSpring()) + slideInVertically(PeriodicMotion.intOffsetSpring()) { it / 3 },
+                                exit = if (noMotion) fadeOut(tween(0)) else fadeOut() + shrinkVertically(),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                        Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
+                                    }
+                                    ToolzExpressiveButton(onClick = onNextQuestion, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (quizState.currentIndex + 1 >= quizState.questions.size) stringResource(R.string.ps_see_results) else stringResource(R.string.ps_next_question))
+                                    }
                                 }
                             }
                         }
@@ -1400,11 +1668,7 @@ fun LegendAndBeyond118Sheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
-                )
+                .periodicSheetScroll(scrollState, top = 28.dp, bottom = 48.dp)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1557,11 +1821,7 @@ fun DisplaySettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
-                )
+                .periodicSheetScroll(scrollState, top = 28.dp, bottom = 48.dp)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1672,11 +1932,7 @@ fun FilterSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .then(
-                    if (performanceMode) Modifier
-                    else Modifier.fadingEdges(scrollState, top = 12.dp, bottom = 30.dp),
-                )
+                .periodicSheetScroll(scrollState, top = 28.dp, bottom = 48.dp)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
