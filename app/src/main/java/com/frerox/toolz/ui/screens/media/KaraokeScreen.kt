@@ -845,7 +845,7 @@ fun KaraokeView(
 
     if (pendingSpeechCorrectionToggle != null || pendingSingConfidentlyMode != null) {
         val isSpeechToggle = pendingSpeechCorrectionToggle != null
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { 
                 pendingSpeechCorrectionToggle = null
                 pendingSingConfidentlyMode = null
@@ -854,7 +854,7 @@ fun KaraokeView(
             title = { Text(stringResource(R.string.st_KaraokeScreen_rr5)) },
             text = { Text(stringResource(R.string.st_KaraokeScreen_rr_desc6)) },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     val newSpeechState = pendingSpeechCorrectionToggle
                     val newModeState = pendingSingConfidentlyMode
                     pendingSpeechCorrectionToggle = null
@@ -886,7 +886,7 @@ fun KaraokeView(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { 
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { 
                     pendingSpeechCorrectionToggle = null
                     pendingSingConfidentlyMode = null
                 }) {
@@ -1630,7 +1630,7 @@ private fun KaraokeProgressBar(
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Slider(
+        com.frerox.toolz.ui.components.ExpressiveSlider(
             value = progress,
             onValueChange = { onSeek((it * duration).toLong()) },
             modifier = Modifier.fillMaxWidth(),
@@ -1952,13 +1952,12 @@ private fun KaraokeEvaluation(
                         border = BorderStroke(1.dp, gradeColor.copy(alpha = 0.2f)),
                         tonalElevation = 4.dp
                     ) {}
-                    CircularProgressIndicator(
+                    com.frerox.toolz.ui.components.ExpressiveThickWavyCircularProgressIndicator(
                         progress = { animatedScore / 100f },
-                        modifier = Modifier.size(220.dp),
+                        size = 220.dp,
                         strokeWidth = 14.dp,
                         color = gradeColor,
                         trackColor = gradeColor.copy(alpha = 0.1f),
-                        strokeCap = StrokeCap.Round
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -1993,12 +1992,10 @@ private fun KaraokeEvaluation(
 
                 Spacer(Modifier.height(32.dp))
 
-                ElevatedCard(
+                com.frerox.toolz.ui.components.ExpressiveCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -2059,7 +2056,7 @@ private fun KaraokeEvaluation(
                                     color = gradeColor
                                 )
                             }
-                            LinearProgressIndicator(
+                            com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                                 progress = { accuracyRate },
                                 modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
                                 color = gradeColor,

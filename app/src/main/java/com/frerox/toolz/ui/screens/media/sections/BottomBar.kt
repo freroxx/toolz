@@ -185,6 +185,8 @@ private fun PillTabRow(
 ) {
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     val backdrop = LocalLiquidGlassBackdrop.current
+    val performanceMode = LocalPerformanceMode.current
+    val glassFloating = liquidGlassEnabled && backdrop != null && !performanceMode
 
     val rowContent = @Composable {
         Row(
@@ -194,6 +196,18 @@ private fun PillTabRow(
         ) {
             tabItems.forEachIndexed { index, (label, icon) ->
                 val selected = selectedTab == index
+                val iconScale by animateFloatAsState(
+                    targetValue = when {
+                        performanceMode -> 1f
+                        selected -> 1.08f
+                        else -> 1f
+                    },
+                    animationSpec = if (performanceMode) snap() else spring(
+                        dampingRatio = 0.55f,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "pillTabScale"
+                )
                 Box(
                     modifier = Modifier
                         .weight(if (selected) 1.5f else 1f)
@@ -202,21 +216,16 @@ private fun PillTabRow(
                         .clip(CircleShape)
                         .background(
                             if (selected) {
-                                if (liquidGlassEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                                if (glassFloating) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                 else MaterialTheme.colorScheme.primaryContainer
                             } else Color.Transparent
-                        )
-                        .then(
-                            if (selected && liquidGlassEnabled) {
-                                Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                            } else Modifier
                         )
                         .semantics {
                             role = Role.Tab
                             this.selected = selected
                             contentDescription = "$label tab"
                         }
-                        .clickable { onTabChange(index) },
+                        .bouncyClick { onTabChange(index) },
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -224,11 +233,16 @@ private fun PillTabRow(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            icon, null, modifier = Modifier.size(24.dp),
+                            icon, null,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
                             tint = if (selected) {
-                                if (liquidGlassEnabled) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onPrimaryContainer
-                            } else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                         )
                         AnimatedVisibility(
                             visible = selected,
@@ -239,8 +253,7 @@ private fun PillTabRow(
                                 label,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected && liquidGlassEnabled) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -251,7 +264,7 @@ private fun PillTabRow(
         }
     }
 
-    if (liquidGlassEnabled && backdrop != null) {
+    if (glassFloating) {
         GlassCard(
             backdrop = backdrop,
             modifier = Modifier
@@ -259,7 +272,8 @@ private fun PillTabRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .height(64.dp),
             shape = CircleShape,
-            tint = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f),
+            floating = true
         ) {
             rowContent()
         }
@@ -270,9 +284,9 @@ private fun PillTabRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .height(64.dp),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp).copy(alpha = 0.85f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
-            shadowElevation = 8.dp
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
+            shadowElevation = if (performanceMode) 0.dp else 4.dp
         ) {
             rowContent()
         }
@@ -469,19 +483,20 @@ fun MiniPlayer(
         val liquidGlassEnabled = LocalLiquidGlassEnabled.current
         val backdrop = LocalLiquidGlassBackdrop.current
 
-        val containerModifier = if (liquidGlassEnabled && backdrop != null) {
+        val containerModifier = if (liquidGlassEnabled && backdrop != null && !performanceMode) {
             Modifier
-                .shadow(elevation, miniPlayerShape, clip = false)
                 .liquidGlassEffect(
+                    backdrop = backdrop,
                     shape = miniPlayerShape,
-                    tint = lighterSurface.copy(alpha = 0.25f)
+                    tint = lighterSurface.copy(alpha = 0.34f),
+                    floating = true
                 )
         } else {
             Modifier
                 .shadow(elevation, miniPlayerShape, clip = false)
                 .clip(miniPlayerShape)
-                .background(Brush.verticalGradient(listOf(lighterSurface.copy(alpha = 0.9f), darkerSurface.copy(alpha = 0.9f))))
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f), miniPlayerShape)
+                .background(Brush.verticalGradient(listOf(lighterSurface.copy(alpha = 0.94f), darkerSurface.copy(alpha = 0.94f))))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f), miniPlayerShape)
         }
 
         Box(
@@ -632,11 +647,10 @@ fun MiniPlayer(
                                     .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(
+                                com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(
                                     progress = { avgDownloadProgress },
                                     modifier = Modifier.size(42.dp),
                                     color = MaterialTheme.colorScheme.primary,
-                                    strokeWidth = 3.dp,
                                     trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                                     strokeCap = StrokeCap.Round
                                 )
@@ -708,21 +722,24 @@ fun MiniPlayer(
 
                     Spacer(Modifier.width(12.dp))
 
-                    // Expand chevron
+                    // Expand chevron — solid tonal button inside glass pill (avoids double-stacked glass)
                     val chevronRotF by animateFloatAsState(
                         if (isExpanded) 0f else 180f,
                         if (performanceMode) snap() else spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
                         label = "chevronF"
                     )
-                    ToolzExpressiveIconButton(
+                    FilledTonalIconButton(
                         onClick = onExpand,
-                        modifier = Modifier.size(42.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = dynamicColors.primary.copy(alpha = if (isExpanded) 0.25f else 0.18f)),
+                        modifier = Modifier.size(42.dp).bouncyClick { onExpand() },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = dynamicColors.primary.copy(alpha = if (isExpanded) 0.24f else 0.16f),
+                            contentColor = dynamicColors.primary
+                        ),
                         shape = CircleShape
                     ) {
                         Icon(
                             Icons.Rounded.ExpandLess,
-                            null,
+                            contentDescription = if (isExpanded) "Collapse lyrics" else "Expand lyrics",
                             tint = dynamicColors.primary,
                             modifier = Modifier.size(26.dp).rotate(if (performanceMode) (if (isExpanded) 0f else 180f) else chevronRotF)
                         )
@@ -730,25 +747,28 @@ fun MiniPlayer(
 
                     Spacer(Modifier.width(10.dp))
 
-                    // Play/Pause
-                    ToolzExpressiveButton(
+                    // Play/Pause — crisp solid primary pill inside glass MiniPlayer
+                    FilledIconButton(
                         onClick = onTogglePlay,
                         enabled = !isResolving,
-                        modifier = Modifier.size(54.dp).alpha(if (isResolving) 0.6f else 1f),
+                        modifier = Modifier.size(52.dp).alpha(if (isResolving) 0.6f else 1f),
                         shape = CircleShape,
-                        contentPadding = PaddingValues(0.dp),
-                        colors = ButtonDefaults.buttonColors(
+                        colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = if (isDark) Color(0xFF111111) else Color.White
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
                         if (isResolving) {
-                            ExpressiveContainedLoadingIndicator(modifier = Modifier.size(40.dp), color = if (isDark) Color(0xFF111111) else Color.White, containerColor = Color.Black.copy(alpha = 0.45f))
+                            ExpressiveContainedLoadingIndicator(
+                                modifier = Modifier.size(36.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                containerColor = Color.Transparent
+                            )
                         } else if (performanceMode) {
                             Icon(
                                 if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                null,
-                                modifier = Modifier.size(30.dp)
+                                contentDescription = if (isPlaying) pauseCd else playCd,
+                                modifier = Modifier.size(28.dp)
                             )
                         } else {
                             AnimatedContent(
@@ -761,7 +781,11 @@ fun MiniPlayer(
                                 },
                                 label = "ppMiniMorph"
                             ) { playing ->
-                                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, modifier = Modifier.size(30.dp))
+                                Icon(
+                                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (playing) pauseCd else playCd,
+                                    modifier = Modifier.size(28.dp)
+                                )
                             }
                         }
                     }

@@ -222,7 +222,8 @@ fun FolderCard(
         else
             MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = borderAlpha)),
-        elevation = 0.dp
+        elevation = 0.dp,
+        compactGlass = true
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(14.dp),
@@ -605,7 +606,7 @@ fun LibrarySection(
     // Rename dialog
     playlistToRename?.let { playlist ->
         var newName by remember(playlist.id) { mutableStateOf(playlist.name) }
-        AlertDialog(
+        ExpressiveAlertDialog(
             onDismissRequest = { playlistToRename = null },
             title = { Text(stringResource(R.string.st_MusicPlayerScreen_rp46), fontWeight = FontWeight.SemiBold) },
             text = {
@@ -635,22 +636,15 @@ fun LibrarySection(
                 ) { Text(stringResource(R.string.st_MusicPlayerScreen_rn48), fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
-                TextButton(onClick = { playlistToRename = null }) { Text(stringResource(R.string.st_MusicPlayerScreen_c49)) }
+                ToolzExpressiveTextButton(onClick = { playlistToRename = null }) { Text(stringResource(R.string.st_MusicPlayerScreen_c49)) }
             },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surface
         )
     }
 }
 
 @Composable
 fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
+    ExpressiveSectionHeader(title = text)
 }
 
 /** Section header used across Library: bold title, quiet count, one clear action. */

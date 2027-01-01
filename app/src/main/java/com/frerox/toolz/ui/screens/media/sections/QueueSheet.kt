@@ -121,10 +121,12 @@ import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.frerox.toolz.data.music.MusicTrack
 import com.frerox.toolz.ui.components.AlbumArtImage
+import com.frerox.toolz.ui.components.ExpressiveAlertDialog
+import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
-import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.screens.media.DynamicColors
 import com.frerox.toolz.ui.screens.media.QueueEntry
 import com.frerox.toolz.ui.screens.media.rememberDynamicColors
@@ -629,7 +631,7 @@ fun QueueSheet(
     }
 
     if (showClearQueueDialog) {
-        AlertDialog(
+        ExpressiveAlertDialog(
             onDismissRequest = { showClearQueueDialog = false },
             icon = { Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Clear the queue?") },
@@ -640,15 +642,18 @@ fun QueueSheet(
                 )
             },
             confirmButton = {
-                TextButton(
+                ToolzExpressiveTextButton(
                     onClick = {
                         onClear()
                         showClearQueueDialog = false
                     }
                 ) { Text("Clear queue", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { showClearQueueDialog = false }) { Text("Keep tracks") } },
-            shape = RoundedCornerShape(28.dp)
+            dismissButton = {
+                ToolzExpressiveTextButton(onClick = { showClearQueueDialog = false }) {
+                    Text("Keep tracks")
+                }
+            },
         )
     }
 }
@@ -660,34 +665,29 @@ private fun NowPlayingHeroCard(
     modifier: Modifier = Modifier
 ) {
     val reducedEffects = LocalPerformanceMode.current
-    val glassEnabled = LocalLiquidGlassEnabled.current
-    val glassBackdrop = LocalLiquidGlassBackdrop.current
     val heroShape = RoundedCornerShape(24.dp)
 
-    Surface(
-        modifier = modifier.then(
-            if (glassEnabled && glassBackdrop != null) {
-                Modifier.liquidGlassEffect(
-                    shape = heroShape,
-                    tint = dynamicColors.primary.copy(alpha = 0.14f),
-                    refractionFactor = 0.65f
-                )
-            } else Modifier
-        ),
+    ExpressiveCard(
+        modifier = modifier,
         shape = heroShape,
-        color = if (glassEnabled && glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = androidx.compose.ui.graphics.lerp(
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            dynamicColors.primary,
+            0.10f
+        ),
+        compactGlass = true,
     ) {
         Box(
             modifier = Modifier
+                .fillMaxWidth()
                 .clip(heroShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             if (!reducedEffects) {
                 AsyncImage(
                     model = track.thumbnailUri,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().blur(18.dp).alpha(0.36f),
+                    modifier = Modifier.matchParentSize().blur(18.dp).alpha(0.32f),
                     error = rememberVectorPainter(Icons.Rounded.MusicNote)
                 )
             }

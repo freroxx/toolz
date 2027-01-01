@@ -66,6 +66,12 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.catalog.DownloadStage
 import com.frerox.toolz.data.catalog.MusicDownloadTask
 import com.frerox.toolz.ui.components.AlbumArtImage
+import com.frerox.toolz.ui.components.ExpressiveAlertDialog
+import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExpressiveSectionHeader
+import com.frerox.toolz.ui.components.ToolzExpressiveButton
+import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
+import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,11 +130,11 @@ fun DownloadsManagerSheet(
                 }
                 Row {
                     if (active.isNotEmpty()) {
-                        TextButton(onClick = onCancelAll) {
+                        ToolzExpressiveTextButton(onClick = onCancelAll) {
                             Text("Cancel all", color = MaterialTheme.colorScheme.error)
                         }
                     } else if (completed.isNotEmpty() || failed.isNotEmpty()) {
-                        TextButton(onClick = onClearFinished) {
+                        ToolzExpressiveTextButton(onClick = onClearFinished) {
                             Text("Clear")
                         }
                     }
@@ -194,12 +200,9 @@ fun DownloadsManagerSheet(
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp)
+    ExpressiveSectionHeader(
+        title = text,
+        modifier = Modifier.padding(top = 6.dp)
     )
 }
 
@@ -208,9 +211,10 @@ private fun DownloadTaskRow(
     task: MusicDownloadTask,
     onPrimaryAction: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ExpressiveCard(
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        compactGlass = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -246,7 +250,10 @@ private fun DownloadTaskRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onPrimaryAction, modifier = Modifier.size(38.dp)) {
+                ToolzExpressiveIconButton(
+                    onClick = onPrimaryAction,
+                    modifier = Modifier.size(38.dp)
+                ) {
                     when (task.stage) {
                         DownloadStage.COMPLETED -> Icon(Icons.Rounded.PlayArrow, "Play downloaded song", tint = MaterialTheme.colorScheme.primary)
                         DownloadStage.FAILED -> Icon(Icons.Rounded.Refresh, "Retry download", tint = MaterialTheme.colorScheme.primary)
@@ -255,7 +262,7 @@ private fun DownloadTaskRow(
                 }
             }
             if (task.stage.isActive) {
-                LinearProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                     progress = { task.progress.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                     strokeCap = StrokeCap.Round
@@ -265,6 +272,13 @@ private fun DownloadTaskRow(
     }
 }
 
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val mb = bytes / (1024f * 1024f)
+    return if (mb >= 1f) String.format(Locale.US, "%.1f MB", mb)
+    else "${bytes / 1024L} KB"
+}
+
 private fun statusLine(task: MusicDownloadTask): String {
     val fmt = "${task.format} · ${task.quality.lowercase().replaceFirstChar { it.uppercase() }}"
     return when (task.stage) {
@@ -272,12 +286,16 @@ private fun statusLine(task: MusicDownloadTask): String {
         DownloadStage.RESOLVING -> "$fmt · Resolving stream"
         DownloadStage.DOWNLOADING -> {
             val pct = (task.progress * 100).toInt().coerceIn(0, 100)
+            val sizePart = when {
+                task.bytesDownloaded > 0L && task.totalBytes > 0L ->
+                    " · ${formatBytes(task.bytesDownloaded)}/${formatBytes(task.totalBytes)}"
+                task.bytesDownloaded > 0L -> " · ${formatBytes(task.bytesDownloaded)}"
+                else -> ""
+            }
             val speed = if (task.speedBytesPerSec > 0L) {
-                val mb = task.speedBytesPerSec / (1024f * 1024f)
-                if (mb >= 1f) String.format(Locale.US, " · %.1f MB/s", mb)
-                else " · ${(task.speedBytesPerSec / 1024L)} KB/s"
+                " · ${formatBytes(task.speedBytesPerSec)}/s"
             } else ""
-            "$fmt · $pct%$speed"
+            "$fmt · $pct%$sizePart$speed"
         }
         DownloadStage.CONVERTING -> "$fmt · Converting"
         DownloadStage.TAGGING -> "$fmt · Saving tags"
@@ -293,7 +311,7 @@ fun DownloadLimitDialog(
     onOpenDownloads: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text("Download limit reached") },
@@ -304,15 +322,14 @@ fun DownloadLimitDialog(
             )
         },
         confirmButton = {
-            Button(onClick = { onDismiss(); onOpenDownloads() }) {
+            ToolzExpressiveButton(onClick = { onDismiss(); onOpenDownloads() }) {
                 Text("View downloads")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            ToolzExpressiveTextButton(onClick = onDismiss) {
                 Text("OK")
             }
         },
-        shape = RoundedCornerShape(28.dp)
     )
 }

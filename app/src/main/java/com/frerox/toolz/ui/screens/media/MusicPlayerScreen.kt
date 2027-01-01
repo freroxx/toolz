@@ -902,7 +902,7 @@ fun SpinningDownloadPopup(
         label = "progress"
     )
 
-    AlertDialog(
+    ExpressiveAlertDialog(
         onDismissRequest = onHide,
         confirmButton = {},
         dismissButton = {},
@@ -913,13 +913,12 @@ fun SpinningDownloadPopup(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
+                    com.frerox.toolz.ui.components.ExpressiveThickWavyCircularProgressIndicator(
                         progress = { animatedProgress },
-                        modifier = Modifier.size(180.dp),
+                        size = 180.dp,
                         strokeWidth = 10.dp,
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                        strokeCap = StrokeCap.Round
                     )
 
                     AsyncImage(
@@ -994,9 +993,7 @@ fun SpinningDownloadPopup(
                 }
             }
         },
-        shape = RoundedCornerShape(32.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp
+        shape = RoundedCornerShape(32.dp)
     )
 }
 
@@ -1077,7 +1074,7 @@ fun CatalogStreamQualitySheet(
 
 @Composable
 fun SleepTimerDialog(onDismiss: () -> Unit, onSet: (Int?) -> Unit) {
-    AlertDialog(
+    ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1092,10 +1089,12 @@ fun SleepTimerDialog(onDismiss: () -> Unit, onSet: (Int?) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(15, 30, 45, 60, 90).forEach { mins ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().bouncyClick { onSet(mins); onDismiss() },
+                    ExpressiveCard(
+                        onClick = { onSet(mins); onDismiss() },
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        compactGlass = true
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -1113,7 +1112,7 @@ fun SleepTimerDialog(onDismiss: () -> Unit, onSet: (Int?) -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                TextButton(
+                ToolzExpressiveTextButton(
                     onClick = { onSet(null); onDismiss() },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1122,15 +1121,13 @@ fun SleepTimerDialog(onDismiss: () -> Unit, onSet: (Int?) -> Unit) {
             }
         },
         confirmButton = {},
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surface
     )
 }
 
 @Composable
 fun CreatePlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
+    ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New playlist", fontWeight = FontWeight.SemiBold) },
         text = {
@@ -1158,18 +1155,16 @@ fun CreatePlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
             }
         },
         dismissButton = {
-            ToolzExpressiveButton(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface), shape = RoundedCornerShape(14.dp)) {
+            ToolzExpressiveTextButton(onClick = onDismiss) {
                 Text("Cancel", fontWeight = FontWeight.Medium)
             }
         },
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surface
     )
 }
 
 @Composable
 fun MultiSelectPlaylistPicker(playlists: List<Playlist>, onDismiss: () -> Unit, onPlaylistSelected: (Playlist) -> Unit) {
-    AlertDialog(
+    ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add to playlist", fontWeight = FontWeight.SemiBold) },
         text = {
@@ -1183,9 +1178,7 @@ fun MultiSelectPlaylistPicker(playlists: List<Playlist>, onDismiss: () -> Unit, 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel", fontWeight = FontWeight.Medium) } },
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surface
+        confirmButton = { ToolzExpressiveTextButton(onClick = onDismiss) { Text("Cancel", fontWeight = FontWeight.Medium) } },
     )
 }
 

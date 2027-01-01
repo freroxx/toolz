@@ -189,13 +189,16 @@ import com.frerox.toolz.ui.components.ExpressiveCarousel
 import com.frerox.toolz.ui.components.ExpressiveTopAppBar
 import com.frerox.toolz.ui.components.ExpressiveSearchField
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
+import com.frerox.toolz.ui.components.ExpressiveAlertDialog
 import com.frerox.toolz.ui.components.ExpressiveCard
-import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
+import com.frerox.toolz.ui.components.ToolzExpressiveButton
+import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
+import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
+import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.AlbumArtImage
 import com.frerox.toolz.ui.screens.media.rememberDynamicColors
-import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
@@ -380,7 +383,7 @@ fun CatalogContent(
     }
 
     if (showPlaylistPicker && playlistTargetTrack != null) {
-        AlertDialog(
+        ExpressiveAlertDialog(
             onDismissRequest = { showPlaylistPicker = false },
             title = { Text(stringResource(R.string.st_CatalogScreen_atp1), fontWeight = FontWeight.SemiBold) },
             text = {
@@ -392,17 +395,18 @@ fun CatalogContent(
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(playlists) { playlist ->
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            ExpressiveCard(
                                 onClick = {
                                     playlistTargetTrack?.let { selected ->
                                         catalogViewModel.addToPlaylist(playlist, selected)
                                     }
                                     showPlaylistPicker = false
                                     playlistTargetTrack = null
-                                }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                compactGlass = true
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1506,7 +1510,7 @@ private fun DownloadButton(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(
                     progress = { (progress ?: 0f).coerceIn(0f, 1f) },
                     modifier = Modifier.size(if (compact) 24.dp else 28.dp),
                     color = MaterialTheme.colorScheme.primary,
@@ -1919,13 +1923,15 @@ private fun CatalogActionRow(
     onClick: () -> Unit,
     enabled: Boolean = true
 ) {
-    Surface(
+    ExpressiveCard(
+        onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (enabled) 0.95f else 0.55f),
-        onClick = if (enabled) onClick else { {} }
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (enabled) 0.95f else 0.55f),
+        compactGlass = true
     ) {
         Row(
             modifier = Modifier
@@ -1946,7 +1952,7 @@ private fun CatalogActionRow(
 }
 @Composable
 fun CatalogOnboardingDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -1976,7 +1982,7 @@ fun CatalogOnboardingDialog(onDismiss: () -> Unit) {
             )
         },
         confirmButton = {
-            Button(
+            ToolzExpressiveButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -2132,18 +2138,17 @@ fun SpinningDownloadPopup(
         label = "catalogDownloadProgress"
     )
 
-    AlertDialog(
+    ExpressiveAlertDialog(
         onDismissRequest = onHide,
         confirmButton = {},
         title = null,
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
+                    com.frerox.toolz.ui.components.ExpressiveThickWavyCircularProgressIndicator(
                         progress = { animatedProgress },
-                        modifier = Modifier.size(164.dp),
+                        size = 164.dp,
                         strokeWidth = 10.dp,
-                        strokeCap = StrokeCap.Round
                     )
                     AlbumArtImage(
                         url = track.thumbnailUrl,
@@ -2163,14 +2168,14 @@ fun SpinningDownloadPopup(
                 Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(22.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
+                    ToolzOutlinedExpressiveButton(
                         onClick = onCancel,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(18.dp)
                     ) {
                         Text("Cancel")
                     }
-                    Button(
+                    ToolzExpressiveButton(
                         onClick = onHide,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(18.dp)

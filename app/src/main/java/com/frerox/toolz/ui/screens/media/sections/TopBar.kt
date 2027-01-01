@@ -92,9 +92,6 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.R
 import com.frerox.toolz.ui.components.ExpressiveSearchField
 import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
-import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
-import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.screens.media.MusicUiState
 import com.frerox.toolz.ui.screens.media.SortOrder
 import com.frerox.toolz.ui.screens.media.catalog.LayoutMode
@@ -184,8 +181,6 @@ fun ScreenTopBar(
     onCatalogScrollToTop: () -> Unit = {},
 ) {
     val header = rememberMusicHeader(state, currentTabLabel)
-    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val glassBackdrop = LocalLiquidGlassBackdrop.current
     val isCatalog = currentTabLabel == "Catalog"
     val isTracks = !state.isSelectionMode && !isCatalog &&
         currentTabLabel != "Library" && currentTabLabel != "Karaoke"
@@ -316,16 +311,6 @@ fun ScreenTopBar(
                 label = "topBarActions",
             ) { key ->
                 Row(
-                    modifier = Modifier.then(
-                        if (liquidGlassEnabled && glassBackdrop != null) {
-                            Modifier.liquidGlassEffect(
-                                shape = RoundedCornerShape(24.dp),
-                                tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.14f),
-                                refractionFactor = 0.55f,
-                                shadowRadius = 5.dp
-                            )
-                        } else Modifier
-                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -526,20 +511,20 @@ fun ScreenTopBar(
                             enter = fadeIn(tween(160)),
                             exit = fadeOut(tween(120)),
                         ) {
-                            Surface(
+                            ToolzExpressiveIconButton(
                                 onClick = { onSearchChange("") },
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(30.dp),
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = "Clear search",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    modifier = Modifier.size(14.dp),
+                                )
                             }
                         }
                     },
@@ -558,7 +543,7 @@ fun ScreenTopBar(
 
 @Composable
 private fun topBarActionColors() = IconButtonDefaults.filledIconButtonColors(
-    containerColor = if (LocalLiquidGlassEnabled.current && LocalLiquidGlassBackdrop.current != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor = MaterialTheme.colorScheme.onSurface,
 )
 

@@ -477,7 +477,7 @@ private fun RecordingCard(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        ExpressiveAlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Delete Recording?") },
             text = { Text("This will permanently remove this performance.") },
@@ -500,7 +500,7 @@ private fun RecordingCard(
                     Text("Cancel")
                 }
             },
-            shape = ExtraLargeExpressiveShape
+            shape = RoundedCornerShape(28.dp)
         )
     }
 }

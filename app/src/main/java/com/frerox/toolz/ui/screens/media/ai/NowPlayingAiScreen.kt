@@ -175,17 +175,6 @@ fun NowPlayingAiContent(
         modifier = Modifier
             .fillMaxSize()
             .clip(sheetShape)
-            .then(
-                if (liquidGlassEnabled && glassBackdrop != null) {
-                    Modifier.liquidGlassEffect(
-                        backdrop = glassBackdrop,
-                        shape = sheetShape,
-                        tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.10f),
-                        refractionFactor = 0.72f,
-                        shadowRadius = 20.dp
-                    )
-                } else Modifier
-            )
     ) {
         var showLyricsArchSheet by remember { mutableStateOf(false) }
 
