@@ -1777,7 +1777,7 @@ fun HomeEditTopBar(
                 Icon(Icons.Rounded.Tune, stringResource(R.string.st_Grid_CustomizeControlBar), modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(4.dp))
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = onDoneClick,
                 enabled = visible,
                 shape = CircleShape,
@@ -2425,7 +2425,7 @@ fun HomeGridPage(
                     enter = expandVertically(animationSpec = settledSpring()) + fadeIn(tween(220)),
                     exit = shrinkVertically(animationSpec = settledSpring()) + fadeOut(tween(160)),
                 ) {
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = {
                             newSectionTitle = ""
                             creatingSection = true
@@ -2454,7 +2454,7 @@ fun HomeGridPage(
                     )
                 },
                 confirmButton = {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             if (renameInput.isNotBlank()) onRenameSection(sec.id, renameInput.trim())
                             renamingSection = null
@@ -2476,7 +2476,7 @@ fun HomeGridPage(
                     Text(stringResource(R.string.st_Grid_DeleteSectionBody, sec.title, itemText))
                 },
                 confirmButton = {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             onDeleteSection(sec, count)
                             deletingSection = null
@@ -2502,7 +2502,7 @@ fun HomeGridPage(
                     )
                 },
                 confirmButton = {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             if (newSectionTitle.isNotBlank()) onCreateSection(newSectionTitle.trim())
                             creatingSection = false
@@ -2510,7 +2510,7 @@ fun HomeGridPage(
                     ) { Text(stringResource(R.string.st_Grid_Create)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { creatingSection = false }) { Text(stringResource(R.string.st_Common_Cancel)) }
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { creatingSection = false }) { Text(stringResource(R.string.st_Common_Cancel)) }
                 },
             )
         }
@@ -4744,7 +4744,7 @@ fun GridItemOptionsSheet(
                 }
                 if (primaryCta != null) {
                     Spacer(Modifier.width(10.dp))
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             primaryCta.second()
@@ -4834,7 +4834,7 @@ fun GridItemOptionsSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (onOpenBattery != null) {
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = {
                                 vibrationManager?.vibrateClick()
                                 onDismiss()
@@ -4849,7 +4849,7 @@ fun GridItemOptionsSheet(
                         }
                     }
                     if (onOpenDeviceInfo != null) {
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = {
                                 vibrationManager?.vibrateClick()
                                 onDismiss()
@@ -5078,7 +5078,7 @@ fun GridItemOptionsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                FilledTonalButton(
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                     onClick = {
                         vibrationManager?.vibrateClick()
                         onEnterEditMode()
@@ -5093,7 +5093,7 @@ fun GridItemOptionsSheet(
                 }
 
                 if (capabilities.canRemove) {
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onRemove()
@@ -5359,7 +5359,7 @@ fun AddToHomeSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                FilledTonalButton(
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                     onClick = onDismiss,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
@@ -5561,7 +5561,7 @@ fun AddToHomeSheet(
 
                     "ACTIONS" -> {
                         item(span = { GridItemSpan(maxLineSpan) }, contentType = "create_action") {
-                            FilledTonalButton(
+                            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                                 onClick = {
                                     onDismiss()
                                     onOpenActionsStudio()

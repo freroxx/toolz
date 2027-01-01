@@ -83,7 +83,7 @@ fun CrashHistoryCard(
                 CrashEventRow(event)
             }
             if (events.size > 6) {
-                TextButton(onClick = { expanded = !expanded }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { expanded = !expanded }) {
                     Text(
                         if (expanded) {
                             "Show latest 6 of ${events.size} events"

@@ -166,7 +166,7 @@ fun DeveloperOverviewTab(
                             )
                         }
                     }
-                    TextButton(onClick = onOpenSandboxes) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onOpenSandboxes) {
                         Text("Manage all sandboxes")
                     }
                 }
@@ -226,7 +226,7 @@ fun DeveloperOverviewTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = onCopyReport,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -239,7 +239,7 @@ fun DeveloperOverviewTab(
                         )
                         Text("Copy", maxLines = 1)
                     }
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = onShareReport,
                         modifier = Modifier.weight(1f),
                     ) {

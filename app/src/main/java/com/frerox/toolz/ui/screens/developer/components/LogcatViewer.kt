@@ -148,11 +148,11 @@ fun LogcatViewer(
             IconButton(onClick = onClear, enabled = lines.isNotEmpty()) {
                 Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear the log stream")
             }
-            TextButton(onClick = onSendTestLog) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onSendTestLog) {
                 Text("Test entry", style = MaterialTheme.typography.labelMedium)
             }
             if (filtered.size != lines.size) {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = { onCopyFiltered(filtered) },
                     enabled = filtered.isNotEmpty(),
                 ) {
@@ -263,7 +263,7 @@ fun LogcatViewer(
             contentColor = MaterialTheme.colorScheme.onSurface,
             action = if (!shizuku.authorized && shizuku.installed && shizuku.available) {
                 {
-                    TextButton(onClick = onRequestShizukuPermission) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onRequestShizukuPermission) {
                         Text("Authorize", style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -308,16 +308,16 @@ fun LogcatViewer(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         if (!tail) {
-                                            TextButton(onClick = onToggleTail) {
+                                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onToggleTail) {
                                                 Text("Resume tail")
                                             }
                                         }
-                                        TextButton(onClick = onSendTestLog) {
+                                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onSendTestLog) {
                                             Text("Send test entry")
                                         }
                                     }
                                 } else {
-                                    TextButton(
+                                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                         onClick = {
                                             query = ""
                                             severityName = LogcatSeverity.ALL.name
@@ -348,7 +348,7 @@ fun LogcatViewer(
                 }
             }
             if (!stickToBottom && filtered.isNotEmpty()) {
-                FilledTonalButton(
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                     onClick = { stickToBottom = true },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)

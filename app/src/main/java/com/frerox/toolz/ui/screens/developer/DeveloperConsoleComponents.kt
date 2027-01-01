@@ -102,7 +102,7 @@ fun DeveloperMasterCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = onEnableAll,
                 enabled = activeCount < total,
                 modifier = Modifier.weight(1f),
@@ -110,7 +110,7 @@ fun DeveloperMasterCard(
             ) {
                 Text("Enable all", maxLines = 1)
             }
-            OutlinedButton(
+            com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                 onClick = onClearAll,
                 enabled = activeCount > 0,
                 modifier = Modifier.weight(1f),
@@ -152,7 +152,7 @@ fun DevConfirmDialog(
             )
         },
         confirmButton = {
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = onConfirm,
                 colors = if (destructive) {
                     ButtonDefaults.buttonColors(
@@ -167,7 +167,7 @@ fun DevConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) {
                 Text("Cancel")
             }
         },

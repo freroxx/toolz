@@ -507,7 +507,7 @@ fun ControlBarEditorSheet(
                         color = if (isFull) cs.primary else cs.onSurfaceVariant,
                     )
                 }
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = onResetDefaults,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {

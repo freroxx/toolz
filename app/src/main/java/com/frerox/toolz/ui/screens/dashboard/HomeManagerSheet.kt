@@ -325,7 +325,7 @@ fun HomeManagerSheet(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                FilledTonalButton(
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                     enabled = !atHomeLimit,
                     onClick = {
                         vibration?.vibrateClick()
@@ -478,7 +478,7 @@ fun HomeManagerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         vibration?.vibrateClick()
                         onResetDefaults()
@@ -488,7 +488,7 @@ fun HomeManagerSheet(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.st_Homes_ResetLayout))
                 }
-                Button(onClick = onDismiss, shape = DashShape.Card) {
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onDismiss, shape = DashShape.Card) {
                     Text(stringResource(R.string.lw_done))
                 }
             }
@@ -518,7 +518,7 @@ fun HomeManagerSheet(
             },
             confirmButton = {
                 if (chosenTarget != null) {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = {
                             onDeleteHomeWithMove(homeToDelete.id, chosenTarget)
                             deleteDialogHome = null
@@ -528,8 +528,8 @@ fun HomeManagerSheet(
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { deleteDialogHome = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { deleteDialogHome = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             onDeleteHomeWithMove(homeToDelete.id, null)
                             deleteDialogHome = null
@@ -674,8 +674,8 @@ private fun HomeRow(
             ) { armed ->
                 if (armed) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onDisarmDelete) { Text(stringResource(R.string.st_Common_Cancel)) }
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDisarmDelete) { Text(stringResource(R.string.st_Common_Cancel)) }
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = onDelete,
                             shape = DashShape.Tile,
                             colors = ButtonDefaults.filledTonalButtonColors(
@@ -940,9 +940,9 @@ private fun HomeEditorCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.st_Common_Cancel)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCancel) { Text(stringResource(R.string.st_Common_Cancel)) }
                 Spacer(Modifier.width(8.dp))
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = onSubmit,
                     enabled = title.isNotBlank(),
                     shape = DashShape.Tile,

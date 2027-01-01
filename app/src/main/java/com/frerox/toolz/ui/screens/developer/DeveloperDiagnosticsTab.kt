@@ -139,7 +139,7 @@ fun DeveloperDiagnosticsTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = onShareFastReport,
                         modifier = Modifier
                             .weight(1f)
@@ -163,7 +163,7 @@ fun DeveloperDiagnosticsTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(onClick = onCopyReport, modifier = Modifier.weight(1f)) {
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = onCopyReport, modifier = Modifier.weight(1f)) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
                             contentDescription = null,
@@ -173,7 +173,7 @@ fun DeveloperDiagnosticsTab(
                         )
                         Text("Copy", maxLines = 1)
                     }
-                    OutlinedButton(onClick = onShareReport, modifier = Modifier.weight(1f)) {
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = onShareReport, modifier = Modifier.weight(1f)) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = null,
@@ -253,7 +253,7 @@ fun DeveloperDiagnosticsTab(
                         trailing = { DevPill(test.historyType) },
                     )
                 }
-                TextButton(onClick = onLogNonFatal) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onLogNonFatal) {
                     Text("Log a handled exception")
                 }
                 Text(
@@ -291,7 +291,7 @@ fun DeveloperDiagnosticsTab(
                         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         action = {
-                            TextButton(onClick = onOpenNotificationSettings) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onOpenNotificationSettings) {
                                 Text("Settings")
                             }
                         },
@@ -318,7 +318,7 @@ fun DeveloperDiagnosticsTab(
                     }
                 }
                 if (postedNotificationIds.isNotEmpty()) {
-                    TextButton(onClick = onClearNotifications) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onClearNotifications) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteSweep,
                             contentDescription = null,

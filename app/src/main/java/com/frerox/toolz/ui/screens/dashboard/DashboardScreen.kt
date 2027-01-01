@@ -3248,7 +3248,7 @@ fun NotesSection(
                 count = displayedNotes.size,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = {
                     vibrationManager?.vibrateClick()
                     onNavigate(Screen.Notepad.route)
@@ -5707,7 +5707,7 @@ fun ToolDetailSheet(
                 Icon(Icons.Rounded.ArrowOutward, null, modifier = Modifier.size(20.dp))
             }
 
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Xs)) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = DashSpace.Xs)) {
                 Text(stringResource(R.string.st_SearchScreen_ws_dl_dismiss), fontWeight = FontWeight.Black, color = cs.onSurfaceVariant.copy(alpha = 0.5f))
             }
         }
@@ -5762,7 +5762,7 @@ fun OfflineSheet(onDismiss: () -> Unit, onGoOnline: () -> Unit) {
                 Text(stringResource(R.string.st_DashboardScreen_y1z2), fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             }
             Spacer(Modifier.height(DashSpace.S))
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(
                     stringResource(R.string.st_DashboardScreen_a3b4),
                     fontWeight = FontWeight.Black,

@@ -293,7 +293,7 @@ private fun DeveloperLockedPanel(onEnable: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = onEnable,
                     modifier = Modifier.padding(top = 4.dp),
                 ) {

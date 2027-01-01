@@ -145,7 +145,7 @@ fun SpoofQuickFixDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = onDisable,
                 enabled = !busy,
             ) {
@@ -156,7 +156,7 @@ fun SpoofQuickFixDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = { onOpenDeveloperOptions(); onDismiss() },
                 enabled = !busy,
             ) {

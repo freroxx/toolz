@@ -156,7 +156,7 @@ fun SpoofConfiguratorSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedButton(
+                            com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                                 onClick = {
                                     val random = kotlin.random.Random(System.nanoTime())
                                     onUpdate { p ->
@@ -177,7 +177,7 @@ fun SpoofConfiguratorSheet(
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Text("Randomize", modifier = Modifier.padding(start = 6.dp))
                             }
-                            OutlinedButton(
+                            com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                                 onClick = {
                                     val defaults = SpoofParams()
                                     onUpdate { p ->
@@ -255,10 +255,10 @@ fun SpoofConfiguratorSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
                     Text("Done")
                 }
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         onOpenRoute(route)
                         onDismiss()

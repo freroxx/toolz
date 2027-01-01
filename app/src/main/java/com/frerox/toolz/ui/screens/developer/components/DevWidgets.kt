@@ -395,7 +395,7 @@ fun DevEmptyState(
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
-            androidx.compose.material3.TextButton(onClick = onAction) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onAction) {
                 Text(actionLabel)
             }
         }

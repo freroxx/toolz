@@ -352,7 +352,7 @@ fun DeveloperSystemTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = onRefreshStorage,
                         enabled = !storageState.loading,
                         modifier = Modifier.weight(1f),
@@ -366,7 +366,7 @@ fun DeveloperSystemTab(
                         )
                         Text("Refresh", maxLines = 1)
                     }
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = onClearCache,
                         enabled = !storageState.loading,
                         modifier = Modifier.weight(1f),
@@ -427,7 +427,7 @@ fun DeveloperSystemTab(
                     )
                 }
                 if (tableState.tables.size > 8) {
-                    TextButton(onClick = { showAllTables = !showAllTables }) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showAllTables = !showAllTables }) {
                         Text(
                             if (showAllTables) {
                                 "Show fewer tables"
@@ -444,7 +444,7 @@ fun DeveloperSystemTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(
+                com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                     onClick = onRefreshTables,
                     enabled = !tableState.loading,
                     modifier = Modifier.fillMaxWidth(),
@@ -499,7 +499,7 @@ fun DeveloperSystemTab(
                         )
                     }
                     if (entries.size > 12) {
-                        TextButton(onClick = { showAllPrefs = !showAllPrefs }) {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showAllPrefs = !showAllPrefs }) {
                             Text(
                                 if (showAllPrefs) {
                                     "Show fewer preferences"
@@ -514,7 +514,7 @@ fun DeveloperSystemTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = onRefreshPrefs,
                         enabled = !prefsState.loading,
                         modifier = Modifier.weight(1f),
@@ -528,7 +528,7 @@ fun DeveloperSystemTab(
                         )
                         Text("Refresh", maxLines = 1)
                     }
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = { onCopyPrefs(prefsState.values) },
                         enabled = prefsState.values.isNotEmpty(),
                         modifier = Modifier.weight(1f),

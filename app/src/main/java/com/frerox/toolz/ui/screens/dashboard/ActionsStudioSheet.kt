@@ -2242,7 +2242,7 @@ fun ActionsStudioSheet(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         )
-                                        FilledTonalButton(
+                                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                                             onClick = {
                                                 vibrationManager?.vibrateTick()
                                                 scope.launch {
@@ -2359,7 +2359,7 @@ fun ActionsStudioSheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                             onClick = {
                                 vibrationManager?.vibrateTick()
                                 handleBack()
@@ -2367,9 +2367,9 @@ fun ActionsStudioSheet(
                         ) {
                             Text(stringResource(R.string.st_Common_Cancel))
                         }
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = {
-                                if (!footerCanSave || savedOnce) return@Button
+                                if (!footerCanSave || savedOnce) return@ToolzExpressiveButton
                                 savedOnce = true
                                 vibrationManager?.vibrateClick()
                                 val original = editingActionId?.let { editId ->
@@ -2504,7 +2504,7 @@ fun ActionsStudioSheet(
             title = { Text(stringResource(R.string.st_Actions_DiscardChangesQuestion)) },
             text = { Text(stringResource(R.string.st_Actions_DiscardChangesBody)) },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         showDiscardConfirm = false
                         if (pendingDiscardDismiss) {
@@ -2519,7 +2519,7 @@ fun ActionsStudioSheet(
                 ) { Text(stringResource(R.string.st_Whisper_Discard)) }
             },
             dismissButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         showDiscardConfirm = false
                         scope.launch { studioSheetState.show() }
