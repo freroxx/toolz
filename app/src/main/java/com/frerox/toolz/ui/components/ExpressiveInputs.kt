@@ -68,6 +68,21 @@ fun ExpressiveSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     floatingGlass: Boolean = false,
+) = ExpressiveSwitchInternal(
+    checked = checked,
+    onCheckedChange = onCheckedChange,
+    modifier = modifier,
+    enabled = enabled,
+    floatingGlass = floatingGlass,
+)
+
+@Composable
+private fun ExpressiveSwitchInternal(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    floatingGlass: Boolean = false,
 ) {
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val performanceMode = LocalPerformanceMode.current
@@ -75,7 +90,7 @@ fun ExpressiveSwitch(
     val noMotion = performanceMode || reducedMotion
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
 
-    if (floatingGlass && liquidGlassEnabled && !noMotion && backdrop != null) {
+    if (onCheckedChange != null && floatingGlass && liquidGlassEnabled && !noMotion && backdrop != null) {
         with(backdrop) {
             GlassToggle(
                 checked = checked,
@@ -175,37 +190,25 @@ fun ExpressiveSwitch(
     }
     val trackBorder = if (!checked || !enabled) BorderStroke(1.dp, borderColor) else null
 
-    // Symmetrical inner travel so the thumb always stretches inward and never
-    // overflows the track edges at either state or during spring overshoot.
     val uncheckedStart = if (isActivelyInteracting) 0.dp else 3.dp
     val maxOffset = (innerWidth - thumbWidth).coerceAtLeast(0.dp)
     val thumbOffset = lerp(uncheckedStart, maxOffset, clampedProgress).coerceIn(0.dp, maxOffset)
 
-    Surface(
-        checked = checked,
-        onCheckedChange = {
-            haptic.tick()
-            onCheckedChange(it)
-        },
-        enabled = enabled,
-        modifier = modifier
-            .size(trackWidth, trackHeight)
-            .then(
-                if (useInlineGlass) {
-                    Modifier.materialGlassSurface(
-                        shape = CircleShape,
-                        tint = trackTint,
-                        rimStrength = if (checked) 0.42f else 0.34f,
-                        bevelScale = 0.72f,
-                        fallbackBackingColor = scheme.surface,
-                    )
-                } else Modifier
-            ),
-        color = if (useInlineGlass) Color.Transparent else containerColor,
-        border = trackBorder,
-        shape = CircleShape,
-        interactionSource = interactionSource,
-    ) {
+    val trackModifier = modifier
+        .size(trackWidth, trackHeight)
+        .then(
+            if (useInlineGlass) {
+                Modifier.materialGlassSurface(
+                    shape = CircleShape,
+                    tint = trackTint,
+                    rimStrength = if (checked) 0.42f else 0.34f,
+                    bevelScale = 0.72f,
+                    fallbackBackingColor = scheme.surface,
+                )
+            } else Modifier,
+        )
+
+    val thumbBox: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -238,6 +241,49 @@ fun ExpressiveSwitch(
             }
         }
     }
+
+    if (onCheckedChange != null) {
+        Surface(
+            checked = checked,
+            onCheckedChange = {
+                haptic.tick()
+                onCheckedChange(it)
+            },
+            enabled = enabled,
+            modifier = trackModifier,
+            color = if (useInlineGlass) Color.Transparent else containerColor,
+            border = trackBorder,
+            shape = CircleShape,
+            interactionSource = interactionSource,
+            content = thumbBox,
+        )
+    } else {
+        Surface(
+            modifier = trackModifier,
+            color = if (useInlineGlass) Color.Transparent else containerColor,
+            border = trackBorder,
+            shape = CircleShape,
+            content = thumbBox,
+        )
+    }
+}
+
+/**
+ * Display-only overload for rows that own their own `toggleable` hit target.
+ */
+@Composable
+fun ExpressiveSwitchDisplay(
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    ExpressiveSwitchInternal(
+        checked = checked,
+        onCheckedChange = null,
+        modifier = modifier,
+        enabled = enabled,
+        floatingGlass = false,
+    )
 }
 
 /**
@@ -250,9 +296,11 @@ fun ExpressiveSlider(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
     colors: SliderColors = SliderDefaults.colors(),
     isPlaying: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
 ) {
     ExpressiveSlider(
         value = { value },
@@ -260,9 +308,11 @@ fun ExpressiveSlider(
         modifier = modifier,
         enabled = enabled,
         valueRange = valueRange,
+        steps = steps,
         onValueChangeFinished = onValueChangeFinished,
         colors = colors,
         isPlaying = isPlaying,
+        interactionSource = interactionSource,
     )
 }
 
@@ -274,6 +324,7 @@ fun ExpressiveSlider(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
     colors: SliderColors = SliderDefaults.colors(
         activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -282,6 +333,7 @@ fun ExpressiveSlider(
     ),
     isPlaying: Boolean = false,
     floatingGlass: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
 ) {
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val performanceMode = LocalPerformanceMode.current
@@ -307,16 +359,17 @@ fun ExpressiveSlider(
     }
 
     val haptic = rememberToolzHapticFeedback()
-    val interactionSource = remember { MutableInteractionSource() }
-    val isDragged by interactionSource.collectIsDraggedAsState()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isDragged by resolvedInteractionSource.collectIsDraggedAsState()
 
     LaunchedEffect(isDragged) {
         if (isDragged) haptic.tick()
     }
 
-    val sliderState = remember(valueRange) {
+    val sliderState = remember(valueRange, steps) {
         SliderState(
             value = value(),
+            steps = steps,
             trackRange = valueRange,
         )
     }
@@ -332,9 +385,9 @@ fun ExpressiveSlider(
         modifier = modifier,
         enabled = enabled,
         colors = colors,
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
         thumb = { _ ->
-            val isPressed by interactionSource.collectIsPressedAsState()
+            val isPressed by resolvedInteractionSource.collectIsPressedAsState()
             val interacting = isPressed || isDragged
             val scale by animateFloatAsState(
                 targetValue = if (interacting && !noMotion) 1.18f else 1f,
