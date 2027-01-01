@@ -763,7 +763,7 @@ fun ClipboardScreen(
                 enter = fadeIn(effectsSpring()) + scaleIn(playfulSpring(), initialScale = 0.6f),
                 exit = fadeOut(effectsSpring()) + scaleOut(effectsSpring(), targetScale = 0.6f),
             ) {
-                com.frerox.toolz.ui.components.ToolzCollapsibleLargeExtendedFab(
+                com.frerox.toolz.ui.components.ToolzExpressiveExtendedFab(
                     onClick = {
                         if (!state.busy) {
                             haptic.click()

@@ -1103,75 +1103,26 @@ private fun CalendarFabMenu(
     onAiClick: () -> Unit,
     onAddClick: () -> Unit
 ) {
-    val vibrationManager = LocalVibrationManager.current
-    var expanded by remember { mutableStateOf(false) }
-
     if (offlineMode) {
-        // Single FAB when offline
-        ToolzLargeExtendedFloatingActionButton(
+        com.frerox.toolz.ui.components.ToolzExpressiveExtendedFab(
+            expanded = true,
             onClick  = onAddClick,
             icon     = { Icon(Icons.Rounded.Add, null) },
-            text     = { Text("New Event", fontWeight = FontWeight.Bold) }
+            text     = { Text("New Event", fontWeight = FontWeight.SemiBold) }
         )
         return
     }
 
-    FloatingActionButtonMenu(
-        expanded = expanded,
-        button = {
-            ToggleFloatingActionButton(
-                checked         = expanded,
-                onCheckedChange = {
-                    vibrationManager?.vibrateTick()
-                    expanded = it
-                }
-            ) {
-                val imageVector by remember {
-                    derivedStateOf {
-                        if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add
-                    }
-                }
-                Icon(
-                    painter     = rememberVectorPainter(imageVector),
-                    contentDescription = stringResource(R.string.st_CalendarScreen_7c4d),
-                    modifier    = Modifier.animateIcon(
-                        { checkedProgress }
-                    )
-                )
-            }
-        }
-    ) {
-        FloatingActionButtonMenuItem(
-            onClick = {
-                vibrationManager?.vibrateClick()
-                expanded = false
-                onAiClick()
-            },
-            icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-            text = { 
-                Text(
-                    stringResource(R.string.st_CalendarScreen_5f6e), 
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                ) 
-            }
-        )
-        FloatingActionButtonMenuItem(
-            onClick = {
-                vibrationManager?.vibrateClick()
-                expanded = false
-                onAddClick()
-            },
-            icon = { Icon(Icons.Rounded.CalendarMonth, null) },
-            text = { 
-                Text(
-                    stringResource(R.string.st_CalendarScreen_2b8a), 
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                ) 
-            }
-        )
-    }
+    val aiLabel = stringResource(R.string.st_CalendarScreen_5f6e)
+    val eventLabel = stringResource(R.string.st_CalendarScreen_2b8a)
+    val menuDesc = stringResource(R.string.st_CalendarScreen_7c4d)
+    com.frerox.toolz.ui.components.ExpressiveFabMenu(
+        items = listOf(
+            Triple(aiLabel, Icons.Rounded.AutoAwesome, onAiClick),
+            Triple(eventLabel, Icons.Rounded.CalendarMonth, onAddClick),
+        ),
+        contentDescription = menuDesc,
+    )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -291,7 +291,7 @@ fun KaraokeTab(
                 }
             }
 
-            com.frerox.toolz.ui.components.ToolzCollapsibleLargeExtendedFab(
+            com.frerox.toolz.ui.components.ToolzExpressiveExtendedFab(
                 expanded = true,
                 onClick = { showSongPicker = true },
                 icon = { Icon(Icons.Rounded.Mic, null) },
