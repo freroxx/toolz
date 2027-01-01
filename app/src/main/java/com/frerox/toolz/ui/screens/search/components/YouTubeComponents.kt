@@ -225,10 +225,9 @@ fun YouTubeInlinePlayer(
                         .background(Color.Black.copy(alpha = 0.25f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        modifier = Modifier.size(32.dp),
+                    com.frerox.toolz.ui.components.ToolzLoadingIndicator(
+                        modifier = Modifier.size(36.dp),
                         color = Color.White.copy(alpha = 0.90f),
-                        strokeWidth = 2.5.dp
                     )
                 }
             }

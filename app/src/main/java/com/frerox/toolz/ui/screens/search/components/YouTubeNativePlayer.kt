@@ -164,7 +164,7 @@ fun YouTubeNativeLoading(
                 alpha = 0.45f
             )
         }
-        androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(32.dp), color = Color.White)
+        com.frerox.toolz.ui.components.ToolzLoadingIndicator(modifier = Modifier.size(36.dp), color = Color.White)
         if (showCloseButton) Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)

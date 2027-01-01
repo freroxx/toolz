@@ -51,7 +51,7 @@ import com.frerox.toolz.ui.screens.search.MathResult
 fun LoadMoreFooter(isLoading: Boolean) {
     Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
         if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+            com.frerox.toolz.ui.components.ToolzLoadingIndicator(modifier = Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
         }
     }
 }

@@ -1387,12 +1387,11 @@ internal fun DiagnosticsTab(
                 // More accurate — 3-mirror failover, 5× idle latency, loaded latency sampled every 900ms, 8 MiB upload
                 // Expressive progress — circular 96dp + linear 8dp, both with 50dp caps
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
+                    com.frerox.toolz.ui.components.ExpressiveThickWavyCircularProgressIndicator(
                         progress = { state.speedTest.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.size(96.dp),
+                        size = 96.dp,
                         strokeWidth = 8.dp,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        strokeCap = StrokeCap.Round
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -1430,7 +1429,7 @@ internal fun DiagnosticsTab(
                     }
                 }
 
-                LinearProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                     progress = { state.speedTest.progress },
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
                     color = MaterialTheme.colorScheme.primary,
@@ -1479,7 +1478,7 @@ internal fun DiagnosticsTab(
                     }
                 )
                 if (state.isTracing) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)), color = MaterialTheme.colorScheme.primary)
+                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)), color = MaterialTheme.colorScheme.primary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         NetPill("Hop ${state.traceHops.size + 1} probing…", emphasized = true)
                         Text("Streaming via ping-TTL (no binary needed)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

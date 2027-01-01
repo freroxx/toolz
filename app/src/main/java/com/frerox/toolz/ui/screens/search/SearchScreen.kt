@@ -468,14 +468,14 @@ fun SearchScreen(
                                     maxLines = 1,
                                 )
                                 if (prog != null) {
-                                    androidx.compose.material3.LinearProgressIndicator(
+                                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                                         progress = { prog },
                                         modifier = Modifier.fillMaxWidth().height(3.dp),
                                         color = if (isMp3) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     )
                                 } else {
-                                    androidx.compose.material3.LinearProgressIndicator(
+                                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                                         modifier = Modifier.fillMaxWidth().height(3.dp),
                                         color = if (isMp3) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1996,10 +1996,9 @@ private fun ResultsPage(
                             .padding(vertical = 20.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(
-                            modifier    = Modifier.size(24.dp),
-                            strokeWidth = 2.5.dp,
-                            color       = MaterialTheme.colorScheme.primary,
+                        com.frerox.toolz.ui.components.ToolzLoadingIndicator(
+                            modifier = Modifier.size(32.dp),
+                            color    = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -2559,7 +2558,7 @@ private fun DnsSheet(
                     colors = IconButtonDefaults.filledTonalIconButtonColors()
                 ) {
                     if (isBenchmarking) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
                     } else {
                         Icon(Icons.Rounded.Speed, "Benchmark")
                     }
@@ -2601,7 +2600,7 @@ private fun DnsSheet(
                         )
                     }
                     if (isBenchmarking) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
             }

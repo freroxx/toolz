@@ -110,13 +110,12 @@ fun HealthGauge(
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
+        com.frerox.toolz.ui.components.ExpressiveThickWavyCircularProgressIndicator(
             progress = { animatedScore / 100f },
             modifier = Modifier.fillMaxSize(),
             strokeWidth = 12.dp,
             color = color,
             trackColor = color.copy(alpha = 0.1f),
-            strokeCap = StrokeCap.Round
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -204,14 +203,12 @@ fun ShizukuBanner(
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut()
     ) {
-        ElevatedCard(
+        com.frerox.toolz.ui.components.ExpressiveCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
-            )
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
         ) {
             Row(
                 modifier = Modifier.padding(16.dp),
