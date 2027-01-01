@@ -1006,8 +1006,8 @@ fun FocusSessionHeader(
                 onLongClick = onTipsLongClick,
             ),
         shape = RoundedCornerShape(28.dp),
-        color = if (isSessionActive) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        containerColor = if (isSessionActive) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.68f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },

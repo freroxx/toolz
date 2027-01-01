@@ -849,6 +849,7 @@ private fun MyDeviceHero(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(heroHeight)
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
