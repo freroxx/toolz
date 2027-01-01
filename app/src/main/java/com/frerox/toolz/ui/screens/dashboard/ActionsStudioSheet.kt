@@ -1203,7 +1203,7 @@ fun ActionsStudioSheet(
                                             }
                                             Spacer(Modifier.height(8.dp))
                                             val minsStateDescription = pluralStringResource(R.plurals.st_Actions_MinutesValue, mins, mins)
-                                            Slider(
+                                            com.frerox.toolz.ui.components.ExpressiveSlider(
                                                 value = mins.toFloat(),
                                                 onValueChange = { raw ->
                                                     val rounded = raw.roundToInt()
@@ -1233,7 +1233,7 @@ fun ActionsStudioSheet(
                                                 fontWeight = FontWeight.SemiBold,
                                             )
                                             val valueStateDescription = stringResource(R.string.st_Actions_ValueState, value)
-                                            Slider(
+                                            com.frerox.toolz.ui.components.ExpressiveSlider(
                                                 value = value.toFloat(),
                                                 onValueChange = {
                                                     intParams = intParams + (
@@ -1529,7 +1529,7 @@ fun ActionsStudioSheet(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                                 val hueStateDescription = stringResource(R.string.st_Actions_HueDegrees, hsv[0].roundToInt())
-                                                Slider(
+                                                com.frerox.toolz.ui.components.ExpressiveSlider(
                                                     value = hsv[0],
                                                     onValueChange = { applyHsv(it, hsv[1], hsv[2]) },
                                                     valueRange = 0f..360f,
@@ -1543,7 +1543,7 @@ fun ActionsStudioSheet(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                                 val saturationStateDescription = stringResource(R.string.st_Actions_PercentState, (hsv[1] * 100).roundToInt())
-                                                Slider(
+                                                com.frerox.toolz.ui.components.ExpressiveSlider(
                                                     value = hsv[1],
                                                     onValueChange = { applyHsv(hsv[0], it, hsv[2]) },
                                                     valueRange = 0f..1f,
@@ -1557,7 +1557,7 @@ fun ActionsStudioSheet(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                                 val brightnessStateDescription = stringResource(R.string.st_Actions_PercentState, (hsv[2] * 100).roundToInt())
-                                                Slider(
+                                                com.frerox.toolz.ui.components.ExpressiveSlider(
                                                     value = hsv[2],
                                                     onValueChange = { applyHsv(hsv[0], hsv[1], it) },
                                                     valueRange = 0f..1f,
@@ -1813,7 +1813,7 @@ fun ActionsStudioSheet(
                                                     )
                                                 }
                                             }
-                                            Switch(checked = pinToPill, onCheckedChange = null, enabled = pinEnabled)
+                                            com.frerox.toolz.ui.components.ExpressiveSwitchDisplay(checked = pinToPill, enabled = pinEnabled)
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                                         if (template.supportsSilentExecution) {
@@ -1829,7 +1829,7 @@ fun ActionsStudioSheet(
                                             ) {
                                                 Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(22.dp))
                                                 Text(stringResource(R.string.st_Actions_OpenAfterRun), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                                Switch(checked = openAfterRun, onCheckedChange = null)
+                                                com.frerox.toolz.ui.components.ExpressiveSwitchDisplay(checked = openAfterRun)
                                             }
                                         } else {
                                             Row(
@@ -1839,7 +1839,7 @@ fun ActionsStudioSheet(
                                             ) {
                                                 Icon(Icons.Rounded.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                                                 Text(stringResource(R.string.st_Actions_AlwaysOpens), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                                Switch(checked = true, onCheckedChange = null, enabled = false)
+                                                com.frerox.toolz.ui.components.ExpressiveSwitchDisplay(checked = true, enabled = false)
                                             }
                                         }
                                     }

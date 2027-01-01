@@ -1123,12 +1123,8 @@ private fun ToggleRow(
 /** Display-only: the surrounding row owns the toggle so the whole row is one target. */
 @Composable
 private fun CheckSwitch(checked: Boolean, enabled: Boolean = true) {
-    Switch(
+    com.frerox.toolz.ui.components.ExpressiveSwitchDisplay(
         checked = checked,
-        onCheckedChange = null,
         enabled = enabled,
-        thumbContent = if (checked) {
-            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-        } else null,
     )
 }

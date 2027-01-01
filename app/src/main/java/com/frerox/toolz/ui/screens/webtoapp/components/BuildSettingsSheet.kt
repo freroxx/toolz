@@ -151,7 +151,7 @@ fun BuildSettingsSheet(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        Switch(
+                        com.frerox.toolz.ui.components.ExpressiveSwitch(
                             checked = settings.autoBumpVersionCodeOnRebuild,
                             onCheckedChange = { checked ->
                                 onUpdateSettings { it.copy(autoBumpVersionCodeOnRebuild = checked) }
@@ -178,7 +178,7 @@ fun BuildSettingsSheet(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        Switch(
+                        com.frerox.toolz.ui.components.ExpressiveSwitch(
                             checked = settings.autoInstallAfterBuild,
                             onCheckedChange = { checked ->
                                 onUpdateSettings { it.copy(autoInstallAfterBuild = checked) }

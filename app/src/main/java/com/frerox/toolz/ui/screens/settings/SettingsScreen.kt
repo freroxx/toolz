@@ -986,7 +986,7 @@ fun SettingsScreen(
                                                             )
                                                         }
                                                     }
-                                                    Switch(
+                                                    ExpressiveSwitch(
                                                         checked = sec.isEnabled,
                                                         onCheckedChange = { viewModel.setSectionEnabled(sec.id, it) },
                                                     )

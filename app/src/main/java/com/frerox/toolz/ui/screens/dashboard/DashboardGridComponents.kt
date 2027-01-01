@@ -4815,7 +4815,7 @@ fun GridItemOptionsSheet(
                         headlineContent = { Text(stringResource(R.string.st_Grid_ShowPickReasons), fontWeight = FontWeight.SemiBold) },
                         supportingContent = { Text(stringResource(R.string.st_Grid_ShowPickReasonsDesc)) },
                         trailingContent = {
-                            Switch(
+                            com.frerox.toolz.ui.components.ExpressiveSwitch(
                                 checked = featuredShowReasons,
                                 onCheckedChange = {
                                     vibrationManager?.vibrateTick()
