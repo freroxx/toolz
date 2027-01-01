@@ -677,7 +677,7 @@ private fun LibrarySectionHeader(
             )
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = onAction,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
             ) {
@@ -772,7 +772,7 @@ fun RowSectionHeader(title: String, onViewAll: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         SectionLabel(title)
-        TextButton(onClick = onViewAll) {
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onViewAll) {
             Text("See all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
         }
     }

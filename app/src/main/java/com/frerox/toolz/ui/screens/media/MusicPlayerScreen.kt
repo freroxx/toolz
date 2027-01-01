@@ -1461,7 +1461,7 @@ fun LyricCustomizationSheet(
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.headlineSmall
                 )
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = onResetDefaults,
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -1587,7 +1587,7 @@ fun LyricCustomizationSheet(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             onDismiss()
                             onOpenFonts()

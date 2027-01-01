@@ -1488,7 +1488,7 @@ fun GroqApiKeySetupUI(
             )
         )
 
-        Button(
+        com.frerox.toolz.ui.components.ToolzExpressiveButton(
             onClick = { if (key.isNotBlank()) onSaveKey(key) },
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(16.dp),
@@ -1497,7 +1497,7 @@ fun GroqApiKeySetupUI(
             Text(stringResource(R.string.st_NowPlayingAiScreen_sak23), fontWeight = FontWeight.Bold)
         }
 
-        TextButton(
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
             onClick = {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com/keys"))
                 context.startActivity(intent)

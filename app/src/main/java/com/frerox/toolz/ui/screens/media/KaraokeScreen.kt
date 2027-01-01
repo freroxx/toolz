@@ -995,7 +995,7 @@ private fun KaraokeSplash(trackTitle: String, @Suppress("UNUSED_PARAMETER") trac
 
             Spacer(Modifier.height(6.dp))
 
-            TextButton(onClick = onSkip) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onSkip) {
                 Text(
                     stringResource(R.string.st_KaraokeScreen_rtts32),
                     style = MaterialTheme.typography.labelLarge,
@@ -2095,7 +2095,7 @@ private fun KaraokeEvaluation(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     if (recordingFile != null) {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick  = onAudioSaved,
                             modifier = Modifier.weight(1f).height(56.dp),
                             shape    = RoundedCornerShape(20.dp),
@@ -2114,7 +2114,7 @@ private fun KaraokeEvaluation(
                         }
                     }
 
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick  = onDone,
                         modifier = Modifier.weight(if (recordingFile != null) 1.2f else 1f).height(56.dp),
                         shape    = RoundedCornerShape(20.dp),
@@ -2685,7 +2685,7 @@ fun KaraokeSettingsModal(
                             Icon(Icons.Rounded.Remove, contentDescription = "Delay lyrics", modifier = Modifier.size(16.dp))
                         }
                         if (lrcOffsetMs != 0L) {
-                            TextButton(onClick = { onSetLrcOffset(0L) }) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { onSetLrcOffset(0L) }) {
                                 Text("Reset", style = MaterialTheme.typography.labelSmall)
                             }
                         }

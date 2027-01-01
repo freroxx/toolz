@@ -390,7 +390,7 @@ fun LyricsArchitectureSheet(
                 }
             }
 
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = RoundedCornerShape(14.dp)

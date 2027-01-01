@@ -1536,7 +1536,7 @@ fun MusicSettingsSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (isSpeedModified || isEqModified) {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             haptics.tick()
                             if (isSpeedModified) {
@@ -1895,7 +1895,7 @@ fun MusicSettingsSheet(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    TextButton(onClick = { onSetVisualizerSensitivity(1.0f) }) {
+                                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { onSetVisualizerSensitivity(1.0f) }) {
                                         Text(stringResource(R.string.st_MusicPlayerScreen_r84), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
