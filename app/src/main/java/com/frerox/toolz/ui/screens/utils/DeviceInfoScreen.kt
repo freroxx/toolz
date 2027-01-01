@@ -267,6 +267,7 @@ fun DeviceInfoScreen(
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                 ),
                 scrollBehavior = when (dest) {
                     Dest.Tabs -> tabsBehavior
@@ -1420,10 +1421,11 @@ private fun SensorsSection(
         label = "sensorsChevron",
     )
 
-    Surface(
+    ExpressiveCard(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        elevation = 0.dp,
+        compactGlass = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {

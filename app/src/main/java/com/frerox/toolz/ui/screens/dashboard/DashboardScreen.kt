@@ -3033,27 +3033,26 @@ private fun RecentCard(
         },
         modifier = Modifier
             .fillMaxWidth()
+            .aspectRatio(1f)
             // Icon-only tiles (labels off) need one merged, labelled node:
             // the icon description alone leaves the click target anonymous.
             .semantics(mergeDescendants = true) {
                 if (!showToolLabels) contentDescription = title
             },
-        shape = DashShape.Tile,
+        shape = DashShape.Card,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         compactGlass = true,
     ) {
-      Box(modifier = Modifier.fillMaxWidth()) {
-        // Width is definite (weighted row slot) while height wraps content,
-        // so the well derives from maxWidth only, never maxHeight.
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+      Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
           val wellSize = minOf(
-              maxWidth * if (showToolLabels) TOOL_COMPACT_LABELLED_WELL_FRACTION else TOOL_COMPACT_WELL_FRACTION,
+              minOf(maxWidth, maxHeight) * if (showToolLabels) TOOL_COMPACT_LABELLED_WELL_FRACTION else TOOL_COMPACT_WELL_FRACTION,
               ToolIconWellMaxSize,
           )
           Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(DashSpace.S),
+                .fillMaxSize()
+                .padding(horizontal = DashSpace.S, vertical = DashSpace.Xs),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
           ) {
