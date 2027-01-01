@@ -2583,7 +2583,7 @@ fun AttachmentPickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (browseLabel != null && onBrowse != null) {
-                        androidx.compose.material3.FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = { haptic.click(); onBrowse() },
                         ) {
                             Icon(
@@ -2597,7 +2597,7 @@ fun AttachmentPickerDialog(
                     } else {
                         Spacer(Modifier.width(8.dp))
                     }
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = { haptic.click(); onDismiss() },
                     ) {
                         @Suppress("DEPRECATION")
@@ -3285,7 +3285,7 @@ fun CustomColorDialog(
             ) { Text(stringResource(R.string.st_NotepadScreen_a34), fontWeight = FontWeight.Black) }
         },
         dismissButton = {
-            TextButton(onClick = { haptic.click(); onDismiss() }) { Text(stringResource(R.string.st_NotepadScreen_c31)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { haptic.click(); onDismiss() }) { Text(stringResource(R.string.st_NotepadScreen_c31)) }
         },
     )
 }
@@ -4738,7 +4738,7 @@ private fun NoApiKeyState(
                 fontWeight = FontWeight.Bold,
             )
         }
-        TextButton(onClick = onRetry) {
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onRetry) {
             Text(
                 stringResource(R.string.st_NotepadScreen_nokeychk164),
                 style  = MaterialTheme.typography.labelLarge,

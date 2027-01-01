@@ -956,7 +956,7 @@ fun NotificationVaultScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteForeverDialog = false }) { Text("Cancel") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showDeleteForeverDialog = false }) { Text("Cancel") }
             },
         )
     }
@@ -979,7 +979,7 @@ fun NotificationVaultScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteForeverId = null }) { Text("Cancel") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { pendingDeleteForeverId = null }) { Text("Cancel") }
             },
         )
     }
@@ -1318,7 +1318,7 @@ private fun RowScope.SelectionAction(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
-    TextButton(
+    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
         onClick = onClick,
         modifier = Modifier
             .weight(1f)

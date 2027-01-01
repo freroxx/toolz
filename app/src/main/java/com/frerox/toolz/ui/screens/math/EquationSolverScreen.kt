@@ -565,7 +565,7 @@ private fun EquationCard(form: SolverForm, invalidSlot: String?, actions: Solver
                     modifier = Modifier.weight(1f)
                 )
                 if (!form.isEmpty) {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = actions.onClearAll,
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier.height(40.dp)
@@ -898,7 +898,7 @@ private fun ResultCard(report: SolveReport, fresh: Boolean, actions: SolverActio
                     )
                     val slot = outcome.slot
                     if (slot != null) {
-                        TextButton(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                             onClick = { actions.onSelect(slot) },
                             contentPadding = PaddingValues(horizontal = 4.dp),
                             modifier = Modifier.height(40.dp)
@@ -1144,7 +1144,7 @@ private fun ResultActions(report: SolveReport, actions: SolverActions) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (report.steps.isNotEmpty()) {
-            FilledTonalButton(
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                 onClick = { haptic.tick(); actions.onShowSteps() },
                 modifier = Modifier
                     .weight(1f)
@@ -1495,7 +1495,7 @@ private fun SolverStatusBar(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            FilledTonalButton(
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                 onClick = { haptic.longClick(); onSolve() },
                 modifier = Modifier.height(40.dp),
                 shape = SmallExpressiveShape,
@@ -1966,7 +1966,7 @@ fun HistoryBottomSheet(
                     modifier = Modifier.weight(1f)
                 )
                 if (history.isNotEmpty()) {
-                    TextButton(onClick = onClear) { Text("Clear all") }
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onClear) { Text("Clear all") }
                 }
             }
 

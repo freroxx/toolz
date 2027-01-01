@@ -352,7 +352,7 @@ fun ToolzPdfScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         renamingFile?.let { viewModel.renameFile(it, newFileName.trim()) }
                         showRename = false
@@ -364,7 +364,7 @@ fun ToolzPdfScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRename = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showRename = false }) {
                     Text("Cancel")
                 }
             }
@@ -394,7 +394,7 @@ fun ToolzPdfScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deletingFile = null }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { deletingFile = null }) {
                     Text("Cancel")
                 }
             }
@@ -450,11 +450,11 @@ private fun VaultError(message: String, onRetry: () -> Unit, onImport: () -> Uni
             )
             Spacer(Modifier.height(20.dp))
             Row {
-                FilledTonalButton(onClick = onRetry) {
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onRetry) {
                     Text("Retry")
                 }
                 Spacer(Modifier.width(12.dp))
-                Button(onClick = onImport) {
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onImport) {
                     Text("Import")
                 }
             }
@@ -532,9 +532,9 @@ private fun AttachToNoteSheet(
                                 }
                             }
                             Spacer(Modifier.width(12.dp))
-                            TextButton(
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                 onClick = {
-                                    if (busy) return@TextButton
+                                    if (busy) return@ToolzExpressiveTextButton
                                     busy = true
                                     scope.launch {
                                         val page =

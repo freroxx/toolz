@@ -1392,7 +1392,7 @@ fun ActivityQuiz(
             
             Spacer(Modifier.height(24.dp))
             
-            TextButton(onClick = onDismiss) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.st_BmiScreen_u7v9), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.5f), fontWeight = FontWeight.Bold)
             }
         }

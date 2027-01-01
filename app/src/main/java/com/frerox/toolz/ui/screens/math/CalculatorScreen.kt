@@ -2519,7 +2519,7 @@ private fun CalculatorHistoryContent(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
                             ) {
-                                TextButton(
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                     onClick = {
                                         vibrationManager?.vibrateClick()
                                         viewModel.onUseHistoryExpression(expression)
@@ -2535,7 +2535,7 @@ private fun CalculatorHistoryContent(
                                     Spacer(Modifier.width(5.dp))
                                     Text("Edit")
                                 }
-                                TextButton(
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                     onClick = {
                                         vibrationManager?.vibrateClick()
                                         viewModel.onUseHistoryResult(result)
@@ -2573,7 +2573,7 @@ private fun CalculatorHistoryContent(
                 )
             },
             confirmButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         vibrationManager?.vibrateLongClick()
                         viewModel.clearHistory()
@@ -2588,7 +2588,7 @@ private fun CalculatorHistoryContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { confirmClear = false }) {
                     Text("Cancel")
                 }
             },

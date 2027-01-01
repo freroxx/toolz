@@ -295,7 +295,7 @@ private fun AccessBanner(onAllow: () -> Unit) {
                 )
             }
             Spacer(Modifier.size(12.dp))
-            Button(onClick = onAllow) {
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onAllow) {
                 Text("Allow")
             }
         }
@@ -483,7 +483,7 @@ private fun LibraryMessage(
             )
             if (actionLabel != null) {
                 Spacer(Modifier.height(20.dp))
-                TextButton(onClick = onAction) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onAction) {
                     Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text(actionLabel)

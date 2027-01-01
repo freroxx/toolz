@@ -374,7 +374,7 @@ private fun QuickSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(16.dp)

@@ -306,7 +306,7 @@ internal fun CustomizePanel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = { vm.skipSlide(frame.id) },
                         enabled = !skipBusy
                     ) {
@@ -380,7 +380,7 @@ private fun AdvancedControls(frame: LivingFrame, vm: LivingFramesViewModel) {
         val advancedStateDesc = stringResource(
             if (showQualityDetails) R.string.lw_fewer_options else R.string.lw_more_options
         )
-        TextButton(
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
             onClick = { showQualityDetails = !showQualityDetails },
             modifier = Modifier.fillMaxWidth().semantics {
                 stateDescription = advancedStateDesc
@@ -660,7 +660,7 @@ internal fun StoragePanel(storage: LivingFramesStorage, cleaning: Boolean, onCle
             val storageStateDesc = stringResource(
                 if (expanded) R.string.lw_hide else R.string.lw_manage
             )
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = { expanded = !expanded },
                 modifier = Modifier.semantics { stateDescription = storageStateDesc }
             ) {
@@ -706,7 +706,7 @@ internal fun StoragePanel(storage: LivingFramesStorage, cleaning: Boolean, onCle
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = onCleanup, enabled = !cleaning) {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCleanup, enabled = !cleaning) {
                             Text(stringResource(R.string.lw_clean_up))
                         }
                     }

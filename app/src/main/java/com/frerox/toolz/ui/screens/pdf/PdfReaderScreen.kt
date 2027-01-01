@@ -908,7 +908,7 @@ private fun ReaderMessage(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(20.dp))
-            FilledTonalButton(onClick = onAction) {
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onAction) {
                 Text(actionLabel)
             }
         }
@@ -1034,7 +1034,7 @@ private fun ReaderTextSheet(
                 ) {
                     Icon(Icons.Rounded.ChevronRight, contentDescription = "Next page")
                 }
-                TextButton(onClick = { page = current; onJump(current) }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { page = current; onJump(current) }) {
                     Text("Follow")
                 }
             }
@@ -1344,7 +1344,7 @@ private fun AiFeatureCard(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                OutlinedButton(onClick = onRun, enabled = enabled && !busy) {
+                com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = onRun, enabled = enabled && !busy) {
                     Text(actionLabel)
                 }
             }

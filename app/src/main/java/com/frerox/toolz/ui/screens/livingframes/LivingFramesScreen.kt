@@ -415,19 +415,19 @@ fun LivingWidgetsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (ui.importStaleWaiting) {
-                            TextButton(onClick = viewModel::restartImport) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = viewModel::restartImport) {
                                 Text(stringResource(R.string.lw_import_restart))
                             }
                         }
                     }
                 },
                 confirm = {
-                    TextButton(onClick = viewModel::hideImport) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = viewModel::hideImport) {
                         Text(stringResource(R.string.lw_run_background))
                     }
                 },
                 dismiss = {
-                    TextButton(onClick = viewModel::cancelImport) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = viewModel::cancelImport) {
                         Text(stringResource(R.string.lw_cancel))
                     }
                 }
@@ -452,7 +452,7 @@ fun LivingWidgetsScreen(
             },
             confirm = {},
             dismiss = {
-                TextButton(onClick = viewModel::cancelVideoProbe) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = viewModel::cancelVideoProbe) {
                     Text(stringResource(R.string.lw_cancel))
                 }
             }
@@ -471,7 +471,7 @@ fun LivingWidgetsScreen(
             },
             content = { Text(stringResource(R.string.lw_leave_body)) },
             confirm = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         showLeaveDialog = false
                         onBack()
@@ -479,7 +479,7 @@ fun LivingWidgetsScreen(
                 ) { Text(stringResource(R.string.lw_leave_anyway)) }
             },
             dismiss = {
-                TextButton(onClick = { showLeaveDialog = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showLeaveDialog = false }) {
                     Text(stringResource(R.string.lw_leave_keep))
                 }
             }
@@ -509,7 +509,7 @@ fun LivingWidgetsScreen(
                 )
             },
             confirm = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         deleteTargetId = null
                         viewModel.delete(deleteFrame.id)
@@ -518,7 +518,7 @@ fun LivingWidgetsScreen(
                 ) { Text(stringResource(R.string.lw_delete)) }
             },
             dismiss = {
-                TextButton(onClick = { deleteTargetId = null }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { deleteTargetId = null }) {
                     Text(stringResource(R.string.lw_keep))
                 }
             }
@@ -567,10 +567,10 @@ fun LivingWidgetsScreen(
                 )
             },
             confirm = {
-                TextButton(onClick = saveIfValid) { Text(stringResource(R.string.lw_save)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = saveIfValid) { Text(stringResource(R.string.lw_save)) }
             },
             dismiss = {
-                TextButton(onClick = { renameTargetId = null }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { renameTargetId = null }) {
                     Text(stringResource(R.string.lw_cancel))
                 }
             }
@@ -603,7 +603,7 @@ fun LivingWidgetsScreen(
                 Text(stringResource(R.string.lw_pin_help_body, livingFrameDisplayName(pinHelpFrame)))
             },
             confirm = {
-                TextButton(onClick = { pinHelpId = null }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { pinHelpId = null }) {
                     Text(stringResource(R.string.lw_got_it))
                 }
             }
@@ -1011,9 +1011,9 @@ private fun ImportProgressCard(
                 com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.lw_cancel)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCancel) { Text(stringResource(R.string.lw_cancel)) }
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onShow) { Text(stringResource(R.string.lw_show_progress)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onShow) { Text(stringResource(R.string.lw_show_progress)) }
             }
         }
     }
@@ -1478,7 +1478,7 @@ private fun PreviewUnavailable(onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-        TextButton(onClick = onRetry) {
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onRetry) {
             Text(stringResource(R.string.lw_try_again))
         }
     }
@@ -1922,7 +1922,7 @@ private fun DetailsDialog(frame: LivingFrame, onDismiss: () -> Unit) {
             }
         },
         confirm = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.lw_done)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text(stringResource(R.string.lw_done)) }
         }
     )
 }
@@ -2168,7 +2168,7 @@ private fun ClipSheet(
                     )
                 }
 
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = { advanced = !advanced },
                     modifier = Modifier.fillMaxWidth().semantics { stateDescription = clipMoreOptionsDesc }
                 ) {
@@ -2243,7 +2243,7 @@ private fun ClipSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 56.dp)) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 56.dp)) {
                     Text(stringResource(R.string.lw_cancel))
                 }
                 ToolzExpressiveButton(

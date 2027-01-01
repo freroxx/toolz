@@ -1143,7 +1143,7 @@ fun FocusSessionHeader(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (session.state) {
                     FocusSessionState.IDLE -> {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = onStartClick,
                             shape = CapsuleShape,
                             modifier = Modifier.weight(1f).height(50.dp),
@@ -1163,7 +1163,7 @@ fun FocusSessionHeader(
                         }
                     }
                     FocusSessionState.RUNNING, FocusSessionState.PAUSED -> {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = onPauseResumeClick,
                             shape = CapsuleShape,
                             modifier = Modifier.weight(1f).height(50.dp),
@@ -1196,7 +1196,7 @@ fun FocusSessionHeader(
                         }
                     }
                     FocusSessionState.COMPLETED -> {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = onCompletedDismiss,
                             shape = CapsuleShape,
                             modifier = Modifier.fillMaxWidth().height(50.dp),
@@ -1363,7 +1363,7 @@ private fun UncategorizedAppsSection(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = { onClassify(app.packageName, true) },
                             modifier = Modifier.weight(1f).height(40.dp),
                             shape = CapsuleShape,
@@ -1371,7 +1371,7 @@ private fun UncategorizedAppsSection(
                         ) {
                             Text("Focus", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = { onClassify(app.packageName, false) },
                             modifier = Modifier.weight(1f).height(40.dp),
                             shape = CapsuleShape,
@@ -2446,7 +2446,7 @@ fun WeeklySummaryCard(
                 LegendItem("Other ${formatFocusDuration(weekOtherMs)}", MaterialTheme.colorScheme.outlineVariant)
             }
 
-            FilledTonalButton(
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                 onClick = onClick,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2649,7 +2649,7 @@ fun FocusAppSettingsSheet(
                         else MaterialTheme.colorScheme.errorContainer
                         val btnContent = if (blocked) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onErrorContainer
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = {
                                 val next = !blocked
                                 isManuallyBlocked = next
@@ -2717,7 +2717,7 @@ fun FocusAppSettingsSheet(
                     Spacer(Modifier.height(16.dp))
                 }
                 if (app.isBlocked) {
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = onSnooze5m,
                         modifier = Modifier.fillMaxWidth().height(46.dp),
                         shape = SquircleShape,
@@ -3596,7 +3596,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                                         if (linkedApp != null && tip.suggestedLimitMinutes != null) {
                                             val mins = tip.suggestedLimitMinutes
                                             val alreadyApplied = linkedApp.limitMillis == mins * 60_000L && linkedApp.isLimitEnabled
-                                            FilledTonalButton(
+                                            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                                                 onClick = {
                                                     if (!alreadyApplied) {
                                                         haptic.success()
@@ -3654,7 +3654,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                 }
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         viewModel.setCustomInstructions(textInput.trim())
                         showInstructionsDialog = false
@@ -3666,7 +3666,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showInstructionsDialog = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showInstructionsDialog = false }) {
                     Text(stringResource(R.string.st_FocusFlowScreen_k7l9))
                 }
             },
@@ -3724,7 +3724,7 @@ private fun InsightsStatusCard(
                 textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
-                FilledTonalButton(
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                     onClick = onAction,
                     shape = CapsuleShape,
                     modifier = Modifier.padding(top = 4.dp),

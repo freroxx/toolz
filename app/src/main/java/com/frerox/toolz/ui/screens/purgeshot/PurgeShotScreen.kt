@@ -383,7 +383,7 @@ fun PurgeShotScreen(
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.st_PurgeShot_Timers), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
-                                TextButton(onClick = { showPresetSheet = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showPresetSheet = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
                                     Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(stringResource(R.string.st_PurgeShot_Edit), fontWeight = FontWeight.Bold)
@@ -922,7 +922,7 @@ private fun PresetSheet(
                         letterSpacing = 0.6.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             haptic.tick()
                             selected = PurgeShotPreset.defaults().toMutableList()
@@ -1494,7 +1494,7 @@ private fun PermissionsSheet(
                             }
                         }
                     } else {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = {
                                 haptic.tick()
                                 onRequestShizuku()
@@ -1584,7 +1584,7 @@ private fun PermissionRow(
                     }
                 }
             } else {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = onAction,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)

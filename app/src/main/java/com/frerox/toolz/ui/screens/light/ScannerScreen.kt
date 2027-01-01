@@ -520,7 +520,7 @@ fun ResultCard(
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                     onClick = onCopy,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -531,7 +531,7 @@ fun ResultCard(
 
                 if (result.startsWith("http") || result.startsWith("www")) {
                     val finalUrl = if (!result.startsWith("http")) "https://$result" else result
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = {
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl)))
@@ -579,7 +579,7 @@ fun PermissionRequestView(onRequest: () -> Unit) {
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(32.dp))
-        Button(onClick = onRequest) {
+        com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onRequest) {
             Text(stringResource(R.string.st_ScannerScreen_1b2c))
         }
     }

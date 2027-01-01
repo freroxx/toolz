@@ -576,7 +576,7 @@ private fun VaultMainContent(
                             )
                         },
                     )
-                    TextButton(onClick = { viewModel.clearFilter() }) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { viewModel.clearFilter() }) {
                         Text(stringResource(R.string.st_PasswordVaultScreen_clear_filters), fontWeight = FontWeight.Bold)
                     }
                 }
@@ -2778,7 +2778,7 @@ fun AppPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.st_PasswordVaultScreen_m7n9), fontWeight = FontWeight.Bold)
             }
         },

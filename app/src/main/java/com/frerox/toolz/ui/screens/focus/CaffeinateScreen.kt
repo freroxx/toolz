@@ -144,7 +144,7 @@ fun CaffeinateScreen(
                 )
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         vibrationManager?.vibrateClick()
                         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -155,7 +155,7 @@ fun CaffeinateScreen(
                 }
             },
             dismissButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         vibrationManager?.vibrateClick()
                         onNavigateBack()
@@ -1082,7 +1082,7 @@ private fun PrimaryActionButton(
     onClick: () -> Unit
 ) {
     val active = isRunning || isAutoRunning
-    Button(
+    com.frerox.toolz.ui.components.ToolzExpressiveButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
@@ -1403,7 +1403,7 @@ private fun AutoCoffeeAppsBottomSheet(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             selectedPkgs = if (selectedPkgs.size == filteredApps.size) emptySet()
@@ -1528,7 +1528,7 @@ private fun AutoCoffeeAppsBottomSheet(
             }
 
             // Save Button
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = {
                     vibrationManager?.vibrateClick()
                     onSave(selectedPkgs)

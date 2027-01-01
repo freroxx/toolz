@@ -304,7 +304,7 @@ fun MagnifierScreen(
                                 color = onSurfaceVariantColor.copy(alpha = 0.7f),
                                 modifier = Modifier.padding(top = 16.dp, bottom = 32.dp)
                             )
-                            Button(
+                            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                                 onClick = { cameraPermissionState.launchPermissionRequest() },
                                 shape = RoundedCornerShape(24.dp),
                                 modifier = Modifier.fillMaxWidth().height(64.dp)

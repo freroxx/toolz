@@ -478,7 +478,7 @@ private fun FocusLockScreen(
 
             Spacer(Modifier.height(36.dp))
 
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = onExitToHome,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -500,7 +500,7 @@ private fun FocusLockScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            FilledTonalButton(
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                 onClick = onOpenFocusFlow,
                 modifier = Modifier
                     .fillMaxWidth()
