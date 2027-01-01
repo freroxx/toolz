@@ -38,8 +38,9 @@ fun PlaceholderScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = { Text(title) },
+                titleHorizontalAlignment = Alignment.Start,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(

@@ -382,7 +382,8 @@ fun NotificationVaultScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
+                titleHorizontalAlignment = Alignment.Start,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(
@@ -2320,7 +2321,7 @@ private fun NotificationSettingsSheet(
                                 color = scheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        com.frerox.toolz.ui.components.ExpressiveSwitch(
                             checked = state.settings.vaultEnabled,
                             onCheckedChange = { haptic.tick(); onToggleVault(it) },
                         )
@@ -2341,7 +2342,7 @@ private fun NotificationSettingsSheet(
                                 color = scheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        com.frerox.toolz.ui.components.ExpressiveSwitch(
                             checked = state.settings.privilegedEnabled,
                             onCheckedChange = { haptic.tick(); onTogglePrivileged(it) },
                         )

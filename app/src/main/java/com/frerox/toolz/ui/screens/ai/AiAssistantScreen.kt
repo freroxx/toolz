@@ -599,7 +599,7 @@ private fun AiTopBar(
 
     val titleColor by animateColorAsState(providerColor, tween(500), label = "titleColor")
 
-    CenterAlignedTopAppBar(
+    com.frerox.toolz.ui.components.ExpressiveTopAppBar(
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
             containerColor = Color.Transparent,
             scrolledContainerColor = AiDesign.surfaceColor().copy(alpha = 0.92f),

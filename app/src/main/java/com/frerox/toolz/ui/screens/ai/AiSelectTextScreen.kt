@@ -95,7 +95,7 @@ fun AiSelectTextScreen(
         containerColor = AiDesign.surfaceColor(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = {
                     Column {
                         Text(

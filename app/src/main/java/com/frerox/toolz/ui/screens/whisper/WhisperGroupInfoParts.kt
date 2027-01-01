@@ -701,10 +701,11 @@ internal fun GroupGalleryDialog(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.fillMaxSize()) {
-                TopAppBar(
+                com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                     title = {
                         Text(stringResource(R.string.st_Whisper_Groups_Gallery), fontWeight = FontWeight.Bold)
                     },
+                    titleHorizontalAlignment = Alignment.Start,
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Rounded.Close, contentDescription = GroupCd.close())
