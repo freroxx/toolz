@@ -70,15 +70,15 @@ fun NetworkConsoleView(
         return destructiveKeywords.any { lower.contains(it) } || lower.matches(Regex(".*\\b(rm\\s+-rf|mkfs|dd\\s+if=).*"))
     }
     pendingDestructive?.let { cmd ->
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { pendingDestructive = null },
             icon = { Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Confirm privileged command") },
             text = { Text("This looks destructive:\n\n$cmd", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)) },
             confirmButton = {
-                Button(onClick = { val c = pendingDestructive!!; pendingDestructive = null; vibrationManager?.vibrateClick(); onExecuteRawCommand(c) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Run anyway") }
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = { val c = pendingDestructive!!; pendingDestructive = null; vibrationManager?.vibrateClick(); onExecuteRawCommand(c) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Run anyway") }
             },
-            dismissButton = { TextButton(onClick = { pendingDestructive = null }) { Text("Cancel") } },
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { pendingDestructive = null }) { Text("Cancel") } },
             shape = RoundedCornerShape(24.dp)
         )
     }

@@ -303,7 +303,7 @@ fun WhisperDailyUpsComposer(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text(stringResource(R.string.st_Whisper_DailyUp_DiscardTitle)) },
             text = { Text(stringResource(R.string.st_Whisper_DailyUp_DiscardBody)) },

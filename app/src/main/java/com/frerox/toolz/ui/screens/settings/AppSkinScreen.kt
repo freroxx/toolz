@@ -258,12 +258,12 @@ fun AppSkinScreen(
     }
 
     if (showGraySuggestion) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showGraySuggestion = false },
             title = { Text(stringResource(R.string.st_SettingsScreen_a1b2), fontWeight = FontWeight.Black) },
             text = { Text(stringResource(R.string.st_SettingsScreen_c3d4)) },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         vibrationManager?.vibrateSuccess()
                         viewModel.setCustomPrimaryColor(0xFF1A1C1E.toInt())

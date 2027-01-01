@@ -3240,7 +3240,7 @@ fun CustomColorDialog(
     var hex    by remember { mutableStateOf("%06X".format(0xFFFFFF and initialColor)) }
     val haptic = rememberToolzHapticFeedback()
 
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape            = BouncyShape,
@@ -5336,15 +5336,15 @@ private fun TrashBottomSheet(
                 }
             }
             if (confirmEmpty) {
-                androidx.compose.material3.AlertDialog(
+                com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                     onDismissRequest = { confirmEmpty = false },
                     confirmButton = {
-                        androidx.compose.material3.TextButton(onClick = { confirmEmpty = false; onEmptyTrash() }) {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { confirmEmpty = false; onEmptyTrash() }) {
                             Text(stringResource(R.string.st_NotepadScreen_et49))
                         }
                     },
                     dismissButton = {
-                        androidx.compose.material3.TextButton(onClick = { confirmEmpty = false }) {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { confirmEmpty = false }) {
                             Text(stringResource(R.string.st_NotepadScreen_c31))
                         }
                     },
@@ -5354,15 +5354,15 @@ private fun TrashBottomSheet(
             }
             confirmDeleteId?.let { doomedId ->
                 deletedNotes.firstOrNull { it.id == doomedId }?.let { doomed ->
-                    androidx.compose.material3.AlertDialog(
+                    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                         onDismissRequest = { confirmDeleteId = null },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = { confirmDeleteId = null; onDeletePermanently(doomed) }) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { confirmDeleteId = null; onDeletePermanently(doomed) }) {
                                 Text(stringResource(R.string.st_NotepadScreen_d44))
                             }
                         },
                         dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = { confirmDeleteId = null }) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { confirmDeleteId = null }) {
                                 Text(stringResource(R.string.st_NotepadScreen_c31))
                             }
                         },

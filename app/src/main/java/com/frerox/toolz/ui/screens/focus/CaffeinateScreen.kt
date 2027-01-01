@@ -118,7 +118,7 @@ fun CaffeinateScreen(
 
     // Blocking Accessibility Permission Dialog
     if (!isAccessibilityEnabled) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { /* Blocking */ },
             icon = {
                 Icon(

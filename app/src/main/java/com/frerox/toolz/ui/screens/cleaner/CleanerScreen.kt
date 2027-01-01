@@ -180,7 +180,7 @@ fun CleanerScreen(
     if (showCleanConfirm) {
         val currentResults = scanState as? ScanState.Results
         val selBytes = currentResults?.selectedBytes ?: 0L
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showCleanConfirm = false },
             icon = { Icon(Icons.Rounded.DeleteSweep, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary) },
             title = { Text("Clean selected items?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) },

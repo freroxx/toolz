@@ -71,7 +71,7 @@ fun WhisperScreenshotBypassDialog(
 ) {
     var password by remember { mutableStateOf("") }
     
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = { if (!isVerifying) onDismiss() },
         title = { 
             Text(stringResource(R.string.st_Whisper_Bypass_Title), fontWeight = FontWeight.Bold) 

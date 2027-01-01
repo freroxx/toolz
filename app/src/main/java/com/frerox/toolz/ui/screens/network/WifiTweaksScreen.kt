@@ -536,7 +536,7 @@ internal fun OverviewTab(
         }
         }
         if (showQuickFixInfo) {
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { showQuickFixInfo = false },
                 icon = {
                     Surface(

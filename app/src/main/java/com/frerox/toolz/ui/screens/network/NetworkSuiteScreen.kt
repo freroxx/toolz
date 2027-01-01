@@ -589,15 +589,15 @@ fun NetworkSuiteScreen(
         }
     }
     if (uiState.showDisclaimer && !showPermissionOnboarding) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { },
             confirmButton = {
-                Button(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = {
                     vibrationManager?.vibrateClick()
                     tweaksVm.dismissDisclaimer()
                 }, shape = RoundedCornerShape(50)) { Text("Got it") }
             },
-            dismissButton = { TextButton(onClick = { tweaksVm.dismissDisclaimer() }) { Text("Skip") } },
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { tweaksVm.dismissDisclaimer() }) { Text("Skip") } },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.tertiary)
@@ -619,7 +619,7 @@ private fun PermissionOnboardingDialog(
     onGrant: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

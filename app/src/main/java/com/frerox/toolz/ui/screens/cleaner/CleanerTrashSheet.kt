@@ -60,7 +60,7 @@ fun CleanerTrashSheet(
     }
 
     if (showEmptyConfirm) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showEmptyConfirm = false },
             icon = { Icon(Icons.Rounded.DeleteSweep, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.error) },
             title = { Text("Empty Trash?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) },
@@ -91,7 +91,7 @@ fun CleanerTrashSheet(
     }
 
     if (showBatchDeleteConfirm) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
             icon = { Icon(Icons.Rounded.DeleteForever, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.error) },
             title = { Text("Delete ${selectedIds.size} items permanently?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) },
@@ -125,7 +125,7 @@ fun CleanerTrashSheet(
 
     itemToDeletePermanently?.let { item ->
         val filename = item.originalPath.substringAfterLast('/')
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { itemToDeletePermanently = null },
             icon = { Icon(Icons.Rounded.DeleteForever, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.error) },
             title = { Text("Delete permanently?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) },

@@ -2461,14 +2461,14 @@ fun ActionsStudioSheet(
     deleteCandidate?.let { actionToDelete ->
         val deletedMessage = stringResource(R.string.st_Actions_DeletedMessage, actionToDelete.title)
         val undoLabel = stringResource(R.string.st_TodoScreen_undo)
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { deleteCandidate = null },
             title = { Text(stringResource(R.string.st_Actions_DeleteQuestion, actionToDelete.title)) },
             text = {
                 Text(stringResource(R.string.st_Actions_DeleteBody))
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         deleteCandidate = null
                         onDeleteActionWithUndo(actionToDelete.id) {
@@ -2490,13 +2490,13 @@ fun ActionsStudioSheet(
                 ) { Text(stringResource(R.string.lw_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { deleteCandidate = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
             },
         )
     }
 
     if (showDiscardConfirm) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = {
                 showDiscardConfirm = false
                 scope.launch { studioSheetState.show() }

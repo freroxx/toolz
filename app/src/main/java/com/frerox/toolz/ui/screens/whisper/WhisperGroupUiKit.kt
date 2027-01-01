@@ -785,7 +785,7 @@ fun GroupConfirmDialog(
     onDismiss: () -> Unit,
     destructive: Boolean = false,
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         title = { Text(title, fontWeight = FontWeight.Bold) },

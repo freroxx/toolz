@@ -1656,16 +1656,16 @@ private fun ClearAllConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
         title = { Text("Reset everything?") },
         text = { Text("This clears your input, result, and password on this screen. Your saved history stays untouched.") },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text("Reset", color = MaterialTheme.colorScheme.error) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onConfirm) { Text("Reset", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text("Cancel") }
         },
         shape = RoundedCornerShape(28.dp)
     )

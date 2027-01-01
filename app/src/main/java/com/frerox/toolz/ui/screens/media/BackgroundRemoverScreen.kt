@@ -299,7 +299,7 @@ fun BackgroundRemoverScreen(
     }
 
     meteredAsk?.let { model ->
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { meteredAsk = null },
             icon = { Icon(Icons.Rounded.WarningAmber, null) },
             title = { Text(stringResource(R.string.st_BackgroundRemover_MeteredTitle)) },
@@ -331,19 +331,19 @@ fun BackgroundRemoverScreen(
     }
 
     proConsentAsk?.let { model ->
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { proConsentAsk = null },
             title = { Text(stringResource(R.string.st_BackgroundRemover_ProConsentTitle)) },
             text = { Text(stringResource(R.string.st_BackgroundRemover_ProConsentDesc)) },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     val target = proConsentAsk
                     proConsentAsk = null
                     if (target != null) startDownloadAfterConsent(target)
                 }) { Text(stringResource(R.string.st_BackgroundRemover_ProConsentAccept)) }
             },
             dismissButton = {
-                TextButton(onClick = { proConsentAsk = null }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { proConsentAsk = null }) {
                     Text(stringResource(R.string.st_Common_Cancel))
                 }
             },

@@ -439,7 +439,7 @@ internal fun ShizukuAccessDialog(
         else -> "Shizuku service offline"
     }
     // M3 Expressive — tonal icon, pill status, clear steps, 28dp, 50dp buttons
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

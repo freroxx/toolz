@@ -997,12 +997,12 @@ fun GroupImageViewer(bytes: ByteArray, onDismiss: () -> Unit, onMessage: (String
         // boundary — the user confirms explicitly, exactly like the 1:1
         // viewer. The saved bytes leave the device's protected sandbox.
         if (showSaveConfirm) {
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { showSaveConfirm = false },
                 title = { Text(stringResource(R.string.st_Whisper_SaveToGallery_Title)) },
                 text = { Text(stringResource(R.string.st_Whisper_SaveToGallery_Desc)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                         showSaveConfirm = false
                         saveScope.launch {
                             val ok = saveGroupImageToGallery(context, bytes)

@@ -149,10 +149,10 @@ fun PomodoroQuoteMarquee(
             parseQuote(currentQuote)
         }
 
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showDetails = false },
             confirmButton = {
-                TextButton(onClick = { showDetails = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showDetails = false }) {
                     Text("Close", color = activeColor)
                 }
             },

@@ -1765,7 +1765,7 @@ fun WhisperCredentialRevealedDialog(
 ) {
     val haptic = rememberToolzHapticFeedback()
 
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         icon = {

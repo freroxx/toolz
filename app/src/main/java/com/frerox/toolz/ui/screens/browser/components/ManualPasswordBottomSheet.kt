@@ -123,7 +123,7 @@ fun ManualPasswordBottomSheet(
     }
 
     if (passwordToView != null) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             modifier = Modifier.browserGlassDialog(glassBackdrop),
             containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
             else MaterialTheme.colorScheme.surfaceContainerHigh,

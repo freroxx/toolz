@@ -338,7 +338,7 @@ fun ToolzPdfScreen(
     }
 
     if (showRename && renamingFile != null) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showRename = false },
             title = { Text("Rename") },
             text = {
@@ -372,14 +372,14 @@ fun ToolzPdfScreen(
     }
 
     deletingFile?.let { file ->
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { deletingFile = null },
             title = { Text("Delete this PDF?") },
             text = {
                 Text("\"${file.displayTitle}\" will be permanently deleted.")
             },
             confirmButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         viewModel.deleteFile(file)
                         deletingFile = null

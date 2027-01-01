@@ -187,13 +187,13 @@ fun SearchScreen(
     }
 
     if (showClearHistoryDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
             icon   = { Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.error) },
             title  = { Text(stringResource(R.string.st_SearchScreen_c5h6)) },
             text   = { Text(stringResource(R.string.st_SearchScreen_a7s8), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = { viewModel.clearHistory(); showClearHistoryDialog = false },
                     colors  = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -249,13 +249,13 @@ fun SearchScreen(
     }
 
     if (showNextDnsWarning) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showNextDnsWarning = false },
             icon = { Icon(Icons.Rounded.NotificationImportant, null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(stringResource(R.string.st_SearchScreen_n5d6)) },
             text = { Text(stringResource(R.string.st_SearchScreen_t7p8)) },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         showNextDnsWarning = false
                         showDnsSheet = false
@@ -1516,13 +1516,13 @@ private fun HistoryScreen(
             HistoryClearTarget.PAGES -> "Clear visited pages?" to "All visited pages will be removed. Recent searches stay."
             else -> "Clear all history?" to "Recent searches and visited pages will all be removed. This cannot be undone."
         }
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { clearTarget = HistoryClearTarget.NONE },
             icon = { Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(title) },
             text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         when (clearTarget) {
                             HistoryClearTarget.SEARCHES -> onClearSearches()
@@ -2879,7 +2879,7 @@ private fun AllBookmarksSheet(
 
 @Composable
 private fun OnboardingDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Surface(modifier = Modifier.size(56.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
@@ -2919,7 +2919,7 @@ fun QuickLinkDialog(
     var title by remember { mutableStateOf(titleInitial) }
     var url   by remember { mutableStateOf(urlInitial) }
 
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title  = { Text(dialogTitle, fontWeight = FontWeight.SemiBold) },
         text   = {

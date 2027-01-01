@@ -530,7 +530,7 @@ fun WhisperDiagnosticsDialog(
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.st_Whisper_Diag_Title), fontWeight = FontWeight.Bold) },
         text = {

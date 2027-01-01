@@ -470,19 +470,19 @@ fun PurgeShotScreen(
         )
     }
     if (showClearConfirm) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showClearConfirm = false },
             shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Clear ${pending.size} queued?", fontWeight = FontWeight.Black) },
             text = { Text("Files stay — only timers are removed.") },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = { viewModel.clearAllPending(); showClearConfirm = false },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) { Text("Clear", fontWeight = FontWeight.Black) }
             },
-            dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") } }
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showClearConfirm = false }) { Text("Cancel") } }
         )
     }
 

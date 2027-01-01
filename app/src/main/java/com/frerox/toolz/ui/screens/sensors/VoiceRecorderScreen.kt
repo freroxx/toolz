@@ -742,7 +742,7 @@ private fun RecordingCard(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text(stringResource(R.string.st_VoiceRecorderScreen_d9r0)) },
             text = { Text(stringResource(R.string.st_VoiceRecorderScreen_confirm_delete, file.nameWithoutExtension)) },
@@ -757,14 +757,14 @@ private fun RecordingCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.st_VoiceRecorderScreen_c1a2)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.st_VoiceRecorderScreen_c1a2)) }
             },
             shape = SquircleShape
         )
     }
 
     if (showRenameDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showRenameDialog = false },
             title = { Text(stringResource(R.string.st_VoiceRecorderScreen_r3e5)) },
             text = {

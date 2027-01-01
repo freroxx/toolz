@@ -96,12 +96,12 @@ fun ColorPickerScreen(
     val colorHistory = viewModel.colorHistory
 
     if (showHelp) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showHelp = false },
             title = { Text(stringResource(R.string.st_ColorPickerScreen_help_title)) },
             text = { Text(stringResource(R.string.st_ColorPickerScreen_help_body)) },
             confirmButton = {
-                TextButton(onClick = { showHelp = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showHelp = false }) {
                     Text(stringResource(R.string.st_Common_Cancel))
                 }
             },

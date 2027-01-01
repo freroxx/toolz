@@ -1601,13 +1601,13 @@ fun WebViewScreen(
         }
 
         if (showClearDataDialog) {
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { showClearDataDialog = false },
                 icon = { Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.error) },
                 title = { Text("Clear browsing data?") },
                 text = { Text("This clears visited pages, cookies, cached files, form data, and the current tab's back/forward history.") },
                 confirmButton = {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = {
                             webView?.let { viewModel.clearBrowsingData(it) }
                             showClearDataDialog = false
@@ -1623,7 +1623,7 @@ fun WebViewScreen(
         // picks. Proceeding is an explicit, per-incident choice.
         pendingSslError?.let { sslErr ->
             val sslHost = safeHostFromUrl(sslErr.url ?: currentUrl)
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = {
                     pendingSslHandler?.cancel()
                     pendingSslError = null
@@ -1672,7 +1672,7 @@ fun WebViewScreen(
         pendingWebPermission?.let { request ->
             val needsCamera = PermissionRequest.RESOURCE_VIDEO_CAPTURE in request.resources
             val needsMic = PermissionRequest.RESOURCE_AUDIO_CAPTURE in request.resources
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = {
                     // Dismissing (outside tap or Back) denies this one request
                     // only. It must not persist a permanent DENY decision;
@@ -1738,7 +1738,7 @@ fun WebViewScreen(
 
         pendingGeolocationCallback?.let { callback ->
             val origin = pendingGeolocationOrigin.orEmpty()
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = {
                     // Dismissal denies this prompt once; only the explicit
                     // Block button persists a DENY decision.

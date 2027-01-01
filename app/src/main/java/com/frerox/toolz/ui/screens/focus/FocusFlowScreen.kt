@@ -724,7 +724,7 @@ fun FocusFlowScreen(
 
         appToRename?.let { app ->
             var nameInput by remember(app.packageName) { mutableStateOf(app.appName) }
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { appToRename = null },
                 containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape            = SquircleShape,
@@ -758,7 +758,7 @@ fun FocusFlowScreen(
         }
 
         if (showResetAllConfirm) {
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { showResetAllConfirm = false },
                 icon = { Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                 title = { Text(stringResource(R.string.st_FocusFlowScreen_1b2c)) },
@@ -2837,7 +2837,7 @@ fun FocusAppSettingsSheet(
     }
 
     if (showResetConfirm) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showResetConfirm = false },
             icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
             title = { Text(stringResource(R.string.st_FocusFlowScreen_s9t1)) },
@@ -3631,7 +3631,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
 
     if (showInstructionsDialog) {
         var textInput by remember(customInstructions) { mutableStateOf(customInstructions) }
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showInstructionsDialog = false },
             icon = { Icon(Icons.Rounded.Flag, contentDescription = null) },
             title = { Text("Focus goals") },

@@ -2560,7 +2560,7 @@ private fun CalculatorHistoryContent(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Clear history?") },
             text = {

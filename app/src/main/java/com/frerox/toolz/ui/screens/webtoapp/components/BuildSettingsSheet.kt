@@ -281,7 +281,7 @@ fun WebsiteCompatibilityDialog(
     report: WebsiteCompatibilityReport,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {

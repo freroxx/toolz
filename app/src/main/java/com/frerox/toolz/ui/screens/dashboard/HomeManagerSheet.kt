@@ -500,7 +500,7 @@ fun HomeManagerSheet(
         val destinations = localHomes.filter { it.id != homeToDelete.id }
         val chosenTarget = moveTargetHomeId?.takeIf { id -> destinations.any { it.id == id } }
             ?: destinations.firstOrNull()?.id
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { deleteDialogHome = null },
             title = { Text(stringResource(R.string.st_Homes_DeleteQuestion, homeToDelete.title)) },
             text = {

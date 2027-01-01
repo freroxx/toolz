@@ -356,19 +356,19 @@ fun CodeEditorDialog(
     }
 
     if (showUnsavedDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showUnsavedDialog = false },
             title = { Text("Unsaved Changes") },
             text = { Text("Save edits to $filePath before closing?") },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     onSave(filePath, draft)
                     showUnsavedDialog = false
                     onDismiss()
                 }) { Text("Save & Close") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     showUnsavedDialog = false
                     onDismiss()
                 }) { Text("Discard") }

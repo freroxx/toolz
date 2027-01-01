@@ -40,7 +40,7 @@ fun AutoClearDisclosure(
     onEnableService: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Cached, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp)) },
         title = { Text("Auto-clear internal caches?", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp), textAlign = TextAlign.Center) },

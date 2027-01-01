@@ -308,7 +308,7 @@ fun PasswordVaultScreen(
     }
 
     if (showExportWarning) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showExportWarning = false },
             shape = ExtraLargeExpressiveShape,
             icon = {
@@ -2317,7 +2317,7 @@ fun DeleteConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         shape = ExtraLargeExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2442,7 +2442,7 @@ fun AddPasswordDialog(
         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     )
 
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         shape = ExtraLargeExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2690,7 +2690,7 @@ fun AppPickerDialog(
         }
     }
 
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         shape = ExtraLargeExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

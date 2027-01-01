@@ -1786,7 +1786,7 @@ private fun StoryViewersSheet(
 
 @Composable
 private fun ConfirmDeleteDailyUpDialog(confirm: () -> Unit, dismiss: () -> Unit) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = dismiss,
         title = {
             Text(

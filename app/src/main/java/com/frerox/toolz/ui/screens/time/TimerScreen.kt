@@ -280,35 +280,35 @@ fun TimerScreen(
             // untouched (rollback), since nothing is staged until confirm.
             pendingPreset?.let { encoded ->
                 val (ph, pm, ps) = decodeHms(encoded)
-                AlertDialog(
+                com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                     onDismissRequest = { pendingPreset = null },
                     title = { Text("Start a new timer?") },
                     text = { Text("A timer is paused at ${formatTimerTime(state.remainingTime)}. Start a new ${formatHms(ph, pm, ps)} timer instead?") },
                     confirmButton = {
-                        TextButton(onClick = {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                             viewModel.setTimer(ph, pm, ps, true)
                             pendingPreset = null
                         }) { Text("Start") }
                     },
                     dismissButton = {
-                        TextButton(onClick = { pendingPreset = null }) { Text(stringResource(R.string.st_TimerScreen_q3r4)) }
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { pendingPreset = null }) { Text(stringResource(R.string.st_TimerScreen_q3r4)) }
                     },
                 )
             }
             pendingStaging?.let { encoded ->
                 val (sh, sm, ss) = decodeHms(encoded)
-                AlertDialog(
+                com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                     onDismissRequest = { pendingStaging = null },
                     title = { Text("Start a new timer?") },
                     text = { Text("A timer is paused at ${formatTimerTime(state.remainingTime)}. Start a new ${formatHms(sh, sm, ss)} timer instead?") },
                     confirmButton = {
-                        TextButton(onClick = {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                             viewModel.onTimeSelectedChange(sh, sm, ss, true)
                             pendingStaging = null
                         }) { Text("Start") }
                     },
                     dismissButton = {
-                        TextButton(onClick = { pendingStaging = null }) { Text(stringResource(R.string.st_TimerScreen_q3r4)) }
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { pendingStaging = null }) { Text(stringResource(R.string.st_TimerScreen_q3r4)) }
                     },
                 )
             }
@@ -942,7 +942,7 @@ private fun CustomDurationDialog(
         focusRequester.requestFocus()
     }
 
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(stringResource(R.string.st_TimerScreen_e1f2), fontWeight = FontWeight.Bold)

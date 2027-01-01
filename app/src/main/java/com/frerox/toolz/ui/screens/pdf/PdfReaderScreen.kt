@@ -580,18 +580,18 @@ fun PdfReaderScreen(
     }
 
     if (showFullscreenTip) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showFullscreenTip = false },
             icon = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
             title = { Text("Did you know?") },
             text = { Text("Double-tap to enter or exit fullscreen mode.") },
             confirmButton = {
-                TextButton(onClick = { showFullscreenTip = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showFullscreenTip = false }) {
                     Text("Continue")
                 }
             },
             dismissButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         viewModel.dismissFullscreenTip()
                         showFullscreenTip = false

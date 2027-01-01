@@ -755,7 +755,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = hiltViewModel()) {
 
         // Batch delete confirmation dialog
         if (showBatchDeleteConfirmation) {
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { showBatchDeleteConfirmation = false },
                 shape = MediumExpressiveShape,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

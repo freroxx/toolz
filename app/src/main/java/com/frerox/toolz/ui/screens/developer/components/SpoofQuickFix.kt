@@ -117,7 +117,7 @@ fun SpoofQuickFixDialog(
     onDisable: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(

@@ -1398,7 +1398,7 @@ fun ForgeWizardContent(
     }
 
     if (showNewFileDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showNewFileDialog = false },
             title = { Text("Create Workspace File") },
             text = {
@@ -1410,17 +1410,17 @@ fun ForgeWizardContent(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     viewModel.createWorkspaceFile(newFileName)
                     showNewFileDialog = false
                 }) { Text("Create") }
             },
-            dismissButton = { TextButton(onClick = { showNewFileDialog = false }) { Text("Cancel") } },
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showNewFileDialog = false }) { Text("Cancel") } },
         )
     }
 
     if (showResetDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text("Reset to Defaults") },
             text = {
@@ -1436,17 +1436,17 @@ fun ForgeWizardContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     viewModel.applyPresetMode(selectedResetMode)
                     showResetDialog = false
                 }) { Text("Reset") }
             },
-            dismissButton = { TextButton(onClick = { showResetDialog = false }) { Text("Cancel") } },
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showResetDialog = false }) { Text("Cancel") } },
         )
     }
 
     if (showCreateReleaseDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showCreateReleaseDialog = false; pendingCreateBackupUri = null },
             title = { Text("Generate Release Keystore (.p12)") },
             text = {
@@ -1509,7 +1509,7 @@ fun ForgeWizardContent(
     }
 
     if (showReleaseImportDialog && pendingReleaseImportUri != null) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showReleaseImportDialog = false; pendingReleaseImportUri = null },
             title = { Text("Import Release Keystore (.p12)") },
             text = {
@@ -1641,7 +1641,7 @@ private fun ColorSwatchRow(
     }
 
     if (showHexDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showHexDialog = false },
             title = { Text("Custom Hex Color") },
             text = {
@@ -1675,7 +1675,7 @@ private fun PasswordPromptDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

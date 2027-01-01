@@ -70,12 +70,12 @@ fun TabManagementScreen(
     }
 
     if (showCloseAllDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showCloseAllDialog = false },
             title = { Text("Close all ${if (showPrivateTabs) "private " else ""}tabs?") },
             text = { Text("This will close all ${visibleTabs.size} open tabs.") },
             confirmButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         showCloseAllDialog = false
                         val idsToClose = visibleTabs.map { it.id }.toSet()

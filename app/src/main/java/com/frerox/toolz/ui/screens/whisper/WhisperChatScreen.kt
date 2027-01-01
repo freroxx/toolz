@@ -866,19 +866,19 @@ fun WhisperChatScreen(
 
     // Delete-for-everyone is irreversible and affects the partner too — confirm first.
     pendingDeleteForEveryone?.let { msg ->
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { pendingDeleteForEveryone = null },
             title = { Text(stringResource(R.string.st_Whisper_DeleteForEveryoneTitle)) },
             text = { Text(stringResource(R.string.st_Whisper_DeleteForEveryoneDesc)) },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     pendingDeleteForEveryone = null
                     viewModel.deleteMessageForEveryone(msg)
                 }) {
                     Text(stringResource(R.string.st_Whisper_Delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { pendingDeleteForEveryone = null }) { Text(stringResource(R.string.st_Whisper_Cancel)) } }
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { pendingDeleteForEveryone = null }) { Text(stringResource(R.string.st_Whisper_Cancel)) } }
         )
     }
 
@@ -1608,20 +1608,20 @@ private fun ImageExpirySheet(onDismiss: () -> Unit, onSelect: (Long?) -> Unit) {
 
 @Composable
 private fun MuteOptionsDialog(onDismiss: () -> Unit, onSelectDuration: (Long) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.st_Whisper_Mute)) }, text = { Column {
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.st_Whisper_Mute)) }, text = { Column {
         listOf(Pair(stringResource(R.string.st_Whisper_Mute_1h), 3600000L), Pair(stringResource(R.string.st_Whisper_Mute_8h), 28800000L), Pair(stringResource(R.string.st_Whisper_Mute_1w), 604800000L), Pair(stringResource(R.string.st_Whisper_Mute_Forever), Long.MAX_VALUE)).forEach { (l, d) ->
             ListItem(modifier = Modifier.clickable { onSelectDuration(d) }) {
                 Text(l)
             }
         }
-    }}, confirmButton = {}, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Whisper_Cancel)) } })
+    }}, confirmButton = {}, dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Whisper_Cancel)) } })
 }
 
 @Composable
 private fun BlockConfirmDialog(partnerName: String, onDismiss: () -> Unit, onConfirmBlock: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.st_Whisper_BlockConfirmTitle, partnerName)) }, text = { Text(stringResource(R.string.st_Whisper_BlockConfirmDesc)) },
-        confirmButton = { TextButton(onClick = onConfirmBlock) { Text(stringResource(R.string.st_Whisper_Block), color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Whisper_Cancel)) } })
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.st_Whisper_BlockConfirmTitle, partnerName)) }, text = { Text(stringResource(R.string.st_Whisper_BlockConfirmDesc)) },
+        confirmButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onConfirmBlock) { Text(stringResource(R.string.st_Whisper_Block), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Whisper_Cancel)) } })
 }
 
 @Composable
@@ -1638,7 +1638,7 @@ private fun KeyVerifyDialog(
     // manual compare path.
     onScanQr: (() -> Unit)? = null,
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             dismissOnBackPress = false,
@@ -2861,14 +2861,14 @@ private fun WhisperFullScreenImageViewer(
     // S-3 FIX: save-to-gallery warning — the image leaves the E2EE boundary, so the
     // user must confirm explicitly.
     if (showSaveToGalleryConfirm) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showSaveToGalleryConfirm = false },
             title = { Text(stringResource(R.string.st_Whisper_SaveToGallery_Title)) },
             text = {
                 Text(stringResource(R.string.st_Whisper_SaveToGallery_Desc))
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     showSaveToGalleryConfirm = false
                     scope.launch {
                         val saved = saveImageToGallery(context, imageBytes, mimeType)

@@ -190,7 +190,7 @@ internal fun WhisperVerifyQrDialog(
         }
     }
 
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         icon = {
@@ -452,7 +452,7 @@ internal fun WhisperQrScanDialog(
     }
 
     if (showMismatchWarning.value) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             // Sticky like KeyVerifyDialog: an impersonation alarm must be acknowledged
             // explicitly via Close, not dismissed by an accidental outside tap.
             onDismissRequest = {},

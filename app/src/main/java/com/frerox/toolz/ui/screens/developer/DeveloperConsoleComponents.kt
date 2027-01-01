@@ -132,7 +132,7 @@ fun DevConfirmDialog(
     destructive: Boolean = false,
     icon: ImageVector = Icons.Rounded.Warning,
 ) {
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(

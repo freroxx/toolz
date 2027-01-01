@@ -459,7 +459,7 @@ fun WhisperMainScreen(
     // Clear-history confirmation (destructive and permanent)
     convoPendingClear?.let { convo ->
         val clearedMsg = stringResource(R.string.st_Whisper_ChatHistoryCleared)
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { convoPendingClear = null },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -500,7 +500,7 @@ fun WhisperMainScreen(
     // Unfriend confirmation (removes the friend permanently)
     pendingUnfriend?.let { friend ->
         val unfriendedMsg = stringResource(R.string.st_Whisper_RemovedFriend)
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { pendingUnfriend = null },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -540,7 +540,7 @@ fun WhisperMainScreen(
 
     // Remove-profile-photo confirmation (deletes the avatar permanently)
     if (pendingRemovePhoto) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { pendingRemovePhoto = false },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -580,7 +580,7 @@ fun WhisperMainScreen(
     // Hide-chat confirmation (hides the conversation locally, non-destructive)
     pendingHideChat?.let { convo ->
         val hiddenMsg = stringResource(R.string.st_Whisper_ChatHidden)
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { pendingHideChat = null },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -723,7 +723,7 @@ fun WhisperMainScreen(
 
     // Material 3 Expressive Unsaved Profile Changes Dialog
     if (showUnsavedChangesDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = {
                 showUnsavedChangesDialog = false
                 pendingTabSwitchIndex = null
@@ -794,7 +794,7 @@ fun WhisperMainScreen(
 
     // Whisper Beta Warning Dialog
     if (betaWarningShown == false) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { viewModel.markBetaWarningAsShown() },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -2442,7 +2442,7 @@ fun HomeGridPage(
         }
 
         renamingSection?.let { sec ->
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { renamingSection = null },
                 title = { Text(stringResource(R.string.st_Grid_RenameSection)) },
                 text = {
@@ -2462,13 +2462,13 @@ fun HomeGridPage(
                     ) { Text(stringResource(R.string.lw_save)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { renamingSection = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { renamingSection = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
                 },
             )
         }
 
         deletingSection?.let { (sec, count) ->
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { deletingSection = null },
                 title = { Text(stringResource(R.string.st_Grid_DeleteSectionQuestion)) },
                 text = {
@@ -2484,13 +2484,13 @@ fun HomeGridPage(
                     ) { Text(stringResource(R.string.lw_delete), color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { deletingSection = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { deletingSection = null }) { Text(stringResource(R.string.st_Common_Cancel)) }
                 },
             )
         }
 
         if (creatingSection) {
-            AlertDialog(
+            com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { creatingSection = false },
                 title = { Text(stringResource(R.string.st_Grid_NewSection)) },
                 text = {

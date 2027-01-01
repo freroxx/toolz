@@ -280,7 +280,7 @@ fun SettingsScreen(
 
 
     if (showResetDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(R.string.st_SettingsScreen_i9j0), fontWeight = FontWeight.Black, letterSpacing = 1.sp) },
             text = {
@@ -331,14 +331,14 @@ fun SettingsScreen(
     }
 
     if (showDevWarningDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showDevWarningDialog = false },
             title = { Text(stringResource(R.string.st_Settings_DevDialog_Title), fontWeight = FontWeight.Bold) },
             text = {
                 Text(stringResource(R.string.st_Settings_DevDialog_Body))
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         vibrationManager?.vibrateLongClick()
                         showDevWarningDialog = false
@@ -1649,7 +1649,7 @@ fun SettingsScreen(
                     }
 
                     if (showCriticalNewsInfo) {
-                        androidx.compose.material3.AlertDialog(
+                        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                             onDismissRequest = { showCriticalNewsInfo = false },
                             title = { androidx.compose.material3.Text(stringResource(R.string.st_News_settings_dialog_title)) },
                             text = {

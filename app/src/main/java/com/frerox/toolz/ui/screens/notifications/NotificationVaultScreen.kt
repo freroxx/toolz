@@ -899,12 +899,12 @@ fun NotificationVaultScreen(
     }
 
     if (showClearDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text("Clear unpinned notifications?") },
             text = { Text("Unpinned notifications will move to Trash. Pinned items stay untouched.") },
             confirmButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         showClearDialog = false
                         viewModel.clearAll()
@@ -914,18 +914,18 @@ fun NotificationVaultScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
             },
         )
     }
 
     if (showEmptyTrashDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showEmptyTrashDialog = false },
             title = { Text("Empty trash?") },
             text = { Text("All trashed notifications will be permanently deleted.") },
             confirmButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         showEmptyTrashDialog = false
                         viewModel.emptyTrash()
@@ -935,18 +935,18 @@ fun NotificationVaultScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEmptyTrashDialog = false }) { Text("Cancel") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showEmptyTrashDialog = false }) { Text("Cancel") }
             },
         )
     }
 
     if (showDeleteForeverDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showDeleteForeverDialog = false },
             title = { Text("Delete ${state.selection.size} permanently?") },
             text = { Text("This cannot be undone.") },
             confirmButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         showDeleteForeverDialog = false
                         viewModel.deleteSelectedForever()
@@ -964,12 +964,12 @@ fun NotificationVaultScreen(
     pendingDeleteForeverId?.let { id ->
         val entry = state.trashed.firstOrNull { it.id == id }
             ?: state.entries.firstOrNull { it.id == id }
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { pendingDeleteForeverId = null },
             title = { Text("Delete notification permanently?") },
             text = { Text("This notification will be removed forever.") },
             confirmButton = {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         pendingDeleteForeverId = null
                         if (entry != null) viewModel.deleteForever(entry)

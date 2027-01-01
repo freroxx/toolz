@@ -893,7 +893,7 @@ internal fun ProfileTab(
 
     // AUBUP Info Dialog
     if (showAubupInfoDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showAubupInfoDialog = false },
             shape = RoundedCornerShape(28.dp),
             icon = {
@@ -943,7 +943,7 @@ internal fun ProfileTab(
         val codeMismatchMsg = stringResource(R.string.st_Whisper_Aubup_CodeMismatch)
         val canSubmit = assessment.valid && whisperCode == confirmWhisperCode && !isCreating
 
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { if (!isCreating) showCreateAccessFileDialog = false },
             shape = RoundedCornerShape(28.dp),
             icon = {
@@ -1132,7 +1132,7 @@ internal fun ProfileTab(
 
     // Rotate Key Dialog
     if (showRotateKeyDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { if (!isRotatingKey) showRotateKeyDialog = false },
             shape = RoundedCornerShape(28.dp),
             icon = {
@@ -1261,7 +1261,7 @@ internal fun ProfileTab(
 
     // Material 3 Expressive Logout Confirmation Dialog
     if (showLogoutDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             shape = RoundedCornerShape(32.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1313,7 +1313,7 @@ internal fun ProfileTab(
         LaunchedEffect(uiState.error) {
             if (uiState.error != null) isDeletingAccount = false
         }
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { if (!isDeletingAccount) showDeleteAccountDialog = false },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1406,7 +1406,7 @@ internal fun ProfileTab(
 
     // Whisper Discovery Warning Dialog
     if (showDiscoveryWarningDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showDiscoveryWarningDialog = false },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1665,7 +1665,7 @@ private fun DisconnectDeviceDialog(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(28.dp),
         icon = {

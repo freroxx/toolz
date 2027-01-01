@@ -855,7 +855,7 @@ fun CalendarSettingsSheet(
     }
 
     if (showClearAllDialog) {
-        AlertDialog(
+        com.frerox.toolz.ui.components.ExpressiveAlertDialog(
             onDismissRequest = { showClearAllDialog = false },
             shape = MediumExpressiveShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
