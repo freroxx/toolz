@@ -602,7 +602,7 @@ private fun AiTopBar(
     com.frerox.toolz.ui.components.ExpressiveTopAppBar(
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
             containerColor = Color.Transparent,
-            scrolledContainerColor = AiDesign.surfaceColor().copy(alpha = 0.92f),
+            scrolledContainerColor = Color.Transparent,
         ),
         title = {
             Column(

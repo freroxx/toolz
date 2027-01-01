@@ -980,7 +980,7 @@ private fun CalendarTopBar(
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor         = Color.Transparent,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+            scrolledContainerColor = Color.Transparent
         )
     )
 }

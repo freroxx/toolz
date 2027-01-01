@@ -60,7 +60,7 @@ fun ExpressiveTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(
         containerColor = Color.Transparent,
-        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(0.95f),
+        scrolledContainerColor = Color.Transparent,
     ),
     scrollBehavior: TopAppBarScrollBehavior? = null,
     largeFlexible: Boolean = false,
@@ -69,9 +69,9 @@ fun ExpressiveTopAppBar(
     // No liquid glass on the top app bar, by design: it is a full-width,
     // always-on surface that re-records its backdrop layer on every scroll
     // frame, and the refraction band smears scrolling content under the
-    // title. The bar stays standard M3 (transparent at rest, solid scrolled
-    // container) while glass remains on the floating/interactive elements
-    // where it reads as an accent instead of a page-wide frost.
+    // title. The bar stays transparent against the Toolz background with a
+    // subtle hairline divider when scrolled, while glass remains on the
+    // floating/interactive elements where it reads as an accent.
     val performanceMode = LocalPerformanceMode.current
     val collapsedFraction = scrollBehavior?.state?.collapsedFraction?.coerceIn(0f, 1f) ?: 0f
     val overlappedFraction = scrollBehavior?.state?.overlappedFraction?.coerceIn(0f, 1f) ?: 0f
@@ -174,7 +174,7 @@ fun ExpressiveTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(
         containerColor = Color.Transparent,
-        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(0.95f),
+        scrolledContainerColor = Color.Transparent,
     ),
     scrollBehavior: TopAppBarScrollBehavior? = null,
     largeFlexible: Boolean = false,
