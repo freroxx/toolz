@@ -508,11 +508,11 @@ private fun VaultMainContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
+                com.frerox.toolz.ui.components.ExpressiveCard(
                     modifier = Modifier.weight(1f),
                     shape = ExtraLargeExpressiveShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 0.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    compactGlass = true,
                 ) {
                     ExpressiveSearchField(
                         query = searchQuery,
@@ -1117,9 +1117,10 @@ private fun VaultSkeletonList() {
         modifier = Modifier.padding(top = 8.dp),
     ) {
         repeat(5) {
-            Surface(
+            com.frerox.toolz.ui.components.ExpressiveCard(
                 shape = SquircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha),
+                compactGlass = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(96.dp),

@@ -829,10 +829,9 @@ private fun MyDeviceHero(
     val performanceMode = LocalPerformanceMode.current
     val ownSpec = state.ownSpec
     val local = state.local
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
@@ -1013,10 +1012,10 @@ private fun MyDeviceHero(
 
 @Composable
 private fun HeroSkeleton(alpha: Float = 1f) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
@@ -1040,10 +1039,10 @@ private fun HeroSkeleton(alpha: Float = 1f) {
 
 @Composable
 private fun SkeletonSheet(alpha: Float = 1f) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1075,10 +1074,10 @@ private fun SectionSheet(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {

@@ -1621,11 +1621,10 @@ private fun DayPreviewPanel(
     onTaskToggle: (TaskEntry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         modifier       = modifier.fillMaxWidth(),
-        color          = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape          = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        tonalElevation = 2.dp
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Drag handle
@@ -2017,10 +2016,11 @@ private fun CompactTaskItem(
     task: TaskEntry,
     onToggle: (TaskEntry) -> Unit = {},
 ) {
-    Surface(
-        color    = MaterialTheme.colorScheme.surfaceContainer,
-        shape    = SmallExpressiveShape,
-        modifier = Modifier
+    com.frerox.toolz.ui.components.ExpressiveCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        shape          = SmallExpressiveShape,
+        compactGlass   = true,
+        modifier       = Modifier
             .fillMaxWidth()
             .semantics { contentDescription = "Task ${task.title}" }
     ) {

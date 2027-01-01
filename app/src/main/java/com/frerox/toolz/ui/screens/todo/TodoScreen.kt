@@ -1075,26 +1075,20 @@ private fun TaskCardSurface(
         label = "sessionBorderAlpha"
     )
 
-    Surface(
+    ExpressiveCard(
+        onClick = onCardClick,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(SquircleShape)
             .then(
                 if (isSessionTask) Modifier.border(
                     width = 1.5.dp,
                     color = MaterialTheme.colorScheme.tertiary.copy(alpha = sessionBorderAlpha),
                     shape = SquircleShape
                 ) else Modifier
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onCardClick
             ),
         shape = SquircleShape,
-        color = cardColor,
-        tonalElevation = if (performanceMode) 0.dp else if (isSessionTask) 4.dp else 1.dp,
-        shadowElevation = if (performanceMode) 0.dp else if (isSessionTask) 3.dp else 0.5.dp
+        containerColor = cardColor,
+        compactGlass = true,
     ) {
         Column(modifier = Modifier.animateContentSize(spring(dampingRatio = 0.65f))) {
             // ── Priority stripe ───────────────────────────────────────────────
@@ -1458,18 +1452,12 @@ private fun CompletedTaskCard(
         enableDismissFromStartToEnd = false,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(SmallExpressiveShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onCardClick
-                ),
+        ExpressiveCard(
+            onClick = onCardClick,
+            modifier = Modifier.fillMaxWidth(),
             shape = SmallExpressiveShape,
-            color = MaterialTheme.colorScheme.surfaceColorAtElevation(0.5.dp).copy(alpha = 0.6f),
-            tonalElevation = 0.dp
+            containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(0.5.dp).copy(alpha = 0.72f),
+            compactGlass = true,
         ) {
             Row(
                 modifier = Modifier

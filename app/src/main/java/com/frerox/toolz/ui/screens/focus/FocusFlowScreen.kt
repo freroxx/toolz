@@ -791,11 +791,12 @@ fun FocusFlowScreen(
 
 @Composable
 private fun PermissionBanner(canDrawOverlays: Boolean, onResolveClick: () -> Unit) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         onClick = onResolveClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        compactGlass = true,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
@@ -841,11 +842,12 @@ private fun PermissionBanner(canDrawOverlays: Boolean, onResolveClick: () -> Uni
 
 @Composable
 private fun UsagePermissionBanner(onGrantClick: () -> Unit) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         onClick = onGrantClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        compactGlass = true,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
@@ -895,10 +897,11 @@ fun MetricCard(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         modifier = modifier,
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
     ) {
         Column(
             modifier = Modifier
@@ -992,7 +995,7 @@ fun FocusSessionHeader(
 
     val interactionSource = remember { MutableInteractionSource() }
 
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         modifier = Modifier
             .fillMaxWidth()
             .expressiveMorphing(interactionSource)
@@ -1583,10 +1586,11 @@ fun DailyBreakdownCard(
     val distractionFraction = if (totalTime > 0) distractionTime.toFloat() / totalTime else 0f
     val otherFraction = if (totalTime > 0) otherTime.toFloat() / totalTime else 0f
 
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
@@ -1653,17 +1657,16 @@ private fun ActiveLimitsSection(
             val progress = if (limitMs > 0L) (usedMs.toFloat() / limitMs.toFloat()).coerceIn(0f, 1f) else 0f
             val isOver = app.isLimitEnabled && limitMs > 0L && usedMs >= limitMs
 
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onAppClick(app) },
+            com.frerox.toolz.ui.components.ExpressiveCard(
+                onClick = { onAppClick(app) },
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = if (isOver && !app.isSnoozed) {
-                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                containerColor = if (isOver && !app.isSnoozed) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerLow
                 },
+                compactGlass = true,
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Row(
@@ -1767,10 +1770,11 @@ private fun AnimatedSegmentedToggle(
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         modifier = modifier.height(height),
         shape = CapsuleShape,
-        color = containerColor,
+        containerColor = containerColor,
+        compactGlass = true,
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -2469,10 +2473,11 @@ private fun WeeklyStatPill(
     value: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+        compactGlass = true,
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
@@ -2693,10 +2698,11 @@ fun FocusAppSettingsSheet(
 
             if (!isToolzApp) {
                 if (app.limitMillis != null && app.limitMillis > 0L) {
-                    Surface(
+                    com.frerox.toolz.ui.components.ExpressiveCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = SquircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        compactGlass = true,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

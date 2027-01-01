@@ -2934,13 +2934,12 @@ private fun AttachmentRow(
     onOpen: () -> Unit,
 ) {
     val isImage = attachment.mimeType?.startsWith("image/") == true
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
+        onClick = onOpen,
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onOpen),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        compactGlass = true,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(start = 10.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
@@ -3155,9 +3154,10 @@ private fun OnboardingSheet(
 
 @Composable
 private fun OnboardingStep(number: Int, title: String, body: String, shape: Shape) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        compactGlass = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -3427,11 +3427,12 @@ private fun SettingSwitchRow(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         onClick = { onCheckedChange(!checked) },
         enabled = enabled,
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        compactGlass = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -3519,9 +3520,10 @@ private fun StepperRow(
     canIncrease: Boolean = true,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        compactGlass = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -3621,9 +3623,10 @@ private fun StatusSheet(
             StatusBanner(status)
 
             SectionTitle(stringResource(R.string.st_ClipboardScreen_status_section_access))
-            Surface(
+            com.frerox.toolz.ui.components.ExpressiveCard(
                 shape = RoundedCornerShape(OuterRadius),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                compactGlass = true,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -3677,9 +3680,10 @@ private fun StatusSheet(
             }
 
             SectionTitle(stringResource(R.string.st_ClipboardScreen_status_section_storage))
-            Surface(
+            com.frerox.toolz.ui.components.ExpressiveCard(
                 shape = RoundedCornerShape(OuterRadius),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                compactGlass = true,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -3717,9 +3721,10 @@ private fun StatusSheet(
             }
 
             SectionTitle(stringResource(R.string.st_ClipboardScreen_purgeshot_section))
-            Surface(
+            com.frerox.toolz.ui.components.ExpressiveCard(
                 shape = RoundedCornerShape(OuterRadius),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                compactGlass = true,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(

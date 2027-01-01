@@ -3026,22 +3026,21 @@ private fun RecentCard(
     // Same tile as the compact grid tiles: neutral surface, a bare
     // full-colour glyph sized from the tile width. Label shows only
     // when tool labels are enabled.
-    Surface(
+    com.frerox.toolz.ui.components.ExpressiveCard(
+        onClick = { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
+        onLongClick = onLongClick?.let { longClick ->
+            { vibrationManager?.vibrateLongClick(); longClick() }
+        },
         modifier = Modifier
             .fillMaxWidth()
             // Icon-only tiles (labels off) need one merged, labelled node:
             // the icon description alone leaves the click target anonymous.
             .semantics(mergeDescendants = true) {
                 if (!showToolLabels) contentDescription = title
-            }
-            .bouncyClick(
-                haptic = false,
-                onLongClick = onLongClick?.let { longClick ->
-                    { vibrationManager?.vibrateLongClick(); longClick() }
-                },
-            ) { vibrationManager?.vibrateClick(); onNavigate(tool.route) },
+            },
         shape = DashShape.Tile,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
     ) {
       Box(modifier = Modifier.fillMaxWidth()) {
         // Width is definite (weighted row slot) while height wraps content,

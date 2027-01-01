@@ -552,10 +552,11 @@ fun QuickActionChip(label: String, icon: ImageVector, onClick: () -> Unit) {
 fun RandomSection(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SectionHeader(title = title, icon = icon)
-        Surface(
+        com.frerox.toolz.ui.components.ExpressiveCard(
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f))
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)),
+            compactGlass = true,
         ) {
             Column(modifier = Modifier.padding(24.dp)) { content() }
         }
