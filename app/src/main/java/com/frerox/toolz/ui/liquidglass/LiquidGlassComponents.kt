@@ -257,6 +257,7 @@ fun LiquidGlassDialogContainer(
     backdrop: GlassScope?,
     modifier: Modifier = Modifier,
     shape: CornerBasedShape = RoundedCornerShape(28.dp),
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val config = LocalLiquidGlassConfig.current
@@ -267,7 +268,7 @@ fun LiquidGlassDialogContainer(
         Surface(
             modifier = modifier,
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = containerColor,
             tonalElevation = 6.dp,
         ) {
             Column(content = content)
@@ -279,11 +280,11 @@ fun LiquidGlassDialogContainer(
         modifier = modifier
             .materialGlassSurface(
                 shape = shape,
-                tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+                tint = containerColor.copy(alpha = 0.90f),
                 backgroundSource = null,
                 rimStrength = 0.48f,
                 bevelScale = 0.85f,
-                fallbackBackingColor = MaterialTheme.colorScheme.surfaceContainer,
+                fallbackBackingColor = containerColor,
             )
             .clip(shape),
         content = content,

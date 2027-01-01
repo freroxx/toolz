@@ -78,7 +78,12 @@ fun ExpressiveAlertDialog(
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
-    shape: RoundedCornerShape = RoundedCornerShape(28.dp),
+    shape: androidx.compose.foundation.shape.CornerBasedShape = RoundedCornerShape(28.dp),
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    iconContentColor: Color = MaterialTheme.colorScheme.secondary,
+    titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tonalElevation: androidx.compose.ui.unit.Dp = 6.dp,
     properties: DialogProperties = DialogProperties(),
 ) {
     val backdrop = LocalLiquidGlassBackdrop.current
@@ -90,6 +95,7 @@ fun ExpressiveAlertDialog(
             backdrop = backdrop,
             modifier = modifier.fillMaxWidth(),
             shape = shape,
+            containerColor = containerColor,
         ) {
             Column(
                 modifier = Modifier
@@ -103,7 +109,7 @@ fun ExpressiveAlertDialog(
                             .padding(bottom = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.secondary) {
+                        CompositionLocalProvider(LocalContentColor provides iconContentColor) {
                             icon()
                         }
                     }
@@ -114,7 +120,7 @@ fun ExpressiveAlertDialog(
                             .fillMaxWidth()
                             .padding(bottom = if (text != null) 12.dp else 20.dp),
                     ) {
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                        CompositionLocalProvider(LocalContentColor provides titleContentColor) {
                             androidx.compose.material3.ProvideTextStyle(
                                 MaterialTheme.typography.headlineSmallEmphasized,
                             ) {
@@ -129,7 +135,7 @@ fun ExpressiveAlertDialog(
                             .fillMaxWidth()
                             .padding(bottom = 22.dp),
                     ) {
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                        CompositionLocalProvider(LocalContentColor provides textContentColor) {
                             androidx.compose.material3.ProvideTextStyle(
                                 MaterialTheme.typography.bodyMedium,
                             ) {
@@ -436,10 +442,11 @@ fun ToolzExpressiveFab(
     shape: Shape = FloatingActionButtonDefaults.shape,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     contentColor: Color = contentColorFor(containerColor),
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable () -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    val interactionSource = remember { MutableInteractionSource() }
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val glassActive = LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !LocalLiquidGlassConfig.current.performanceMode
@@ -451,7 +458,7 @@ fun ToolzExpressiveFab(
             }
         },
         modifier = modifier
-            .expressivePressScale(interactionSource, enabled)
+            .expressivePressScale(resolvedInteractionSource, enabled)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
@@ -466,7 +473,7 @@ fun ToolzExpressiveFab(
         shape = shape,
         containerColor = if (glassActive) Color.Transparent else containerColor,
         contentColor = contentColor,
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
         content = content,
     )
 }
