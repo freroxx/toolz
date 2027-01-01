@@ -1282,7 +1282,7 @@ fun WebViewScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
+                                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                                         onClick = {
                                             val target = pageErrorUrl ?: currentUrl
                                             pageError = null
@@ -1295,7 +1295,7 @@ fun WebViewScreen(
                                         Spacer(Modifier.width(8.dp))
                                         Text("Try again")
                                     }
-                                    FilledTonalButton(
+                                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                                         onClick = {
                                             pageError = null
                                             pageErrorUrl = null
@@ -1615,7 +1615,7 @@ fun WebViewScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     ) { Text("Clear data") }
                 },
-                dismissButton = { TextButton(onClick = { showClearDataDialog = false }) { Text("Cancel") } },
+                dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showClearDataDialog = false }) { Text("Cancel") } },
             )
         }
 
@@ -1643,7 +1643,7 @@ fun WebViewScreen(
                     // Enter cancels instead of proceeding past a bad cert.
                     val goBackFocusRequester = remember { FocusRequester() }
                     LaunchedEffect(Unit) { runCatching { goBackFocusRequester.requestFocus() } }
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = {
                             pendingSslHandler?.cancel()
                             pendingSslError = null
@@ -1653,7 +1653,7 @@ fun WebViewScreen(
                     ) { Text("Go back") }
                 },
                 dismissButton = {
-                    TextButton(onClick = {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                         pendingSslHandler?.proceed()
                         pendingSslError = null
                         pendingSslHandler = null
@@ -1692,7 +1692,7 @@ fun WebViewScreen(
                     })
                 },
                 confirmButton = {
-                    Button(onClick = {
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = {
                         val androidPermissions = buildList {
                             if (needsCamera && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) add(Manifest.permission.CAMERA)
                             if (needsMic && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) add(Manifest.permission.RECORD_AUDIO)
@@ -1718,7 +1718,7 @@ fun WebViewScreen(
                         }
                     }) { Text("Allow") }
                 },
-                dismissButton = { TextButton(onClick = {
+                dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     request.deny()
                     val origin = pendingWebPermissionOrigin.orEmpty()
                     request.resources.forEach { res ->
@@ -1750,7 +1750,7 @@ fun WebViewScreen(
                 title = { Text("Allow location access?") },
                 text = { Text("${safeHostFromUrl(origin.ifBlank { currentUrl })} wants to know your location.") },
                 confirmButton = {
-                    Button(onClick = {
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = {
                         val needsAndroid = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
                         if (needsAndroid) {
                             geolocationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
@@ -1764,7 +1764,7 @@ fun WebViewScreen(
                     }) { Text("Allow") }
                 },
                 dismissButton = {
-                    TextButton(onClick = {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                         callback.invoke(origin, false, false)
                         viewModel.setSitePermission(origin, com.frerox.toolz.data.browser.BrowserPermissionType.GEOLOCATION, BrowserSitePermission.DENY)
                         permVersion++

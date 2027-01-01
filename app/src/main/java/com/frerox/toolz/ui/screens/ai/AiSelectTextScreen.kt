@@ -182,7 +182,7 @@ fun AiSelectTextScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = {
                             clipboard.setText(AnnotatedString(currentTextToCopy))
                             haptics.click()
@@ -202,7 +202,7 @@ fun AiSelectTextScreen(
                         Text(stringResource(R.string.st_AiSelectText_copy_all))
                     }
 
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = {
                             haptics.click()
                             context.startActivity(

@@ -140,7 +140,7 @@ fun ManualPasswordBottomSheet(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { passwordToView = null }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { passwordToView = null }) {
                     Text("Close")
                 }
             }
@@ -193,7 +193,7 @@ fun ManualCredentialCard(
                     )
                 }
                 if (password.isComplete) {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = onFill,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)

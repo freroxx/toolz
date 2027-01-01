@@ -1565,7 +1565,7 @@ fun AccessStep(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CardEyebrow(stringResource(R.string.st_Onboarding_Access_SystemEyebrow))
-                            TextButton(onClick = { showAdvancedSpecials = !showAdvancedSpecials }) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showAdvancedSpecials = !showAdvancedSpecials }) {
                                 Text(stringResource(
                                     if (showAdvancedSpecials) R.string.st_Onboarding_Access_Hide
                                     else R.string.st_Onboarding_Access_ShowAll
@@ -2251,7 +2251,7 @@ fun SkipConfirmationDialogExpressive(
             ToolzExpressiveButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(stringResource(R.string.st_Onboarding_Skip_KeepGoing), fontWeight = FontWeight.SemiBold)
             }
-            TextButton(onClick = onConfirm, modifier = Modifier.padding(top = 6.dp)) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onConfirm, modifier = Modifier.padding(top = 6.dp)) {
                 Text(stringResource(R.string.st_Onboarding_Skip_Anyway), color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
             }
         }

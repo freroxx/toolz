@@ -198,7 +198,7 @@ fun CleanerScreen(
                 }
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         showCleanConfirm = false
                         viewModel.deleteSelected()
@@ -209,7 +209,7 @@ fun CleanerScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCleanConfirm = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showCleanConfirm = false }) {
                     Text("Cancel")
                 }
             }
@@ -311,7 +311,7 @@ fun CleanerScreen(
                 navigationIcon = { IconButton(onClick = { if (showTrashSheet) showTrashSheet = false else if (gridCategory != null) viewModel.closeGridView() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
                 actions = {
                     if (scanState is ScanState.Scanning) {
-                        TextButton(onClick = { viewModel.cancelScan() }) {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { viewModel.cancelScan() }) {
                             Text("Cancel", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp))
                         }
                     } else {
@@ -348,7 +348,7 @@ fun CleanerScreen(
                 // Message-only confirmation: the Done screen holds the single Undo action.
                 Snackbar(
                     modifier = Modifier.padding(12.dp),
-                    dismissAction = { TextButton(onClick = { viewModel.consumeUndo() }) { Text("OK") } }
+                    dismissAction = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { viewModel.consumeUndo() }) { Text("OK") } }
                 ) { Text(undoMsg!!) }
             }
         }
@@ -492,7 +492,7 @@ private fun IdleMinimal(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = onOpenTrash,
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -512,7 +512,7 @@ private fun IdleMinimal(
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Rounded.Lock, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                             Text("Allow all-files access", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp), modifier = Modifier.weight(1f))
-                            Button(onClick = onGrantAllFiles, shape = RoundedCornerShape(20.dp)) { Text("Grant", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
+                            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onGrantAllFiles, shape = RoundedCornerShape(20.dp)) { Text("Grant", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
                         }
                     }
                 }
@@ -521,14 +521,14 @@ private fun IdleMinimal(
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Rounded.PermMedia, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                             Text("Allow photos & videos", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp), modifier = Modifier.weight(1f))
-                            Button(onClick = onGrantMedia, shape = RoundedCornerShape(20.dp)) { Text("Grant", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
+                            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onGrantMedia, shape = RoundedCornerShape(20.dp)) { Text("Grant", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
                         }
                     }
                 }
                 else -> {}
             }
         }
-        Button(onClick = onScan, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(20.dp)) {
+        com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onScan, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(20.dp)) {
             Icon(if (missing.isNotEmpty()) Icons.Rounded.Lock else Icons.Rounded.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (missing.isNotEmpty()) "Grant access to scan" else "Scan", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp))
         }
     }
@@ -563,7 +563,7 @@ private fun ResultsMinimal(
             Spacer(Modifier.height(4.dp))
             Text("${state.filesScanned} files checked • nothing worth deleting", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
-            Button(onClick = onRescan, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Scan again", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onRescan, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Scan again", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
         }
         return
     }
@@ -598,7 +598,7 @@ private fun ResultsMinimal(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                             onClick = { onToggleAll(true) },
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -606,7 +606,7 @@ private fun ResultsMinimal(
                         ) {
                             Text("Select All", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium))
                         }
-                        OutlinedButton(
+                        com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                             onClick = { onToggleAll(false) },
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -649,7 +649,7 @@ private fun ResultsMinimal(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            TextButton(onClick = onOpenTrash) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onOpenTrash) {
                                 Text("View", style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp))
                             }
                         }
@@ -699,7 +699,7 @@ private fun ResultsMinimal(
         Spacer(Modifier.height(12.dp))
         com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(progress = { state.progress.coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth(0.6f).height(6.dp).clip(RoundedCornerShape(12.dp)))
         Spacer(Modifier.height(20.dp))
-        OutlinedButton(onClick = onCancel, shape = RoundedCornerShape(20.dp), modifier = Modifier.height(44.dp)) { Text("Cancel", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
+        com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = onCancel, shape = RoundedCornerShape(20.dp), modifier = Modifier.height(44.dp)) { Text("Cancel", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
     }
 }
 
@@ -747,7 +747,7 @@ private fun DoneMinimal(
 
         if (autoClearItems.isNotEmpty() && onAutoClearBatch != null) {
             Spacer(Modifier.height(10.dp))
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = { onAutoClearBatch(autoClearItems.map { (it.pkg ?: it.key) to it.label }) },
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth().height(46.dp)
@@ -773,7 +773,7 @@ private fun DoneMinimal(
                                 Text(item.reason, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                             }
                             if (item.fix != null) {
-                                TextButton(onClick = { onFix(item) }) {
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { onFix(item) }) {
                                     Text(when (item.fix) {
                                         com.frerox.toolz.data.cleaner.CleanFix.OPEN_APP_SETTINGS -> "Settings"
                                         com.frerox.toolz.data.cleaner.CleanFix.OPEN_GATE_ALL_FILES -> "Grant"
@@ -788,19 +788,19 @@ private fun DoneMinimal(
                 }
             }
             if (actionable.size > 3) {
-                TextButton(onClick = { showFailed = !showFailed }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showFailed = !showFailed }) {
                     Text(if (showFailed) "Show less" else "View all ${actionable.size}", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp))
                 }
             }
         }
 
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onDone, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Done", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)) }
+        com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onDone, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Done", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)) }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onUndo) { Text("Undo clean", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onUndo) { Text("Undo clean", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
             if (!reminderScheduled) {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     reminderScheduled = true
                     onScheduleReminder()
                 }) {
@@ -820,8 +820,8 @@ private fun DoneMinimal(
         Text(msg, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Text("Your files were not touched.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
-        Button(onClick = onRetry, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Try again", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
-        TextButton(onClick = onDismiss) { Text("Start over", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
+        com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onRetry, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Try again", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text("Start over", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
     }
 }
 private fun openFile(context: Context, path:String, onPdf:(Uri,String)->Unit, onMusic:(Uri)->Unit){ val file=File(path); if(!file.exists()) return; val ext=file.extension.lowercase(); val mediaUri=getMediaStoreUri(context,path,ext); val authority="${context.packageName}.fileprovider"; val uri=mediaUri ?: runCatching{ FileProvider.getUriForFile(context,authority,file)}.getOrElse{ Uri.fromFile(file)}; when(ext){ "pdf"->onPdf(uri,file.name); "mp3","wav","m4a","ogg","flac"->onMusic(uri); else->runCatching{ val mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"; val intent=Intent(Intent.ACTION_VIEW).apply{ setDataAndType(uri,mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)}; runCatching{ context.startActivity(intent)}.getOrElse{ context.startActivity(Intent.createChooser(intent,"Open"))}}}}

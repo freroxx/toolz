@@ -124,7 +124,7 @@ fun SitePermissionsScreen(
                         )
                     }
                     if (allPerms.isNotEmpty()) {
-                        TextButton(onClick = {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                             viewModel.clearAllSitePermissions()
                             refresh++
                         }) {
@@ -291,7 +291,7 @@ private fun SitePermissionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     )
                 }
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = onClear,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 ) {

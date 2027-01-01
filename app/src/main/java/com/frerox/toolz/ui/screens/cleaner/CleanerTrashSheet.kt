@@ -71,7 +71,7 @@ fun CleanerTrashSheet(
                 )
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         showEmptyConfirm = false
                         onEmptyTrash()
@@ -83,7 +83,7 @@ fun CleanerTrashSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEmptyConfirm = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showEmptyConfirm = false }) {
                     Text("Cancel")
                 }
             }
@@ -102,7 +102,7 @@ fun CleanerTrashSheet(
                 )
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         val ids = selectedIds
                         selectedIds = emptySet()
@@ -116,7 +116,7 @@ fun CleanerTrashSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBatchDeleteConfirm = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showBatchDeleteConfirm = false }) {
                     Text("Cancel")
                 }
             }
@@ -136,7 +136,7 @@ fun CleanerTrashSheet(
                 )
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         val id = item.id
                         selectedIds = selectedIds - id
@@ -150,7 +150,7 @@ fun CleanerTrashSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { itemToDeletePermanently = null }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { itemToDeletePermanently = null }) {
                     Text("Cancel")
                 }
             }
@@ -248,7 +248,7 @@ fun CleanerTrashSheet(
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     Spacer(Modifier.height(24.dp))
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = onDismiss,
                         shape = RoundedCornerShape(16.dp)
                     ) {
@@ -265,7 +265,7 @@ fun CleanerTrashSheet(
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = { showBatchDeleteConfirm = true },
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(14.dp),
@@ -282,7 +282,7 @@ fun CleanerTrashSheet(
                             )
                         }
 
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = {
                                 val ids = selectedIds
                                 selectedIds = emptySet()
@@ -299,7 +299,7 @@ fun CleanerTrashSheet(
                             )
                         }
 
-                        OutlinedButton(
+                        com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                             onClick = { selectedIds = emptySet() },
                             modifier = Modifier.height(44.dp),
                             shape = RoundedCornerShape(14.dp),
@@ -316,7 +316,7 @@ fun CleanerTrashSheet(
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = { showEmptyConfirm = true },
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(14.dp),
@@ -333,7 +333,7 @@ fun CleanerTrashSheet(
                             )
                         }
 
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = onRestoreAll,
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(14.dp)

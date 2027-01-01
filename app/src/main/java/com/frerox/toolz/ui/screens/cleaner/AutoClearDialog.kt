@@ -54,9 +54,9 @@ fun AutoClearDisclosure(
             )
         },
         confirmButton = {
-            Button(onClick = onEnableService, shape = RoundedCornerShape(20.dp)) { Text("Enable service", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onEnableService, shape = RoundedCornerShape(20.dp)) { Text("Enable service", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) } },
+        dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text("Cancel", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) } },
         shape = RoundedCornerShape(28.dp)
     )
 }
@@ -152,7 +152,7 @@ fun AutoClearProgressDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                TextButton(onClick = { onOpenAppSettings(failed.pkg) }) {
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { onOpenAppSettings(failed.pkg) }) {
                                     Text("Settings", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp))
                                 }
                             }
@@ -170,14 +170,14 @@ fun AutoClearProgressDialog(
                     Spacer(Modifier.height(8.dp))
                 }
                 if (state.log.size > 3) {
-                    TextButton(onClick = { showLog = !showLog }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showLog = !showLog }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                         Text(if (showLog) "Hide details" else "Details", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp))
                     }
                     Spacer(Modifier.height(8.dp))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.running) {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = onStop,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth().height(46.dp)
@@ -187,8 +187,8 @@ fun AutoClearProgressDialog(
                             Text("Stop & Exit")
                         }
                     } else {
-                        OutlinedButton(onClick = onClose, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).height(46.dp)) { Text("Close") }
-                        Button(onClick = onRescan, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).height(46.dp)) { Text("Rescan") }
+                        com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = onClose, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).height(46.dp)) { Text("Close") }
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onRescan, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).height(46.dp)) { Text("Rescan") }
                     }
                 }
             }

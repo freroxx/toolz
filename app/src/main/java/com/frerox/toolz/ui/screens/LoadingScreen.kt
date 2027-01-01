@@ -181,7 +181,7 @@ fun LoadingOverlay(
                     .navigationBarsPadding()
                     .padding(bottom = 32.dp),
             ) {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = { onSkip?.invoke() },
                     modifier = Modifier.height(48.dp),
                 ) {

@@ -3677,7 +3677,7 @@ fun AddEventDialog(
             confirmButton    = {
                 ToolzExpressiveButton(onClick = { showDatePicker = false }) { Text("OK") }
             },
-            dismissButton    = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+            dismissButton    = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
         ) { DatePicker(state = datePickerState) }
     }
     if (showTimePicker) {
@@ -3774,7 +3774,7 @@ fun EditEventDialog(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton    = { ToolzExpressiveButton(onClick = { showDatePicker = false }) { Text("OK") } },
-            dismissButton    = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+            dismissButton    = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
         ) { DatePicker(state = datePickerState) }
     }
     if (showTimePicker) {
@@ -3958,7 +3958,7 @@ private fun EventFormDialog(
                 ) {
                     Text(confirmLabel, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                 }
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick  = onDismiss,
                     modifier = Modifier.fillMaxWidth()
                 ) {

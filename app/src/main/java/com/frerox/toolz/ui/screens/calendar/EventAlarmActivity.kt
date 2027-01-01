@@ -501,7 +501,7 @@ fun AlarmScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 SNOOZE_OPTIONS.forEach { minutes ->
-                                    OutlinedButton(
+                                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                                         onClick = { onSnooze(minutes) },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp),
@@ -525,7 +525,7 @@ fun AlarmScreen(
                 }
 
                 // Snooze toggle button
-                OutlinedButton(
+                com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                     onClick  = { showSnoozeOptions = !showSnoozeOptions },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -551,7 +551,7 @@ fun AlarmScreen(
                 }
 
                 // Dismiss button
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick  = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()

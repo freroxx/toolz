@@ -86,7 +86,7 @@ fun TabManagementScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCloseAllDialog = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showCloseAllDialog = false }) {
                     Text("Cancel")
                 }
             }
@@ -279,7 +279,7 @@ fun TabManagementScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = openNewTab,
                         shape = RoundedCornerShape(16.dp)
                     ) {

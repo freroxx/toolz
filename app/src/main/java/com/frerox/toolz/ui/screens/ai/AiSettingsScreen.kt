@@ -616,7 +616,7 @@ private fun SettingsApiKeySection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Button to hide/show API key next to Guide
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = { isKeyMasked = !isKeyMasked },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
@@ -634,14 +634,14 @@ private fun SettingsApiKeySection(
                     style = MaterialTheme.typography.labelMedium
                 )
             }
-            TextButton(onShowTutorial) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onShowTutorial) {
                 Text(
                     stringResource(R.string.st_AiAssistantScreen_i9j1),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
             }
-            TextButton(onClick = {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AiSettingsHelper.getApiKeyUrl(provider))))
             }) {
                 Text(
@@ -818,7 +818,7 @@ private fun SettingsIdentitySection(
         }
 
         // Add custom identity button
-        TextButton(
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
             onClick = onAddCustomIdentity,
             modifier = Modifier.padding(start = 4.dp, top = 2.dp)
         ) {
@@ -904,7 +904,7 @@ private fun CustomIdentityDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.st_AiAssistantScreen_q3r4), color = AiDesign.textColor(0.5f), fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(8.dp))

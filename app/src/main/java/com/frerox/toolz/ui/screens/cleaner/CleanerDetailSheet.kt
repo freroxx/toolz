@@ -271,7 +271,7 @@ fun CleanerDetailSheet(
                 }
 
                 if (onAutoClear != null && category.id == "app_cache" && category.items.isNotEmpty()) {
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = onAutoClear,
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -313,7 +313,7 @@ fun CleanerDetailSheet(
                         }
                         if (onAutoClear != null) {
                             Spacer(Modifier.width(8.dp))
-                            Button(
+                            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                                 onClick = onAutoClear,
                                 shape = RoundedCornerShape(16.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -342,7 +342,7 @@ fun CleanerDetailSheet(
                         }
                         if (onSetAllDuplicateKeepers != null) {
                             Spacer(Modifier.width(8.dp))
-                            FilledTonalButton(
+                            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                                 onClick = { onSetAllDuplicateKeepers(false) },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 shape = RoundedCornerShape(12.dp),
@@ -351,7 +351,7 @@ fun CleanerDetailSheet(
                                 Text("Oldest", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp))
                             }
                             Spacer(Modifier.width(4.dp))
-                            FilledTonalButton(
+                            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                                 onClick = { onSetAllDuplicateKeepers(true) },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 shape = RoundedCornerShape(12.dp),
@@ -390,7 +390,7 @@ fun CleanerDetailSheet(
                         Icon(Icons.Rounded.SearchOff, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("No matches found", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (query.isNotEmpty() || activeSubFilter != "All") {
-                            TextButton(onClick = { query = ""; activeSubFilter = "All" }) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { query = ""; activeSubFilter = "All" }) {
                                 Text("Reset filters")
                             }
                         }
@@ -401,7 +401,7 @@ fun CleanerDetailSheet(
             // Sticky footer: clean without closing the sheet first
             if (onClean != null && category.selectedSize > 0) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.08f))
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = onClean,
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(52.dp)
@@ -528,7 +528,7 @@ private fun SimpleRow(
                 Text(sub, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             if (item is CleanItem.AppCache && onAutoClearApp != null) {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = { onAutoClearApp(item.entry.packageName, item.entry.appName) },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                 ) {
@@ -631,7 +631,7 @@ private fun DuplicateGroupRow(
                         )
                     }
                     if (!keep && onSetKeeper != null) {
-                        TextButton(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                             onClick = { onSetKeeper(g.hash, f.path) },
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                         ) {

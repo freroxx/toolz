@@ -557,7 +557,7 @@ private fun CatalogUpdateSnackbar(
                     color = AiDesign.textColor(0.6f),
                 )
             }
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = { data.performAction() },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             ) {
@@ -1678,7 +1678,7 @@ fun ModernAiDialog(title: String, icon: ImageVector, iconColor: Color, descripti
                     Spacer(Modifier.height(12.dp))
                     ToolzOutlinedExpressiveButton(onSecondaryClick, Modifier.fillMaxWidth().height(56.dp), shape = BouncyShape) { Text(secondaryButtonText, fontWeight = FontWeight.Bold) }
                 }
-                TextButton(onDismiss, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.st_AiAssistantScreen_q7r8), style = MaterialTheme.typography.labelLarge, color = AiDesign.textColor(0.35f)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onDismiss, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.st_AiAssistantScreen_q7r8), style = MaterialTheme.typography.labelLarge, color = AiDesign.textColor(0.35f)) }
             }
         }
     }
@@ -1710,7 +1710,7 @@ fun GroqKeyRequiredDialog(onDismiss: () -> Unit, onSave: (String) -> Unit, onGet
                 ToolzExpressiveButton({ if (key.isNotBlank()) onSave(key) }, Modifier.fillMaxWidth().height(56.dp), shape = BouncyShape, enabled = key.isNotBlank()) { Text(stringResource(R.string.st_AiAssistantScreen_c9d0), fontWeight = FontWeight.Black) }
                 Spacer(Modifier.height(10.dp))
                 ToolzOutlinedExpressiveButton(onGetLink, Modifier.fillMaxWidth().height(56.dp), shape = BouncyShape) { Text(stringResource(R.string.st_AiAssistantScreen_e1f2), fontWeight = FontWeight.Bold) }
-                TextButton(onDismiss, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.st_AiAssistantScreen_g3h4), style = MaterialTheme.typography.labelLarge, color = AiDesign.textColor(0.35f)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onDismiss, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.st_AiAssistantScreen_g3h4), style = MaterialTheme.typography.labelLarge, color = AiDesign.textColor(0.35f)) }
             }
         }
     }
@@ -1755,7 +1755,7 @@ private fun ApiKeyWarningBanner(
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
-            FilledTonalButton(
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                 onClick = onConfigureClick,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.error,

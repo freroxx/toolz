@@ -1158,7 +1158,7 @@ fun BrowserOptionsSheet(
                                     modifier = Modifier.padding(horizontal = DashSpace.S, vertical = DashSpace.Xs),
                                 )
                             }
-                            TextButton(
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                 onClick = { onRevokePermission(type) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
@@ -1166,7 +1166,7 @@ fun BrowserOptionsSheet(
                             }
                         }
                     }
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = { onResetSitePermissions(); onDismiss() },
                         shape = DashShape.Tile,
                         colors = ButtonDefaults.filledTonalButtonColors(
