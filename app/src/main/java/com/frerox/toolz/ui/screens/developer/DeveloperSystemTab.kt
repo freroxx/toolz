@@ -410,7 +410,7 @@ fun DeveloperSystemTab(
                     )
                 }
                 if (tableState.loading && tableState.tables.isEmpty()) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 val visibleTables = if (showAllTables) {
                     tableState.tables

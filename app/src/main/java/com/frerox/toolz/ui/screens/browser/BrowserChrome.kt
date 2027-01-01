@@ -155,7 +155,7 @@ private fun BrowserProgressLine(
         else -> -1f
     }
     if (fraction >= 0f) {
-        LinearProgressIndicator(
+        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
             progress = { fraction.coerceIn(0f, 1f) },
             modifier = modifier
                 .fillMaxWidth()

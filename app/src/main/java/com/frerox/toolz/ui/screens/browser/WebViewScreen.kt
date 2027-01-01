@@ -1363,9 +1363,8 @@ fun WebViewScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CircularProgressIndicator(
+                            com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
                             )
                             Text(
                                 "Refreshing",

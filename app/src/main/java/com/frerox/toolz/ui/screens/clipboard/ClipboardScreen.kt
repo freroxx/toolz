@@ -3708,7 +3708,7 @@ private fun StatusSheet(
                         ),
                     )
                     if (quotaBytes > 0) {
-                        LinearProgressIndicator(
+                        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                             progress = { (state.stats.blobBytes.toFloat() / quotaBytes.toFloat()).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
                         )

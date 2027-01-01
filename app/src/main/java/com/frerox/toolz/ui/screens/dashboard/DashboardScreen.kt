@@ -3906,7 +3906,7 @@ fun UpdateBannerRich(
             }
             if (downloadProgress != null) {
                 val animated by animateFloatAsState((downloadProgress / 100f).coerceIn(0f, 1f), label = "updateDl")
-                LinearProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                     progress = { animated },
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
                 )
@@ -4777,11 +4777,10 @@ fun FocusPillContent(score: Int, onNavigate: (String) -> Unit) {
         onClick = { vibrationManager?.vibrateTick(); onNavigate(Screen.FocusFlow.route) },
         leading = {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(
                     progress = { animatedScore },
                     modifier = Modifier.fillMaxSize(),
                     color = cs.primary,
-                    strokeWidth = 3.5.dp,
                     trackColor = cs.primary.copy(alpha = 0.16f),
                     strokeCap = StrokeCap.Round
                 )
@@ -5197,11 +5196,10 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                         }
                     }
                 } else {
-                    CircularProgressIndicator(
+                    com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(
                         progress = { ringFraction },
                         modifier = Modifier.fillMaxSize(),
                         color = pillAccent,
-                        strokeWidth = 3.5.dp,
                         trackColor = pillAccent.copy(alpha = 0.14f),
                         strokeCap = StrokeCap.Round
                     )

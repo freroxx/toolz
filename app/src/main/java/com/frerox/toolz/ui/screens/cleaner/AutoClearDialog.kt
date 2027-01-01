@@ -108,7 +108,7 @@ fun AutoClearProgressDialog(
                 }
                 if (state.total > 0 && (state.running || state.done)) {
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
+                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                         progress = { (state.index.toFloat() / state.total.coerceAtLeast(1)).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(4.dp)
                     )

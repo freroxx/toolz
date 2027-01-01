@@ -697,7 +697,7 @@ private fun ResultsMinimal(
         Spacer(Modifier.height(16.dp))
         Text("Cleaning…", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 16.sp))
         Spacer(Modifier.height(12.dp))
-        LinearProgressIndicator(progress = { state.progress.coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth(0.6f).height(6.dp).clip(RoundedCornerShape(12.dp)))
+        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(progress = { state.progress.coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth(0.6f).height(6.dp).clip(RoundedCornerShape(12.dp)))
         Spacer(Modifier.height(20.dp))
         OutlinedButton(onClick = onCancel, shape = RoundedCornerShape(20.dp), modifier = Modifier.height(44.dp)) { Text("Cancel", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp)) }
     }
