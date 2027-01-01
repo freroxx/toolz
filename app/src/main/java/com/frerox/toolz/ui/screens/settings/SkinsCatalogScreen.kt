@@ -433,8 +433,8 @@ fun SkinsCatalogScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        androidx.compose.material3.TextButton(onClick = { showShare = false }, enabled = !submitting) { Text(stringResource(R.string.st_Common_Cancel)) }
-                        androidx.compose.material3.Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showShare = false }, enabled = !submitting) { Text(stringResource(R.string.st_Common_Cancel)) }
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = {
                                 if (name.trim().length >= 3 && !submitting) {
                                     submitting = true
@@ -487,7 +487,7 @@ fun SkinsCatalogScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    androidx.compose.material3.Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = { shareResult = null },
                         shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),

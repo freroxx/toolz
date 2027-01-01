@@ -689,7 +689,7 @@ private fun AvailableCard(
                         }
                     }
                     if (hasLongNotes) {
-                        TextButton(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                             onClick = { expanded = !expanded },
                             modifier = Modifier.align(Alignment.Start),
                         ) {
@@ -718,7 +718,7 @@ private fun AvailableCard(
                 textAlign = TextAlign.Center,
             )
         } else {
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = onSkip,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -795,7 +795,7 @@ private fun DownloadingCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.st_Update_CancelDownload))
         }
     }
@@ -855,7 +855,7 @@ private fun ReadyCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
-                    TextButton(onClick = { onOpenSettings(context) }) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { onOpenSettings(context) }) {
                         Text(stringResource(R.string.st_Update_OpenSettings))
                     }
                 }
@@ -969,7 +969,7 @@ private fun UpToDateCard(
                 )
             }
         }
-        TextButton(onClick = onCheck, modifier = Modifier.fillMaxWidth()) {
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCheck, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.st_Update_CheckAgain))
         }
     }
@@ -1384,7 +1384,7 @@ private fun HelpSheet(onDismiss: () -> Unit) {
                 icon = Icons.AutoMirrored.Rounded.OpenInNew,
                 onClick = { uriHandler.openUri(RELEASES_URL) },
             )
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.st_Update_Close))
             }
         }

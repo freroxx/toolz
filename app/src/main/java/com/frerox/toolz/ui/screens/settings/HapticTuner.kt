@@ -144,7 +144,7 @@ fun HapticTuner(
                 R.string.st_Haptic_Strong to 1.0f,
             ).forEach { (labelRes, target) ->
                 val isSelected = abs(sliderValue - target) < 0.06f
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         sliderValue = target
                         lastDetent = (target * 20f).toInt()
@@ -166,7 +166,7 @@ fun HapticTuner(
             }
         }
 
-        TextButton(
+        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
             onClick = { vibrationManager?.preview(HapticKind.CLICK, sliderValue) },
             enabled = hasVibrator,
             modifier = Modifier
@@ -203,7 +203,7 @@ fun HapticTuner(
                 R.string.st_Haptic_Preview_Success to HapticKind.SUCCESS,
                 R.string.st_Haptic_Preview_Error to HapticKind.ERROR,
             ).forEach { (labelRes, kind) ->
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = { vibrationManager?.preview(kind, sliderValue) },
                     enabled = hasVibrator,
                     modifier = Modifier

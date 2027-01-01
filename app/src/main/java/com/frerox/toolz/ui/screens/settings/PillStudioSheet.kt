@@ -439,7 +439,7 @@ fun PillStudioSheet(
             item(key = "reset") {
                 Column {
                     Spacer(Modifier.height(24.dp))
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = {
                             vibration?.vibrateClick()
                             reorder.release()

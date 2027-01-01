@@ -295,7 +295,7 @@ fun RandomGeneratorScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = { viewModel.pickItem() },
                             modifier = Modifier.weight(1f).height(50.dp),
                             enabled = !state.isGenerating,
@@ -310,7 +310,7 @@ fun RandomGeneratorScreen(
                                 Text(stringResource(R.string.st_RandomGeneratorScreen_m3n5))
                             }
                         }
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = { viewModel.shuffleList() },
                             modifier = Modifier.weight(1f).height(50.dp),
                             shape = RoundedCornerShape(14.dp),
@@ -427,7 +427,7 @@ fun RandomGeneratorScreen(
                         Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Rounded.Casino, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.height(12.dp))
-                            Button(onClick = { viewModel.rollDice() }, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp)) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = { viewModel.rollDice() }, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp)) {
                                 Text(stringResource(R.string.st_RandomGeneratorScreen_a7b9))
                             }
                             Spacer(Modifier.height(8.dp))
@@ -453,7 +453,7 @@ fun RandomGeneratorScreen(
                         Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Rounded.TextFields, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.height(12.dp))
-                            Button(onClick = { viewModel.generateWords() }, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = { viewModel.generateWords() }, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)) {
                                 Text(stringResource(R.string.st_RandomGeneratorScreen_c9d1))
                             }
                             Spacer(Modifier.height(8.dp))
@@ -515,7 +515,7 @@ fun EntropyButton(
         label = "rotate"
     )
 
-    Button(
+    com.frerox.toolz.ui.components.ToolzExpressiveButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(56.dp).bouncyClick(onClick = onClick),
         shape = RoundedCornerShape(18.dp),

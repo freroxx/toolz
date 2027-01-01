@@ -297,7 +297,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         vibrationManager?.vibrateLongClick()
                         viewModel.resetOnboarding()
@@ -311,7 +311,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     vibrationManager?.vibrateClick()
                     showResetDialog = false
                 }) {
@@ -358,7 +358,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     vibrationManager?.vibrateClick()
                     showDevWarningDialog = false
                 }) {
@@ -1175,7 +1175,7 @@ fun SettingsScreen(
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Spacer(Modifier.weight(1f))
-                                                TextButton(onClick = { viewModel.setCustomRingtoneUri(null) }) {
+                                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { viewModel.setCustomRingtoneUri(null) }) {
                                                     Text(stringResource(R.string.st_SettingsScreen_u1v3), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
                                                 }
                                             }
@@ -1478,7 +1478,7 @@ fun SettingsScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
-                                            TextButton(
+                                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                                 onClick = { viewModel.setConverterCustomOutputPath(null) },
                                                 modifier = Modifier.heightIn(min = 48.dp),
                                                 contentPadding = PaddingValues(horizontal = 8.dp)
@@ -1658,7 +1658,7 @@ fun SettingsScreen(
                                 )
                             },
                             confirmButton = {
-                                androidx.compose.material3.TextButton(onClick = { showCriticalNewsInfo = false }) {
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showCriticalNewsInfo = false }) {
                                     androidx.compose.material3.Text(stringResource(R.string.st_News_popup_got_it))
                                 }
                             }
@@ -1904,7 +1904,7 @@ fun AdvancedThemeDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onDismiss()
@@ -1915,7 +1915,7 @@ fun AdvancedThemeDialog(
                         Text(stringResource(R.string.st_Common_Cancel), fontWeight = FontWeight.Black)
                     }
 
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         enabled = hexesValid,
                         onClick = {
                             vibrationManager?.vibrateSuccess()

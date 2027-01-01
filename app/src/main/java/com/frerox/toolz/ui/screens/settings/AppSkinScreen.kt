@@ -276,7 +276,7 @@ fun AppSkinScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     vibrationManager?.vibrateClick()
                     showGraySuggestion = false
                 }) {
@@ -709,7 +709,7 @@ fun AppSkinScreen(
                                         }
                                     )
                                 }
-                                androidx.compose.material3.Button(
+                                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                                     onClick = {
                                         vibrationManager?.vibrateClick()
                                         showAdvancedThemeDialog = true
@@ -1014,8 +1014,8 @@ fun AppSkinScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        androidx.compose.material3.TextButton(onClick = { showShare = false }, enabled = !submitting) { Text(stringResource(R.string.st_Common_Cancel)) }
-                        androidx.compose.material3.Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showShare = false }, enabled = !submitting) { Text(stringResource(R.string.st_Common_Cancel)) }
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = {
                                 if (name.trim().length >= 3 && !submitting) {
                                     submitting = true
@@ -1070,7 +1070,7 @@ fun AppSkinScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    androidx.compose.material3.Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = { shareResult = null },
                         shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
@@ -1364,7 +1364,7 @@ private fun PhotoIconCard(
             }
 
             if (isActive) {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = {
                         vibrationManager?.vibrateClick()
                         onPin()

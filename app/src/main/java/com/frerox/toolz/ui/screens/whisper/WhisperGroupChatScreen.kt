@@ -442,7 +442,7 @@ fun WhisperGroupChatScreen(
                                         if (state.loadingMore) {
                                             GroupUiInlineLoading()
                                         } else {
-                                            TextButton(onClick = { viewModel.loadMore() }) {
+                                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { viewModel.loadMore() }) {
                                                 Text(stringResource(R.string.st_Whisper_Groups_LoadOlder))
                                             }
                                         }

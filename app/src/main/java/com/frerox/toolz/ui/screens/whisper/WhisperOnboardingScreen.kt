@@ -246,10 +246,10 @@ fun WhisperOnboardingScreen(
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
-                        TextButton(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                             onClick = {
                                 haptic.click()
-                                if (isCompleting) return@TextButton
+                                if (isCompleting) return@ToolzExpressiveTextButton
                                 isCompleting = true
                                 viewModel.markOnboardingAsShown { onComplete() }
                             },

@@ -555,7 +555,7 @@ fun WhisperChatScreen(
                                 ToolzTonalExpressiveButton(onClick = { haptic.click(); viewModel.acceptNewKey() }) {
                                     Text(stringResource(R.string.st_Whisper_Chat_KeyChanged_Update), fontWeight = FontWeight.Bold)
                                 }
-                                TextButton(onClick = { haptic.click(); showKeyVerifyDialog = true }) {
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { haptic.click(); showKeyVerifyDialog = true }) {
                                     Text(stringResource(R.string.st_Whisper_Review))
                                 }
                             }
@@ -1731,13 +1731,13 @@ private fun KeyVerifyDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // V3-FIX: QR scan shortcut — the whole point is not comparing hex by eye.
                 if (onScanQr != null) {
-                    TextButton(onClick = onScanQr) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onScanQr) {
                         Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.st_Whisper_QrScanButton), fontWeight = FontWeight.SemiBold)
                     }
                 }
-                TextButton(onClick = onVerify, enabled = !verifying && verifyDisabledReason == null) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onVerify, enabled = !verifying && verifyDisabledReason == null) {
                     if (verifying) {
                         ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
@@ -1748,8 +1748,8 @@ private fun KeyVerifyDialog(
         },
         dismissButton = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onAccept, enabled = !verifying) { Text(stringResource(R.string.st_Whisper_AcceptAnyway)) }
-                TextButton(onClick = onDismiss, enabled = !verifying) { Text(stringResource(R.string.st_Whisper_Cancel)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onAccept, enabled = !verifying) { Text(stringResource(R.string.st_Whisper_AcceptAnyway)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss, enabled = !verifying) { Text(stringResource(R.string.st_Whisper_Cancel)) }
             }
         }
     )
@@ -2083,7 +2083,7 @@ private fun MessageBubble(
                                                 Icon(Icons.Rounded.Lock, contentDescription = null)
                                                 Text(stringResource(R.string.st_Whisper_ImageLoadFailed))
                                             }
-                                            TextButton(
+                                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                                 onClick = { imageRetryKey++ },
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                             ) {
@@ -2154,7 +2154,7 @@ private fun MessageBubble(
                             )
                             if (message.sendFailed && onRetrySend != null) {
                                 Spacer(Modifier.width(2.dp))
-                                TextButton(
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                     onClick = onRetrySend,
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 ) {
@@ -2883,7 +2883,7 @@ private fun WhisperFullScreenImageViewer(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSaveToGalleryConfirm = false }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showSaveToGalleryConfirm = false }) {
                     Text(stringResource(R.string.st_Whisper_Cancel))
                 }
             }

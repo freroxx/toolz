@@ -1018,7 +1018,7 @@ fun GroupImageViewer(bytes: ByteArray, onDismiss: () -> Unit, onMessage: (String
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showSaveConfirm = false }) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showSaveConfirm = false }) {
                         Text(stringResource(R.string.st_Whisper_Cancel))
                     }
                 },

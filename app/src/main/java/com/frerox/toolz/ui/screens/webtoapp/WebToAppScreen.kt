@@ -559,13 +559,13 @@ fun WebToAppScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                TextButton(
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                     onClick = { viewModel.dismissUpdatePrompt(pending.id) },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 ) {
                                     Text(stringResource(R.string.w2a_later), maxLines = 1)
                                 }
-                                FilledTonalButton(
+                                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                                     onClick = {
                                         wizardStep = 3
                                         viewModel.openProject(pending)

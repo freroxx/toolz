@@ -217,7 +217,7 @@ fun LiveDevicePreview(
                     )
                 }
 
-                FilledTonalButton(
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                     onClick = { showFullscreenWeb = true },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     shape = RoundedCornerShape(16.dp),

@@ -315,7 +315,7 @@ fun WebsiteCompatibilityDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) {
                 Text("Done")
             }
         },

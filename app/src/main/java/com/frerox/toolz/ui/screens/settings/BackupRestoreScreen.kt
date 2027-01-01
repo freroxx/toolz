@@ -682,8 +682,8 @@ private fun SectionHeader(
             color = MaterialTheme.colorScheme.onSurface
         )
         Row {
-            TextButton(onClick = onSelectAll) { Text(stringResource(R.string.st_Backup_Section_Include_SelectAll), style = MaterialTheme.typography.labelLarge) }
-            TextButton(onClick = onSelectNone) { Text(stringResource(R.string.st_Backup_Section_Include_None), style = MaterialTheme.typography.labelLarge) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onSelectAll) { Text(stringResource(R.string.st_Backup_Section_Include_SelectAll), style = MaterialTheme.typography.labelLarge) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onSelectNone) { Text(stringResource(R.string.st_Backup_Section_Include_None), style = MaterialTheme.typography.labelLarge) }
         }
     }
 }

@@ -865,7 +865,7 @@ internal fun ProfileTab(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = {
                             haptic.click()
                             displayName = initialDisplayName
@@ -1643,7 +1643,7 @@ private fun DeviceRow(
             )
         }
         if (!device.isCurrent && !device.revoked) {
-            TextButton(onClick = onDisconnect) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDisconnect) {
                 Text(
                     stringResource(R.string.st_Whisper_Devices_Disconnect),
                     color = MaterialTheme.colorScheme.error,

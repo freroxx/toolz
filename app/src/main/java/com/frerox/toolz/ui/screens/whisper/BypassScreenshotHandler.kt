@@ -93,7 +93,7 @@ fun WhisperScreenshotBypassDialog(
             )
         },
         confirmButton = {
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = { onConfirm(password) },
                 enabled = password.isNotEmpty() && !isVerifying
             ) {
@@ -105,7 +105,7 @@ fun WhisperScreenshotBypassDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isVerifying) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss, enabled = !isVerifying) {
                 Text(stringResource(R.string.st_Whisper_Cancel))
             }
         }

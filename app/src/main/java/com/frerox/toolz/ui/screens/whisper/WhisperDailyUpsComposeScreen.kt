@@ -457,7 +457,7 @@ private fun PhotoReview(
                     Text(stringResource(R.string.st_Whisper_DailyUp_NextStep), fontWeight = FontWeight.SemiBold)
                 }
             }
-            TextButton(onClick = onPick) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onPick) {
                 Text(
                     text = stringResource(R.string.st_Whisper_DailyUp_PickDifferent),
                     color = Color.White.copy(alpha = 0.9f),
@@ -1237,7 +1237,7 @@ private fun PhotoStrip(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (state.closeAudienceSize == 0) {
-                TextButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                     onClick = onManageCloseFriends,
                     contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
                 ) {
@@ -1315,7 +1315,7 @@ private fun AudienceOptionCard(
                 )
             }
             if (actionLabel != null && onAction != null) {
-                TextButton(onClick = onAction) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onAction) {
                     Text(actionLabel, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -1573,7 +1573,7 @@ private fun CustomAudienceSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onDismiss) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.st_Whisper_DailyUp_AudienceDone))
                 }
             }
@@ -1596,7 +1596,7 @@ private fun CustomAudienceSheet(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onRetryFriends) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onRetryFriends) {
                         Text(stringResource(R.string.st_Whisper_DailyUp_Retry))
                     }
                 }
@@ -1619,7 +1619,7 @@ private fun CustomAudienceSheet(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                             onClick = onSelectAll,
                             enabled = state.customSelected.size < state.friends.size,
                         ) {
@@ -1738,7 +1738,7 @@ private fun CloseFriendsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onDismiss) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.st_Whisper_DailyUp_AudienceDone))
                 }
             }
@@ -1766,7 +1766,7 @@ private fun CloseFriendsSheet(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onRetryFriends) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onRetryFriends) {
                         Text(stringResource(R.string.st_Whisper_DailyUp_Retry))
                     }
                 }

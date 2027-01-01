@@ -919,7 +919,7 @@ private fun FileModePanel(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            TextButton(onClick = onChangeOperation) {
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onChangeOperation) {
                                 Text("Change Action", style = MaterialTheme.typography.labelSmall)
                             }
                         }
@@ -1466,7 +1466,7 @@ fun ActionButton(
     containerColor: Color,
     contentColor: Color
 ) {
-    Button(
+    com.frerox.toolz.ui.components.ToolzExpressiveButton(
         onClick = onClick,
         modifier = modifier
             .height(60.dp)
@@ -1593,20 +1593,20 @@ fun ResultPanel(
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = onCopy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onCopy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Copy")
                 }
 
                 if (qrCode == null) {
-                    FilledTonalButton(onClick = onGenerateQr, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onGenerateQr, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Rounded.QrCode, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("QR code")
                     }
                 } else {
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = { saveAndShareQr(context, qrCode) },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(16.dp)
@@ -1693,7 +1693,7 @@ fun HistoryBottomSheet(
             ) {
                 Text("Recent activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 if (history.isNotEmpty()) {
-                    TextButton(onClick = onClear) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onClear) {
                         Text("Clear all", color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -2035,7 +2035,7 @@ fun FullScreenQrDialog(
                         }
                     }
 
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = { clipboardManager.setText(AnnotatedString(result)) },
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = RoundedCornerShape(16.dp)
@@ -2048,7 +2048,7 @@ fun FullScreenQrDialog(
 
                 Spacer(Modifier.height(16.dp))
 
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = { qrCode?.let { saveToGallery(context, it) } },
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     enabled = qrCode != null && !isLoading,

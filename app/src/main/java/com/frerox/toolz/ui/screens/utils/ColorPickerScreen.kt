@@ -381,7 +381,7 @@ fun ColorPickerScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.padding(top = 16.dp, bottom = 32.dp)
                             )
-                            Button(
+                            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                                 onClick = { cameraPermissionState.launchPermissionRequest() },
                                 shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier.fillMaxWidth().height(64.dp)

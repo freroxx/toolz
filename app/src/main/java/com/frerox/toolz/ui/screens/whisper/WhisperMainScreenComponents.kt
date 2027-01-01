@@ -561,10 +561,10 @@ fun WhisperDiagnosticsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onCopy) { Text(stringResource(R.string.st_Whisper_Diag_Copy)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCopy) { Text(stringResource(R.string.st_Whisper_Diag_Copy)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Whisper_Close)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text(stringResource(R.string.st_Whisper_Close)) }
         },
     )
 }

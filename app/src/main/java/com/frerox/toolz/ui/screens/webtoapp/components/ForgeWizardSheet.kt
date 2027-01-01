@@ -416,7 +416,7 @@ fun ForgeWizardContent(
                                                 modifier = Modifier.weight(1f),
                                             )
                                             if (firstHtml != null) {
-                                                TextButton(
+                                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                                     onClick = { viewModel.updateActiveProject { it.copy(entryFile = firstHtml.relativePath) } },
                                                 ) { Text("Use ${firstHtml.name}") }
                                             }
@@ -530,7 +530,7 @@ fun ForgeWizardContent(
                             isError = !pkgValid,
                             singleLine = true,
                             trailingIcon = {
-                                TextButton(onClick = {
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                                     viewModel.updateActiveProject {
                                         it.copy(packageId = PackageIdValidator.deriveFromAppName(it.appName))
                                     }
@@ -561,7 +561,7 @@ fun ForgeWizardContent(
                                 label = { Text("Code") },
                                 singleLine = true,
                                 trailingIcon = {
-                                    TextButton(onClick = {
+                                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                                         viewModel.updateActiveProject { it.copy(versionCode = it.versionCode + 1) }
                                     }) { Text("+1") }
                                 },
@@ -1090,7 +1090,7 @@ fun ForgeWizardContent(
                                             style = MaterialTheme.typography.labelLarge,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        TextButton(
+                                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                             onClick = {
                                                 if (releasePassword.isBlank()) {
                                                     viewModel.buildApk(true, releasePassword, releaseAlias.ifBlank { null })
@@ -1099,7 +1099,7 @@ fun ForgeWizardContent(
                                                 }
                                             },
                                         ) { Text(stringResource(R.string.w2a_backup)) }
-                                        TextButton(
+                                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                             onClick = {
                                                 releasePassword = ""
                                                 releaseAlias = ""
@@ -1463,7 +1463,7 @@ fun ForgeWizardContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     viewModel.generateReleaseKeystore(newKeyCn, newKeyOrg, newKeyPassword, pendingCreateBackupUri)
                     releasePassword = newKeyPassword
                     releaseAlias = "release"
@@ -1472,7 +1472,7 @@ fun ForgeWizardContent(
                     pendingCreateBackupUri = null
                 }) { Text("Generate") }
             },
-            dismissButton = { TextButton(onClick = { showCreateReleaseDialog = false; pendingCreateBackupUri = null }) { Text("Cancel") } },
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showCreateReleaseDialog = false; pendingCreateBackupUri = null }) { Text("Cancel") } },
         )
     }
 
@@ -1531,7 +1531,7 @@ fun ForgeWizardContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     viewModel.importReleaseKeystore(pendingReleaseImportUri!!, releaseImportPassword, releaseImportAlias.ifBlank { null })
                     releasePassword = releaseImportPassword
                     releaseAlias = releaseImportAlias
@@ -1544,7 +1544,7 @@ fun ForgeWizardContent(
                 }) { Text("Import") }
             },
             dismissButton = {
-                TextButton(onClick = { showReleaseImportDialog = false; pendingReleaseImportUri = null }) { Text("Cancel") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showReleaseImportDialog = false; pendingReleaseImportUri = null }) { Text("Cancel") }
             },
         )
     }
@@ -1653,7 +1653,7 @@ private fun ColorSwatchRow(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     val normalized = if (customHex.startsWith("#")) customHex else "#$customHex"
                     if (runCatching { android.graphics.Color.parseColor(normalized) }.isSuccess) {
                         onSelect(normalized.uppercase())
@@ -1661,7 +1661,7 @@ private fun ColorSwatchRow(
                     showHexDialog = false
                 }) { Text("Apply") }
             },
-            dismissButton = { TextButton(onClick = { showHexDialog = false }) { Text("Cancel") } },
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showHexDialog = false }) { Text("Cancel") } },
         )
     }
 }
@@ -1690,7 +1690,7 @@ private fun PasswordPromptDialog(
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Confirm") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onConfirm) { Text("Confirm") } },
+        dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

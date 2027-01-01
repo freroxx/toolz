@@ -1587,7 +1587,7 @@ private fun StoryPage(
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                     )
-                    TextButton(onClick = onRetry) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onRetry) {
                         Text(
                             text = stringResource(R.string.st_Whisper_DailyUp_Retry),
                             color = Color.White,

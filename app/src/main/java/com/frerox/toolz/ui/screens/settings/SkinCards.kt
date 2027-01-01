@@ -265,7 +265,7 @@ fun IconChangeRestartDialog(
             ) {
                 Text(confirmLabel, fontWeight = FontWeight.SemiBold)
             }
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = onCancelUndo,
                 modifier = Modifier.padding(top = 6.dp),
             ) {
