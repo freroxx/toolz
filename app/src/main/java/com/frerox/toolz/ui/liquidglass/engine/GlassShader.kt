@@ -162,6 +162,107 @@ internal val GlassShaderSource = """
     }
 """.trimIndent()
 
+/**
+ * Single-shape inline AGSL shader powering [materialGlassSurface]:
+ * identical optical math (beveled SDF, refraction, chromatic aberration,
+ * directional Fresnel rim, flat-interior early-out) as [GlassShaderSource]
+ * without the 8-shape loop (~8x fewer SDF evals per bevel pixel) and driven
+ * directly via `ShaderBrush` so inline cards allocate zero GraphicsLayers and
+ * trigger zero offscreen FBO switches during scrolling.
+ */
+internal val SingleGlassShaderSource = """
+    uniform shader background;
+
+    uniform float2 center;
+    uniform float2 halfSize;
+    uniform float4 radii;
+    uniform float4 tint;
+    uniform float2 bgOrigin;
+    uniform float2 bgInvScale;
+    uniform float2 bgMaxCoord;
+
+    uniform float extrusion;
+    uniform float bevelWidth;
+    uniform float strength;
+    uniform float aberration;
+    uniform float lightAngle;
+    uniform float fresnelPower;
+    uniform float rimSharpness;
+    uniform float rimStrength;
+    uniform float rimFloor;
+    uniform float fastMode;
+
+    float sdRoundedRect(float2 p, float2 hs, float4 r) {
+        float2 side = p.x > 0.0 ? r.yz : r.xw;
+        float cornerRadius = p.y > 0.0 ? side.y : side.x;
+        cornerRadius = clamp(cornerRadius, 0.0, min(hs.x, hs.y));
+        float2 q = abs(p) - hs + cornerRadius;
+        return -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cornerRadius);
+    }
+
+    float heightAt(float2 point) {
+        float d = sdRoundedRect(point - center, halfSize, radii);
+        float t = clamp(d / bevelWidth, 0.0, 1.0);
+        return extrusion * sqrt(1.0 - (1.0 - t) * (1.0 - t));
+    }
+
+    half3 sampleBg(float2 localPoint) {
+        float2 uv = clamp((localPoint + bgOrigin) * bgInvScale, float2(0.0), bgMaxCoord);
+        return background.eval(uv).rgb;
+    }
+
+    half4 main(float2 point) {
+        float d = sdRoundedRect(point - center, halfSize, radii);
+        float mask = smoothstep(-1.0, 1.0, d);
+        if (mask <= 0.0) {
+            return half4(0.0);
+        }
+
+        if (fastMode > 0.5 || d > bevelWidth + 2.0) {
+            half3 seen = sampleBg(point);
+            half3 outCol = mix(seen, half3(tint.rgb), tint.a);
+            if (fastMode > 0.5 && d <= bevelWidth) {
+                float edge = 1.0 - clamp(d / max(bevelWidth, 1.0), 0.0, 1.0);
+                float2 nApprox = normalize((point - center) + float2(1e-4, 0.0));
+                float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
+                float dir = pow(abs(dot(nApprox, lightDir)), 3.0);
+                float rim = edge * edge * (rimFloor + (1.0 - rimFloor) * dir) * rimStrength * 0.7;
+                outCol = clamp(outCol + half3(rim), 0.0, 1.0);
+            }
+            return half4(outCol * mask, mask);
+        }
+
+        float eps = 2.0;
+        float hL = heightAt(point - float2(eps, 0.0));
+        float hR = heightAt(point + float2(eps, 0.0));
+        float hD = heightAt(point - float2(0.0, eps));
+        float hU = heightAt(point + float2(0.0, eps));
+        float3 n = normalize(float3(hL - hR, hD - hU, 2.0 * eps));
+
+        float3 viewDir = float3(0.0, 0.0, 1.0);
+        float3 refracted = refract(viewDir, n, 1.0 / 1.5);
+
+        float2 offset = refracted.xy * strength;
+        float2 abOffset = refracted.xy * aberration;
+        half3 refractedColor = half3(
+            sampleBg(point + offset + abOffset).r,
+            sampleBg(point + offset).g,
+            sampleBg(point + offset - abOffset).b
+        );
+
+        half3 tintedColor = mix(refractedColor, half3(tint.rgb), tint.a);
+
+        float fresnel = pow(1.0 - dot(n, viewDir), fresnelPower);
+        float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
+        float2 rimDir = normalize(n.xy + float2(1e-5, 0.0));
+        float directional = pow(abs(dot(rimDir, lightDir)), rimSharpness);
+        float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
+        half3 lit = clamp(tintedColor + half3(rim), 0.0, 1.0);
+
+        return half4(lit * mask, mask);
+    }
+""".trimIndent()
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal fun RuntimeShader.setGlassAppearanceUniforms(
     density: Density,

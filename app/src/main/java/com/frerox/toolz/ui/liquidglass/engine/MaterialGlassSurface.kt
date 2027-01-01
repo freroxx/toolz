@@ -8,12 +8,17 @@
 
 package com.frerox.toolz.ui.liquidglass.engine
 
-import android.graphics.RenderEffect
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -30,14 +35,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -45,34 +49,158 @@ import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
-import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle
+import com.frerox.toolz.ui.theme.LocalBackgroundGradientEnabled
+import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
-import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
- * Shared recording of the app's background layer (placed as a sibling behind
- * foreground content). Inline MaterialGlass surfaces sample this layer in
- * place so they get real AGSL SDF refraction, bevel, chromatic aberration, and
- * Fresnel rim lighting while staying in normal Compose z-order, clipping, and
- * scroll containers — zero overlay bleed and zero self-refraction.
+ * Shared low-resolution immutable snapshot of the app's root gradient background.
+ *
+ * Inline [materialGlassSurface] nodes sample this single ~128–256px bitmap via
+ * [SingleGlassShaderSource] + [ShaderBrush] directly on the main Canvas:
+ * - **0** per-card `GraphicsLayer` allocations
+ * - **0** offscreen FBO render-target switches
+ * - **0** per-card Gaussian blur passes
+ * - **0** `layer.record(...)` calls during scroll
+ * - Exact Compose z-order, `LazyColumn` clipping, scale, alpha, and dialogs.
+ *
+ * Floating overlays (`ToolzFloatingToolbar`, `ExpressiveNavigationBar`,
+ * `ExpressiveFabMenu`, `GlassMediaControls`, `GlassRadialMenu`) keep using
+ * [GlassScope] for live content refraction & smooth-union goo merging.
  */
 @Stable
 class BackgroundGlassSource {
-    internal var layer: GraphicsLayer? = null
     internal var coordinates: LayoutCoordinates? = null
+    internal var rootSize: Size = Size.Zero
+    internal var bitmap: Bitmap? = null
+        private set
+    internal var imageBitmap: androidx.compose.ui.graphics.ImageBitmap? = null
+        private set
+    internal var bitmapShader: BitmapShader? = null
+        private set
     internal var revision by mutableIntStateOf(0)
         private set
 
+    private var lastKey: Int = 0
+    private var lastBmpW: Int = 0
+    private var lastBmpH: Int = 0
+
     internal fun notifyUpdated() {
         revision++
+    }
+
+    /**
+     * Renders the root theme gradient into a tiny (~200px tall) immutable
+     * bitmap once per theme/accent/resize change. Bilinear sampling over this
+     * smooth radial gradient is visually indistinguishable from full-res blur
+     * and eliminates 20+ GPU blur passes per scroll frame.
+     */
+    internal fun updateGradientBitmap(
+        rootWidthPx: Float,
+        rootHeightPx: Float,
+        baseColor: Color,
+        primaryGlow: Color,
+        secondaryGlow: Color,
+        tertiaryGlow: Color,
+        gradientEnabled: Boolean,
+    ) {
+        if (rootWidthPx <= 1f || rootHeightPx <= 1f) return
+        rootSize = Size(rootWidthPx, rootHeightPx)
+
+        val maxDim = 224f
+        val scale = (maxDim / max(rootWidthPx, rootHeightPx)).coerceAtMost(1f)
+        val bmpW = (rootWidthPx * scale).roundToInt().coerceAtLeast(16)
+        val bmpH = (rootHeightPx * scale).roundToInt().coerceAtLeast(16)
+
+        val key = computeKey(
+            bmpW, bmpH,
+            baseColor.toArgb(), primaryGlow.toArgb(),
+            secondaryGlow.toArgb(), tertiaryGlow.toArgb(),
+            gradientEnabled,
+        )
+        if (key == lastKey && bitmap != null && lastBmpW == bmpW && lastBmpH == bmpH) return
+
+        val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(baseColor.toArgb())
+
+        if (gradientEnabled) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+            val maxSide = max(bmpW, bmpH).toFloat()
+
+            paint.shader = RadialGradient(
+                bmpW * 0.18f,
+                bmpH * 0.14f,
+                maxSide * 0.80f,
+                primaryGlow.toArgb(),
+                android.graphics.Color.TRANSPARENT,
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), paint)
+
+            paint.shader = RadialGradient(
+                bmpW * 0.55f,
+                bmpH * 0.48f,
+                maxSide * 0.72f,
+                secondaryGlow.toArgb(),
+                android.graphics.Color.TRANSPARENT,
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), paint)
+
+            paint.shader = RadialGradient(
+                bmpW * 0.85f,
+                bmpH * 0.82f,
+                maxSide * 0.78f,
+                tertiaryGlow.toArgb(),
+                android.graphics.Color.TRANSPARENT,
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), paint)
+        }
+
+        val shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            shader.filterMode = BitmapShader.FILTER_MODE_LINEAR
+        }
+
+        bitmap = bmp
+        imageBitmap = bmp.asImageBitmap()
+        bitmapShader = shader
+        lastKey = key
+        lastBmpW = bmpW
+        lastBmpH = bmpH
+        revision++
+    }
+
+    private fun computeKey(
+        w: Int,
+        h: Int,
+        base: Int,
+        p: Int,
+        s: Int,
+        t: Int,
+        grad: Boolean,
+    ): Int {
+        var r = w
+        r = 31 * r + h
+        r = 31 * r + base
+        r = 31 * r + p
+        r = 31 * r + s
+        r = 31 * r + t
+        r = 31 * r + if (grad) 1 else 0
+        return r
     }
 }
 
@@ -82,9 +210,9 @@ val LocalBackgroundGlassSource = staticCompositionLocalOf<BackgroundGlassSource?
 fun rememberBackgroundGlassSource(): BackgroundGlassSource = remember { BackgroundGlassSource() }
 
 /**
- * Records the node's drawing (typically the app's root gradient background)
- * into [source] so in-place [materialGlassSurface] nodes can refract it.
- * Zero-cost when [enabled] is false.
+ * Tracks the root background bounds and keeps [source]'s tiny shared gradient
+ * bitmap in sync with the active Material 3 color scheme. Zero draw-loop
+ * allocations and zero per-frame recording.
  */
 @Composable
 fun Modifier.recordGlassBackground(
@@ -93,79 +221,133 @@ fun Modifier.recordGlassBackground(
     invalidateKey: Any? = null,
 ): Modifier {
     if (source == null || !enabled) return this
-    LaunchedEffect(source, invalidateKey) {
-        source.notifyUpdated()
+    val scheme = MaterialTheme.colorScheme
+    val isDark = LocalIsDarkTheme.current
+    val gradientEnabled = LocalBackgroundGradientEnabled.current
+    val baseColor = scheme.background
+    val primaryGlow = scheme.primary.copy(alpha = if (isDark) 0.36f else 0.28f)
+    val secondaryGlow = scheme.secondary.copy(alpha = if (isDark) 0.22f else 0.18f)
+    val tertiaryGlow = scheme.tertiary.copy(alpha = if (isDark) 0.26f else 0.22f)
+
+    LaunchedEffect(source, invalidateKey, baseColor, primaryGlow, secondaryGlow, tertiaryGlow, gradientEnabled) {
+        if (source.rootSize.width > 1f && source.rootSize.height > 1f) {
+            source.updateGradientBitmap(
+                rootWidthPx = source.rootSize.width,
+                rootHeightPx = source.rootSize.height,
+                baseColor = baseColor,
+                primaryGlow = primaryGlow,
+                secondaryGlow = secondaryGlow,
+                tertiaryGlow = tertiaryGlow,
+                gradientEnabled = gradientEnabled,
+            )
+        } else {
+            source.notifyUpdated()
+        }
     }
-    return this then RecordGlassBackgroundElement(source)
+
+    return this then RecordGlassBackgroundElement(
+        source = source,
+        baseColor = baseColor,
+        primaryGlow = primaryGlow,
+        secondaryGlow = secondaryGlow,
+        tertiaryGlow = tertiaryGlow,
+        gradientEnabled = gradientEnabled,
+    )
 }
 
 private data class RecordGlassBackgroundElement(
     val source: BackgroundGlassSource,
+    val baseColor: Color,
+    val primaryGlow: Color,
+    val secondaryGlow: Color,
+    val tertiaryGlow: Color,
+    val gradientEnabled: Boolean,
 ) : ModifierNodeElement<RecordGlassBackgroundNode>() {
-    override fun create() = RecordGlassBackgroundNode(source)
+    override fun create() = RecordGlassBackgroundNode(source, baseColor, primaryGlow, secondaryGlow, tertiaryGlow, gradientEnabled)
     override fun update(node: RecordGlassBackgroundNode) {
-        node.update(source)
+        node.update(source, baseColor, primaryGlow, secondaryGlow, tertiaryGlow, gradientEnabled)
     }
 }
 
 private class RecordGlassBackgroundNode(
     private var source: BackgroundGlassSource,
-) : Modifier.Node(),
-    DrawModifierNode,
-    GlobalPositionAwareModifierNode,
-    CompositionLocalConsumerModifierNode {
-
-    override fun onAttach() {
-        source.layer = currentValueOf(LocalGraphicsContext).createGraphicsLayer()
-    }
-
-    override fun onDetach() {
-        source.coordinates = null
-        source.layer?.let { currentValueOf(LocalGraphicsContext).releaseGraphicsLayer(it) }
-        source.layer = null
-    }
-
-    fun update(next: BackgroundGlassSource) {
-        if (next === source) return
-        source.coordinates = null
-        source.layer?.let { currentValueOf(LocalGraphicsContext).releaseGraphicsLayer(it) }
-        source.layer = null
-        source = next
-        if (isAttached) {
-            source.layer = currentValueOf(LocalGraphicsContext).createGraphicsLayer()
-        }
-        invalidateDraw()
-    }
+    private var baseColor: Color,
+    private var primaryGlow: Color,
+    private var secondaryGlow: Color,
+    private var tertiaryGlow: Color,
+    private var gradientEnabled: Boolean,
+) : Modifier.Node(), GlobalPositionAwareModifierNode {
 
     private var lastSize: IntSize = IntSize.Zero
 
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        source.coordinates = coordinates
-        if (coordinates.size != lastSize) {
-            lastSize = coordinates.size
-            source.notifyUpdated()
+    override fun onDetach() {
+        source.coordinates = null
+    }
+
+    fun update(
+        next: BackgroundGlassSource,
+        baseColor: Color,
+        primaryGlow: Color,
+        secondaryGlow: Color,
+        tertiaryGlow: Color,
+        gradientEnabled: Boolean,
+    ) {
+        val changed = next !== source ||
+            baseColor != this.baseColor ||
+            primaryGlow != this.primaryGlow ||
+            secondaryGlow != this.secondaryGlow ||
+            tertiaryGlow != this.tertiaryGlow ||
+            gradientEnabled != this.gradientEnabled
+        if (next !== source) {
+            source.coordinates = null
+            source = next
+        }
+        this.baseColor = baseColor
+        this.primaryGlow = primaryGlow
+        this.secondaryGlow = secondaryGlow
+        this.tertiaryGlow = tertiaryGlow
+        this.gradientEnabled = gradientEnabled
+        if (changed && lastSize.width > 1 && lastSize.height > 1) {
+            source.updateGradientBitmap(
+                rootWidthPx = lastSize.width.toFloat(),
+                rootHeightPx = lastSize.height.toFloat(),
+                baseColor = baseColor,
+                primaryGlow = primaryGlow,
+                secondaryGlow = secondaryGlow,
+                tertiaryGlow = tertiaryGlow,
+                gradientEnabled = gradientEnabled,
+            )
         }
     }
 
-    override fun ContentDrawScope.draw() {
-        val layer = source.layer ?: currentValueOf(LocalGraphicsContext).createGraphicsLayer().also {
-            source.layer = it
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        source.coordinates = coordinates
+        if (coordinates.size != lastSize && coordinates.size.width > 1 && coordinates.size.height > 1) {
+            lastSize = coordinates.size
+            source.updateGradientBitmap(
+                rootWidthPx = lastSize.width.toFloat(),
+                rootHeightPx = lastSize.height.toFloat(),
+                baseColor = baseColor,
+                primaryGlow = primaryGlow,
+                secondaryGlow = secondaryGlow,
+                tertiaryGlow = tertiaryGlow,
+                gradientEnabled = gradientEnabled,
+            )
         }
-        layer.record { this@draw.drawContent() }
-        drawLayer(layer)
     }
 }
 
 /**
- * Renders a genuine MaterialGlass surface **in place** using the same AGSL
- * smooth-union SDF shader ([GlassShaderSource]) that powers [GlassScope]:
- * - Respects `LazyColumn` viewport clipping, scrolling, scale, alpha, dialogs,
- *   and exact Compose z-order under top bars and floating toolbars.
- * - API 33+: full AGSL `RuntimeShader` bevel, refraction, chromatic aberration,
- *   per-shape tint, and directional Fresnel rim lighting over [backgroundSource]
- *   (or a clean solid glass backing when inside a separate window like a Dialog).
- * - API 31-32: `RenderEffect.createBlurEffect` over [backgroundSource] + tint + rim.
- * - API 26-30 / performance mode: no-op or clean translucent tint.
+ * Renders a genuine MaterialGlass surface **in place** directly via
+ * [SingleGlassShaderSource] + [ShaderBrush] with zero offscreen `GraphicsLayer`
+ * allocations and zero per-frame blur passes:
+ * - Respects `LazyColumn` viewport clipping, scroll, scale, alpha, dialogs,
+ *   and exact Compose z-order under top bars & floating toolbars.
+ * - [fastMode] skips 4-tap normal sampling & chromatic aberration for dense
+ *   list/grid cards (`compactGlass = true`), maintaining locked 60/120 FPS.
+ * - API 33+: inline AGSL `RuntimeShader` bevel, refraction, chromatic aberration,
+ *   per-shape tint, and directional Fresnel rim lighting.
+ * - API 26–32: shared pre-rendered gradient bitmap clip + tint + soft rim.
  */
 @Composable
 fun Modifier.materialGlassSurface(
@@ -177,6 +359,7 @@ fun Modifier.materialGlassSurface(
     rimStrength: Float = 0.42f,
     bevelScale: Float = 1f,
     fallbackBackingColor: Color = Color.Unspecified,
+    fastMode: Boolean = false,
 ): Modifier {
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     val config = LocalLiquidGlassConfig.current
@@ -194,6 +377,7 @@ fun Modifier.materialGlassSurface(
         backgroundSource = backgroundSource,
         bevelScale = bevelScale,
         fallbackBackingColor = fallbackBackingColor,
+        fastMode = fastMode,
     )
 }
 
@@ -204,13 +388,14 @@ private data class MaterialGlassSurfaceElement(
     val backgroundSource: BackgroundGlassSource?,
     val bevelScale: Float,
     val fallbackBackingColor: Color,
+    val fastMode: Boolean,
 ) : ModifierNodeElement<MaterialGlassSurfaceNode>() {
     override fun create() = MaterialGlassSurfaceNode(
-        shape, tint, appearance, backgroundSource, bevelScale, fallbackBackingColor,
+        shape, tint, appearance, backgroundSource, bevelScale, fallbackBackingColor, fastMode,
     )
 
     override fun update(node: MaterialGlassSurfaceNode) = node.update(
-        shape, tint, appearance, backgroundSource, bevelScale, fallbackBackingColor,
+        shape, tint, appearance, backgroundSource, bevelScale, fallbackBackingColor, fastMode,
     )
 }
 
@@ -221,6 +406,7 @@ private class MaterialGlassSurfaceNode(
     private var backgroundSource: BackgroundGlassSource?,
     private var bevelScale: Float,
     private var fallbackBackingColor: Color,
+    private var fastMode: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     GlobalPositionAwareModifierNode,
@@ -228,32 +414,20 @@ private class MaterialGlassSurfaceNode(
 
     private var coordinates: LayoutCoordinates? = null
     private var lastOffset: Offset = Offset.Unspecified
-    private var glassLayer: GraphicsLayer? = null
-    private var shader: Any? = null
-    private var cachedBlurPx: Float = -1f
-    private var cachedBlurEffect: androidx.compose.ui.graphics.RenderEffect? = null
-    private val fallbackPath = Path()
-
-    // Recording cache: skips redundant layer.record + RenderEffect rebuilds when
-    // nothing affecting this surface's pixels changed.
-    private var hasValidRecord = false
-    private var recRevision = -1
-    private var recPos = Offset.Unspecified
-    private var recSize = Size.Zero
-    private var recRadii = GlassCornerRadii(0f, 0f, 0f, 0f)
-    private var recTint = Color.Unspecified
-    private var recAppearance: GlassAppearance? = null
-    private var recCanSample = false
-    private var recBacking = Color.Unspecified
-    private var recPadPx = -1
+    private var runtimeShader: Any? = null
+    private var shaderBrush: ShaderBrush? = null
+    private var boundBgShader: Shader? = null
+    private var fallbackPath: Path? = null
+    private var solidFallbackShader: Shader? = null
+    private var solidFallbackColor: Int = 0
 
     override fun onDetach() {
         coordinates = null
-        hasValidRecord = false
-        glassLayer?.let { currentValueOf(LocalGraphicsContext).releaseGraphicsLayer(it) }
-        glassLayer = null
-        shader = null
-        cachedBlurEffect = null
+        runtimeShader = null
+        shaderBrush = null
+        boundBgShader = null
+        solidFallbackShader = null
+        fallbackPath = null
     }
 
     fun update(
@@ -263,23 +437,23 @@ private class MaterialGlassSurfaceNode(
         backgroundSource: BackgroundGlassSource?,
         bevelScale: Float,
         fallbackBackingColor: Color,
+        fastMode: Boolean,
     ) {
         val changed = shape != this.shape ||
             tint != this.tint ||
             appearance != this.appearance ||
             backgroundSource !== this.backgroundSource ||
             bevelScale != this.bevelScale ||
-            fallbackBackingColor != this.fallbackBackingColor
+            fallbackBackingColor != this.fallbackBackingColor ||
+            fastMode != this.fastMode
         this.shape = shape
         this.tint = tint
         this.appearance = appearance
         this.backgroundSource = backgroundSource
         this.bevelScale = bevelScale
         this.fallbackBackingColor = fallbackBackingColor
-        if (changed) {
-            hasValidRecord = false
-            invalidateDraw()
-        }
+        this.fastMode = fastMode
+        if (changed) invalidateDraw()
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
@@ -293,7 +467,6 @@ private class MaterialGlassSurfaceNode(
             }
             if (pos != lastOffset) {
                 lastOffset = pos
-                hasValidRecord = false
                 invalidateDraw()
             }
         }
@@ -320,11 +493,17 @@ private class MaterialGlassSurfaceNode(
         }
 
         val source = backgroundSource
-        val bgLayer = source?.layer
+        // Snapshot read ensures theme/resize bitmap updates redraw this node once.
+        val revision = source?.revision ?: -1
+        @Suppress("UNUSED_VARIABLE")
+        val _rev = revision
+
         val bgCoords = source?.coordinates?.takeIf { it.isAttached }
         val nodeCoords = coordinates?.takeIf { it.isAttached }
-        val revision = source?.revision ?: -1
-        val relativePos = if (bgLayer != null && bgCoords != null && nodeCoords != null) {
+        val bgBmp = source?.bitmap
+        val bgShader = source?.bitmapShader
+        val rootSize = source?.rootSize ?: Size.Zero
+        val relativePos = if (bgShader != null && bgBmp != null && bgCoords != null && nodeCoords != null && rootSize.width > 1f) {
             try {
                 bgCoords.localPositionOf(nodeCoords, Offset.Zero)
             } catch (_: IllegalArgumentException) {
@@ -333,94 +512,73 @@ private class MaterialGlassSurfaceNode(
         } else {
             Offset.Unspecified
         }
-
-        val canSampleBg = bgLayer != null && relativePos != Offset.Unspecified
+        val canSampleBg = bgShader != null && bgBmp != null && relativePos != Offset.Unspecified
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val graphicsContext = currentValueOf(LocalGraphicsContext)
-            val layer = glassLayer ?: graphicsContext.createGraphicsLayer().also {
-                glassLayer = it
-                hasValidRecord = false
-            }
-
-            val blurPx = if (canSampleBg) sizedAppearance.blurRadius.toPx().coerceAtLeast(0f) else 0f
-            val padPx = if (canSampleBg) {
-                ceil((sizedAppearance.strength * 0.35f) + (sizedAppearance.aberration * 0.45f) + blurPx).toInt()
-                    .coerceIn(0, 36)
-            } else {
-                0
-            }
-            val backing = when {
-                fallbackBackingColor != Color.Unspecified -> fallbackBackingColor
-                canSampleBg -> Color.Transparent
-                else -> tint.copy(alpha = 1f)
-            }
-
-            val needsRecord = !hasValidRecord ||
-                recRevision != revision ||
-                recPos != relativePos ||
-                recSize != size ||
-                recRadii != radii ||
-                recTint != tint ||
-                recAppearance != sizedAppearance ||
-                recCanSample != canSampleBg ||
-                recBacking != backing ||
-                recPadPx != padPx
-
-            if (needsRecord) {
-                val runtimeShader = (shader as? RuntimeShader)
-                    ?: RuntimeShader(GlassShaderSource).also { shader = it }
-                val recW = ceil(w).toInt() + padPx * 2
-                val recH = ceil(h).toInt() + padPx * 2
-
-                layer.record(size = IntSize(recW, recH)) {
-                    if (canSampleBg) {
-                        if (backing != Color.Transparent) {
-                            drawRect(color = backing)
-                        }
-                        translate(-relativePos.x + padPx, -relativePos.y + padPx) {
-                            drawLayer(bgLayer)
-                        }
-                    } else {
-                        drawRect(color = backing)
-                    }
+            val agsl = (runtimeShader as? RuntimeShader)
+                ?: RuntimeShader(SingleGlassShaderSource).also {
+                    runtimeShader = it
+                    shaderBrush = ShaderBrush(it)
+                    boundBgShader = null
                 }
 
-                val localCenter = Offset(padPx + w / 2f, padPx + h / 2f)
-                val bounds = GlassBounds(
-                    center = localCenter,
-                    halfSize = Size(w / 2f, h / 2f),
-                    cornerRadii = radii,
-                    tint = tint,
-                    mergeRadius = 0f,
-                )
-                runtimeShader.setGlassAppearanceUniforms(this, sizedAppearance)
-                runtimeShader.setGlassGeometryUniforms(listOf(bounds), Offset.Zero)
-                layer.renderEffect = glassRenderEffect(runtimeShader, blurPx).asComposeRenderEffect()
-
-                hasValidRecord = true
-                recRevision = revision
-                recPos = relativePos
-                recSize = size
-                recRadii = radii
-                recTint = tint
-                recAppearance = sizedAppearance
-                recCanSample = canSampleBg
-                recBacking = backing
-                recPadPx = padPx
+            val inputShader: Shader = if (canSampleBg) {
+                bgShader!!
+            } else {
+                val backingColor = if (fallbackBackingColor != Color.Unspecified) fallbackBackingColor else tint.copy(alpha = 1f)
+                val backingArgb = backingColor.toArgb()
+                if (solidFallbackShader == null || solidFallbackColor != backingArgb) {
+                    val bmp = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(backingArgb)
+                    solidFallbackShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    solidFallbackColor = backingArgb
+                }
+                solidFallbackShader!!
             }
 
-            translate(-padPx.toFloat(), -padPx.toFloat()) {
-                drawLayer(layer)
+            if (boundBgShader !== inputShader) {
+                agsl.setInputShader("background", inputShader)
+                boundBgShader = inputShader
             }
+
+            if (canSampleBg) {
+                val invX = bgBmp!!.width.toFloat() / rootSize.width
+                val invY = bgBmp.height.toFloat() / rootSize.height
+                agsl.setFloatUniform("bgOrigin", relativePos.x, relativePos.y)
+                agsl.setFloatUniform("bgInvScale", invX, invY)
+                agsl.setFloatUniform("bgMaxCoord", (bgBmp.width - 1).coerceAtLeast(0).toFloat(), (bgBmp.height - 1).coerceAtLeast(0).toFloat())
+            } else {
+                agsl.setFloatUniform("bgOrigin", 0f, 0f)
+                agsl.setFloatUniform("bgInvScale", 0f, 0f)
+                agsl.setFloatUniform("bgMaxCoord", 0f, 0f)
+            }
+
+            agsl.setFloatUniform("center", w / 2f, h / 2f)
+            agsl.setFloatUniform("halfSize", w / 2f, h / 2f)
+            agsl.setFloatUniform("radii", radii.topLeft, radii.topRight, radii.bottomRight, radii.bottomLeft)
+            agsl.setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
+
+            agsl.setFloatUniform("extrusion", sizedAppearance.extrusion.toPx())
+            agsl.setFloatUniform("bevelWidth", sizedAppearance.bevelWidth.toPx().coerceAtLeast(1f))
+            agsl.setFloatUniform("strength", sizedAppearance.strength)
+            agsl.setFloatUniform("aberration", sizedAppearance.aberration)
+            agsl.setFloatUniform("lightAngle", Math.toRadians(sizedAppearance.lightAngleDeg.toDouble()).toFloat())
+            agsl.setFloatUniform("fresnelPower", 1.35f)
+            agsl.setFloatUniform("rimSharpness", 4.5f)
+            agsl.setFloatUniform("rimStrength", sizedAppearance.rimStrength)
+            agsl.setFloatUniform("rimFloor", 0.08f)
+            agsl.setFloatUniform("fastMode", if (fastMode || !canSampleBg) 1f else 0f)
+
+            drawRect(brush = shaderBrush!!)
             drawContent()
             return
         }
 
-        // API 31-32 RenderEffect blur fallback / API 26-30 translucent tonal fallback.
+        // API 26-32 zero-FBO fallback using shared pre-rendered gradient bitmap.
         val maxR = minOf(w / 2f, h / 2f)
-        fallbackPath.reset()
-        fallbackPath.addRoundRect(
+        val path = fallbackPath ?: Path().also { fallbackPath = it }
+        path.reset()
+        path.addRoundRect(
             RoundRect(
                 left = 0f,
                 top = 0f,
@@ -433,48 +591,20 @@ private class MaterialGlassSurfaceNode(
             )
         )
 
-        clipPath(fallbackPath) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canSampleBg) {
-                val graphicsContext = currentValueOf(LocalGraphicsContext)
-                val layer = glassLayer ?: graphicsContext.createGraphicsLayer().also { glassLayer = it }
-                val blurPx = sizedAppearance.blurRadius.toPx().coerceAtLeast(0f)
-                val needsBlurRecord = !hasValidRecord ||
-                    recRevision != revision ||
-                    recPos != relativePos ||
-                    recSize != size ||
-                    cachedBlurPx != blurPx
-                if (needsBlurRecord) {
-                    layer.record(size = IntSize(ceil(w).toInt(), ceil(h).toInt())) {
-                        translate(-relativePos.x, -relativePos.y) {
-                            drawLayer(bgLayer)
-                        }
-                    }
-                    if (blurPx > 0f) {
-                        if (cachedBlurPx != blurPx || cachedBlurEffect == null) {
-                            cachedBlurPx = blurPx
-                            cachedBlurEffect = RenderEffect.createBlurEffect(
-                                blurPx,
-                                blurPx,
-                                Shader.TileMode.CLAMP,
-                            ).asComposeRenderEffect()
-                        }
-                        layer.renderEffect = cachedBlurEffect
-                    } else {
-                        layer.renderEffect = null
-                        cachedBlurPx = blurPx
-                    }
-                    hasValidRecord = true
-                    recRevision = revision
-                    recPos = relativePos
-                    recSize = size
-                }
-                drawLayer(layer)
+        clipPath(path) {
+            val img = source?.imageBitmap
+            if (img != null && canSampleBg && rootSize.width > 1f) {
+                drawImage(
+                    image = img,
+                    dstOffset = IntOffset((-relativePos.x).roundToInt(), (-relativePos.y).roundToInt()),
+                    dstSize = IntSize(rootSize.width.roundToInt(), rootSize.height.roundToInt()),
+                )
             }
             val effectiveAlpha = if (canSampleBg) tint.alpha else tint.alpha.coerceAtLeast(0.76f)
             drawRect(color = tint.copy(alpha = effectiveAlpha))
         }
         drawPath(
-            path = fallbackPath,
+            path = path,
             brush = Brush.verticalGradient(
                 0f to Color.White.copy(alpha = 0.22f * sizedAppearance.rimStrength.coerceIn(0f, 1f)),
                 0.5f to Color.White.copy(alpha = 0.06f * sizedAppearance.rimStrength.coerceIn(0f, 1f)),

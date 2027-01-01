@@ -113,6 +113,7 @@ fun ExpressiveCard(
                     rimStrength = if (compactGlass) 0.30f else 0.40f,
                     bevelScale = if (compactGlass) 0.70f else 0.85f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                    fastMode = compactGlass,
                 )
                 .then(if (border != null) Modifier.border(border, shape) else Modifier),
         ) {

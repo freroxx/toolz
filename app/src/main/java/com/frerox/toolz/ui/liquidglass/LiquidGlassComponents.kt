@@ -238,6 +238,7 @@ fun GlassSettingsRow(
                 rimStrength = 0.36f,
                 bevelScale = 0.80f,
                 fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                fastMode = true,
             )
             .clip(shape),
     ) {
