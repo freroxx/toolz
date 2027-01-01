@@ -608,7 +608,7 @@ fun NotificationVaultScreen(
                 enter = fadeIn(effectsSpring()) + scaleIn(playfulSpring(), initialScale = 0.6f),
                 exit = fadeOut(effectsSpring()) + scaleOut(effectsSpring(), targetScale = 0.6f),
             ) {
-                ExtendedFloatingActionButton(
+                com.frerox.toolz.ui.components.ToolzCollapsibleLargeExtendedFab(
                     onClick = {
                         if (!state.busy) {
                             haptic.click()

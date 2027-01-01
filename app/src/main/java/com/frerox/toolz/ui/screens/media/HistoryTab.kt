@@ -291,7 +291,8 @@ fun KaraokeTab(
                 }
             }
 
-            ExtendedFloatingActionButton(
+            com.frerox.toolz.ui.components.ToolzCollapsibleLargeExtendedFab(
+                expanded = true,
                 onClick = { showSongPicker = true },
                 icon = { Icon(Icons.Rounded.Mic, null) },
                 text = { Text("New Session") },

@@ -484,7 +484,7 @@ fun NetworkSuiteScreen(
                 // Terminal FAB — tap: log sheet · hold ~2s: developer console
                 val scope2 = rememberCoroutineScope()
                 var holding by remember { mutableStateOf(false) }
-                FloatingActionButton(
+                com.frerox.toolz.ui.components.ToolzExpressiveFab(
                     onClick = {
                         vibrationManager?.vibrateClick()
                         showTerminalSheet = true

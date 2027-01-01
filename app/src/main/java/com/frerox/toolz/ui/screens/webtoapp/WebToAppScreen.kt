@@ -256,7 +256,7 @@ fun WebToAppScreen(
         },
         floatingActionButton = {
             if (activeProject == null) {
-                FloatingActionButton(onClick = { viewModel.startNewProject() }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveFab(onClick = { viewModel.startNewProject() }) {
                     Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.w2a_new_web_app))
                 }
             }

@@ -225,7 +225,7 @@ fun MagnifierScreen(
                         }
 
                         // Capture Button
-                        FloatingActionButton(
+                        com.frerox.toolz.ui.components.ToolzExpressiveFab(
                             onClick = { captureImage() },
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
