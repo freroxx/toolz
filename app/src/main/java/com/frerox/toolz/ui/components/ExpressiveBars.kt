@@ -229,14 +229,25 @@ fun ToolzHorizontalFloatingToolbar(
     content: @Composable RowScope.() -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val resolvedGlassTint = if (containerColor == Color.Transparent || containerColor.alpha < 0.05f) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        containerColor
+    }
+    val toolbarShape = RoundedCornerShape(32.dp)
 
     val toolbarModifier = if (liquidGlassEnabled) {
-        modifier.liquidGlassEffect(
-            shape = RoundedCornerShape(32.dp),
-            tint = containerColor.copy(alpha = 0.72f),
-            floating = true,
-        )
+        modifier
+            .materialGlassSurface(
+                shape = toolbarShape,
+                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.56f, maxAlpha = 0.84f, multiplier = 1.75f),
+                rimStrength = 0.44f,
+                bevelScale = 0.85f,
+                fallbackBackingColor = resolvedGlassTint,
+            )
     } else modifier
 
     HorizontalFloatingToolbar(
@@ -287,14 +298,25 @@ fun ToolzVerticalFloatingToolbar(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
+    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val resolvedGlassTint = if (containerColor == Color.Transparent || containerColor.alpha < 0.05f) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        containerColor
+    }
+    val toolbarShape = RoundedCornerShape(32.dp)
 
     val toolbarModifier = if (liquidGlassEnabled) {
-        modifier.liquidGlassEffect(
-            shape = RoundedCornerShape(32.dp),
-            tint = containerColor.copy(alpha = 0.72f),
-            floating = true,
-        )
+        modifier
+            .materialGlassSurface(
+                shape = toolbarShape,
+                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.56f, maxAlpha = 0.84f, multiplier = 1.75f),
+                rimStrength = 0.44f,
+                bevelScale = 0.85f,
+                fallbackBackingColor = resolvedGlassTint,
+            )
     } else modifier
 
     VerticalFloatingToolbar(

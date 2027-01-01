@@ -477,3 +477,61 @@ fun ToolzExpressiveFab(
         content = content,
     )
 }
+
+/**
+ * Compact M3 Expressive Extended FAB (56dp standard height, never oversized)
+ * with MaterialGlass support and smooth expand/collapse motion.
+ */
+@Composable
+fun ToolzExpressiveExtendedFab(
+    expanded: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(18.dp),
+    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    contentColor: Color = contentColorFor(containerColor),
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val haptic = rememberToolzHapticFeedback()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val glassActive = LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !LocalLiquidGlassConfig.current.performanceMode
+    androidx.compose.material3.ExtendedFloatingActionButton(
+        text = text,
+        icon = icon,
+        onClick = {
+            if (enabled) {
+                haptic.click()
+                onClick()
+            }
+        },
+        expanded = expanded,
+        modifier = modifier
+            .expressivePressScale(resolvedInteractionSource, enabled)
+            .then(
+                if (glassActive) {
+                    Modifier.materialGlassSurface(
+                        shape = shape,
+                        tint = containerColor.copy(alpha = 0.80f),
+                        rimStrength = 0.44f,
+                        bevelScale = 0.82f,
+                        fallbackBackingColor = containerColor,
+                    )
+                } else Modifier,
+            ),
+        shape = shape,
+        containerColor = if (glassActive) Color.Transparent else containerColor,
+        contentColor = contentColor,
+        elevation = FloatingActionButtonDefaults.elevation(
+            defaultElevation = if (glassActive) 0.dp else 6.dp,
+            pressedElevation = if (glassActive) 0.dp else 6.dp,
+            focusedElevation = if (glassActive) 0.dp else 6.dp,
+            hoveredElevation = if (glassActive) 0.dp else 8.dp,
+        ),
+        interactionSource = resolvedInteractionSource,
+    )
+}
