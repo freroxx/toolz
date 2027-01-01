@@ -598,53 +598,60 @@ private fun VaultMainContent(
                     // stats stay reachable at the top, content gets the room.
                     if (vaultStats.total > 0) {
                         item(key = "vault_header", contentType = "header") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ExpressiveCard(
+                                shape = LargeExpressiveShape,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                elevation = 0.dp,
+                                compactGlass = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    StaggeredEntrance(index = 0, modifier = Modifier.weight(1f)) {
-                                        VaultStatCard(
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        VaultStatPill(
                                             label = stringResource(R.string.st_PasswordVaultScreen_o5p6),
                                             value = vaultStats.total.toString(),
-                                            icon = Icons.Rounded.Inventory2,
                                             accentColor = MaterialTheme.colorScheme.primary,
+                                            selected = activeFilter == null,
                                             onClick = { viewModel.clearFilter() },
+                                            modifier = Modifier.weight(1f),
                                         )
-                                    }
-                                    StaggeredEntrance(index = 1, modifier = Modifier.weight(1f)) {
-                                        VaultStatCard(
+                                        VaultStatPill(
                                             label = stringResource(R.string.st_PasswordVaultScreen_q7r8),
                                             value = vaultStats.breached.toString(),
-                                            icon = Icons.Rounded.GppBad,
                                             accentColor = if (vaultStats.breached > 0)
                                                 MaterialTheme.colorScheme.error
                                             else
-                                                MaterialTheme.colorScheme.outline,
-                                            onClick = { viewModel.toggleFilter("breached") },
+                                                MaterialTheme.colorScheme.onSurfaceVariant,
                                             selected = activeFilter == "breached",
+                                            onClick = { viewModel.toggleFilter("breached") },
+                                            modifier = Modifier.weight(1f),
                                         )
-                                    }
-                                    StaggeredEntrance(index = 2, modifier = Modifier.weight(1f)) {
-                                        VaultStatCard(
+                                        VaultStatPill(
                                             label = stringResource(R.string.st_PasswordVaultScreen_s9t0),
                                             value = vaultStats.weak.toString(),
-                                            icon = Icons.Rounded.Password,
                                             accentColor = if (vaultStats.weak > 0)
                                                 MaterialTheme.colorScheme.tertiary
                                             else
-                                                MaterialTheme.colorScheme.outline,
-                                            onClick = { viewModel.toggleFilter("weak") },
+                                                MaterialTheme.colorScheme.onSurfaceVariant,
                                             selected = activeFilter == "weak",
+                                            onClick = { viewModel.toggleFilter("weak") },
+                                            modifier = Modifier.weight(1f),
                                         )
                                     }
+                                    TierDistributionBar(
+                                        tierCounts = vaultStats.tierCounts,
+                                        activeTier = activeFilter,
+                                        onTierClick = { viewModel.toggleFilter(it) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
-                                TierDistributionBar(
-                                    tierCounts = vaultStats.tierCounts,
-                                    activeTier = activeFilter,
-                                    onTierClick = { viewModel.toggleFilter(it) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
                             }
                         }
                     }
@@ -869,6 +876,47 @@ fun BiometricGate(onSuccess: () -> Unit) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
+private fun VaultStatPill(
+    label: String,
+    value: String,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg = if (selected) accentColor.copy(alpha = 0.14f) else Color.Transparent
+    val border = if (selected) BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)) else null
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = MediumExpressiveShape,
+        color = bg,
+        border = border,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 fun VaultStatCard(
     label: String,
     value: String,
@@ -878,54 +926,14 @@ fun VaultStatCard(
     onClick: (() -> Unit)? = null,
     selected: Boolean = false,
 ) {
-    ExpressiveCard(
+    VaultStatPill(
+        label = label,
+        value = value,
+        accentColor = accentColor,
+        selected = selected,
         onClick = onClick ?: {},
-        enabled = onClick != null,
         modifier = modifier,
-        shape = LargeExpressiveShape,
-        containerColor = if (selected) accentColor.copy(alpha = 0.18f)
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
-        elevation = 0.dp,
-        border = BorderStroke(
-            if (selected) 2.dp else 1.dp,
-            accentColor.copy(alpha = if (selected) 0.45f else 0.14f),
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(12.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Surface(
-                shape = SmallExpressiveShape,
-                color = accentColor.copy(alpha = 0.12f),
-                modifier = Modifier.size(36.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            Text(
-                value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
+    )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -944,9 +952,7 @@ fun TierDistributionBar(
         MaterialTheme.colorScheme.tertiary,
         MaterialTheme.colorScheme.secondary,
         MaterialTheme.colorScheme.primary,
-        // ELITE was primary like STRONG: indistinguishable. onSurface reads
-        // as the premium tier and stays distinct in both themes.
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
     )
     val tiers = listOf("CRITICAL", "WEAK", "MID", "STRONG", "ELITE")
     val labelRes = listOf(
@@ -956,12 +962,12 @@ fun TierDistributionBar(
         R.string.st_PasswordVaultScreen_strength_strong,
         R.string.st_PasswordVaultScreen_strength_elite,
     )
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(SmallExpressiveShape),
+                .height(6.dp)
+                .clip(CircleShape),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             tierCounts.forEachIndexed { index, count ->
@@ -985,16 +991,22 @@ fun TierDistributionBar(
         }
         // Legend doubles as the tier filter: tap a chip to list only that tier.
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalFadingEdges(left = 12.dp, right = 24.dp)
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             tiers.forEachIndexed { index, tier ->
+                val rawLabel = stringResource(labelRes[index])
+                val cleanLabel = rawLabel.lowercase().replaceFirstChar { it.titlecase() }
                 ExpressiveFilterChip(
                     selected = activeTier == tier,
                     onClick = { onTierClick(tier) },
                     label = {
                         Text(
-                            "${stringResource(labelRes[index])} ${tierCounts.getOrElse(index) { 0 }}",
+                            "$cleanLabel · ${tierCounts.getOrElse(index) { 0 }}",
+                            style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                         )
                     },
@@ -1071,29 +1083,23 @@ fun CategoryHeader(name: String) {
         "ELITE"      -> R.string.st_PasswordVaultScreen_strength_elite
         else         -> R.string.st_PasswordVaultScreen_strength_incomplete
     }
+    val rawHeader = labelRes?.let { stringResource(it) } ?: name
+    val cleanHeader = rawHeader.lowercase().replaceFirstChar { it.titlecase() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
     ) {
-        Surface(
-            color = categoryColor.copy(alpha = 0.10f),
-            shape = SmallExpressiveShape,
-            border = BorderStroke(1.dp, categoryColor.copy(alpha = 0.18f)),
-        ) {
-            Text(
-                text = labelRes?.let { stringResource(it) } ?: name,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black,
-                color = categoryColor,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
+        Text(
+            text = cleanHeader,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = categoryColor,
+        )
+        Spacer(Modifier.width(10.dp))
         HorizontalDivider(
             modifier = Modifier
                 .weight(1f)
-                .alpha(0.12f),
+                .alpha(0.16f),
             color = categoryColor,
         )
     }
@@ -1438,44 +1444,14 @@ fun CredentialCard(
                     Spacer(Modifier.width(14.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                smartName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (isWhisper) {
-                                Spacer(Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Lock,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(10.dp),
-                                        )
-                                        Spacer(Modifier.width(3.dp))
-                                        Text(
-                                            if (isTokenAccount) "Whisper Token" else "Whisper E2EE",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.secondary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        Text(
+                            smartName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                         Text(
                             text = password.username.ifBlank { "No username set" },
                             style = MaterialTheme.typography.bodySmall,
@@ -1493,14 +1469,31 @@ fun CredentialCard(
                                 else PasswordUtils.normalizeHost(raw)
                             }
                         }
-                        if (hostLabel != null) {
-                            Text(
-                                text = hostLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        if (isWhisper || hostLabel != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 2.dp),
+                            ) {
+                                if (isWhisper) {
+                                    Text(
+                                        text = if (isTokenAccount) "Whisper Token" else "Whisper E2EE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                }
+                                if (hostLabel != null) {
+                                    Text(
+                                        text = hostLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                         if (isReused && !isIncomplete) {
                             Spacer(Modifier.height(4.dp))
@@ -1543,8 +1536,6 @@ fun CredentialCard(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        Spacer(Modifier.width(6.dp))
-                        CompactStrengthBadge(strength = password.strength)
                     } else {
                         Surface(
                             shape = SmallExpressiveShape,
