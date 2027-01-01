@@ -110,7 +110,7 @@ fun ColorPickerScreen(
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = { Text(stringResource(R.string.st_ColorPickerScreen_a1b2), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -246,7 +246,7 @@ fun ColorPickerScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
-                        Slider(
+                        com.frerox.toolz.ui.components.ExpressiveSlider(
                             value = zoomRatio,
                             onValueChange = { viewModel.setZoom(it) },
                             valueRange = 1f..5f,

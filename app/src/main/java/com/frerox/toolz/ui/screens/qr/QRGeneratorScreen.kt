@@ -181,7 +181,7 @@ fun QRGeneratorScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (!isFullScreen) {
-                CenterAlignedTopAppBar(
+                com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                     title = {
                         Text(
                             "QR GENERATOR",

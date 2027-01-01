@@ -67,8 +67,9 @@ fun NextDnsSetupScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_nextdns_title)) },
+                titleHorizontalAlignment = androidx.compose.ui.Alignment.Start,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_nextdns_back))

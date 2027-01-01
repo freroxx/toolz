@@ -52,8 +52,9 @@ fun AdBlockSettingsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_title), fontWeight = FontWeight.Bold) },
+                titleHorizontalAlignment = Alignment.Start,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
@@ -195,7 +196,7 @@ fun AdBlockSettingsScreen(
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             if (uiState.isFetching) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary)
                                 Spacer(Modifier.width(10.dp))
                                 Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_fetching))
                             } else {

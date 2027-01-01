@@ -223,7 +223,7 @@ fun UpdateScreenContent(
         modifier = Modifier.toolzBackground(),
         containerColor = Color.Transparent,
         topBar = {
-            CenterAlignedTopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.st_Update_Title),

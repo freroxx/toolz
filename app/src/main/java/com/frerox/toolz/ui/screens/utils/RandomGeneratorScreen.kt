@@ -74,7 +74,7 @@ fun RandomGeneratorScreen(
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = { Text(stringResource(R.string.st_RandomGeneratorScreen_a1b2), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge, letterSpacing = 3.sp) },
                 navigationIcon = {
                     IconButton(
@@ -193,7 +193,7 @@ fun RandomGeneratorScreen(
                             Spacer(Modifier.weight(1f))
                             Text(state.quantity.toInt().toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                         }
-                        Slider(value = state.quantity, onValueChange = { viewModel.onQuantityChange(it) }, valueRange = 1f..100f)
+                        com.frerox.toolz.ui.components.ExpressiveSlider(value = state.quantity, onValueChange = { viewModel.onQuantityChange(it) }, valueRange = 1f..100f)
                     }
 
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -204,7 +204,7 @@ fun RandomGeneratorScreen(
                             Spacer(Modifier.weight(1f))
                             Text(state.decimalPlaces.toInt().toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.secondary)
                         }
-                        Slider(value = state.decimalPlaces, onValueChange = { viewModel.onDecimalPlacesChange(it) }, valueRange = 0f..5f, steps = 4)
+                        com.frerox.toolz.ui.components.ExpressiveSlider(value = state.decimalPlaces, onValueChange = { viewModel.onDecimalPlacesChange(it) }, valueRange = 0f..5f, steps = 4)
                     }
 
                     FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -330,7 +330,7 @@ fun RandomGeneratorScreen(
                             Spacer(Modifier.weight(1f))
                             Text(state.teamCount.toInt().toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.tertiary)
                         }
-                        Slider(value = state.teamCount, onValueChange = { viewModel.onTeamCountChange(it) }, valueRange = 2f..10f, steps = 7)
+                        com.frerox.toolz.ui.components.ExpressiveSlider(value = state.teamCount, onValueChange = { viewModel.onTeamCountChange(it) }, valueRange = 2f..10f, steps = 7)
                     }
                     
                     EntropyButton(

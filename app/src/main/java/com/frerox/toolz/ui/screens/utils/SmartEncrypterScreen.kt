@@ -207,7 +207,7 @@ fun SmartEncrypterScreen(
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.st_SmartEncrypterScreen_a1b2), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge)
@@ -1498,11 +1498,10 @@ fun ResultPanel(
 ) {
     val context = LocalContext.current
 
-    ElevatedCard(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Column(modifier = Modifier.padding(22.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Row(
@@ -1636,11 +1635,10 @@ private fun AutoClearBadge(secondsRemaining: Int) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            CircularProgressIndicator(
-                progress = progress,
+            com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(
+                progress = { progress },
                 modifier = Modifier.size(12.dp),
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
-                strokeWidth = 2.dp,
                 trackColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.25f)
             )
             Text(
@@ -1894,7 +1892,7 @@ fun FullScreenQrDialog(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    com.frerox.toolz.ui.components.ExpressiveCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text("Style & colors", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
 
@@ -1977,7 +1975,7 @@ fun FullScreenQrDialog(
                         }
                     }
 
-                    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    com.frerox.toolz.ui.components.ExpressiveCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2009,7 +2007,7 @@ fun FullScreenQrDialog(
                                             Text("Font size", style = MaterialTheme.typography.labelMedium)
                                             Text("${noteSize.toInt()}px", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                                         }
-                                        Slider(
+                                        com.frerox.toolz.ui.components.ExpressiveSlider(
                                             value = noteSize,
                                             onValueChange = { onUpdateCustomization(foreColor, backColor, dotStyle, noteText, it, notePosition, isNoteEnabled) },
                                             valueRange = 10f..40f
