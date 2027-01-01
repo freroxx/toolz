@@ -44,6 +44,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -85,6 +86,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
@@ -175,6 +177,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import com.frerox.toolz.ui.components.BouncyShape
+import com.frerox.toolz.ui.components.ExpressiveAlertDialog
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ExpressiveLinearProgressIndicator
@@ -186,14 +189,17 @@ import com.frerox.toolz.ui.components.StaggeredEntrance
 import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
+import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator
 import com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator
 import com.frerox.toolz.ui.components.rememberLifecycleEvent
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.ToolzTheme
+import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -357,6 +363,9 @@ fun TodoScreen(
 
     var selectedFilter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
     var selectedTaskForEdit by remember { mutableStateOf<TaskEntry?>(null) }
+    var newTaskDraft by remember { mutableStateOf<TaskEntry?>(null) }
+    var showAddCategoryDialog by rememberSaveable { mutableStateOf(false) }
+    var newCategoryName by rememberSaveable { mutableStateOf("") }
     var showSortMenu by remember { mutableStateOf(false) }
     var showCompletedSection by rememberSaveable { mutableStateOf(true) }
     var showHistorySection by rememberSaveable { mutableStateOf(false) }
@@ -433,63 +442,74 @@ fun TodoScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            ExpressiveTopAppBar(
-                title = stringResource(R.string.st_TodoScreen_a1b2),
-                subtitle = "${uiState.completedToday.size} of $totalCount done today",
-                navigationIcon = {
-                    if (onNavigateBack != null) {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.st_TodoScreen_c3d4)
+    Box(modifier = Modifier.fillMaxSize().toolzBackground()) {
+        Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            topBar = {
+                ExpressiveTopAppBar(
+                    title = stringResource(R.string.st_TodoScreen_a1b2),
+                    subtitle = "${uiState.completedToday.size} of $totalCount done today",
+                    navigationIcon = {
+                        if (onNavigateBack != null) {
+                            IconButton(onClick = onNavigateBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.st_TodoScreen_c3d4)
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.st_TodoScreen_e5f6))
+                            }
+                            SortDropdownMenu(
+                                expanded = showSortMenu,
+                                currentOrder = uiState.sortOrder,
+                                onDismiss = { showSortMenu = false },
+                                onOrderSelected = {
+                                    viewModel.setSortOrder(it)
+                                    showSortMenu = false
+                                }
                             )
                         }
-                    }
-                },
-                actions = {
-                    Box {
-                        IconButton(onClick = { showSortMenu = true }) {
-                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.st_TodoScreen_e5f6))
-                        }
-                        SortDropdownMenu(
-                            expanded = showSortMenu,
-                            currentOrder = uiState.sortOrder,
-                            onDismiss = { showSortMenu = false },
-                            onOrderSelected = {
-                                viewModel.setSortOrder(it)
-                                showSortMenu = false
-                            }
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)
+                    },
+                    scrollBehavior = scrollBehavior,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent
+                    )
                 )
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.surface,
-        bottomBar = {
-            QuickAddBar(
-                categories = uiState.categories,
-                initialCategory = uiState.lastCategory,
-                onAddTask = { title, category, priority, dueDate ->
-                    viewModel.addTask(title, null, category, priority, dueDate)
-                    scope.launch { listState.animateScrollToItem(0) }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            )
-        }
-    ) { innerPadding ->
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            containerColor = Color.Transparent,
+            bottomBar = {
+                QuickAddBar(
+                    categories = uiState.categories,
+                    initialCategory = uiState.lastCategory,
+                    onAddTask = { title, category, priority, dueDate ->
+                        viewModel.addTask(title, null, category, priority, dueDate)
+                        scope.launch { listState.animateScrollToItem(0) }
+                    },
+                    onOpenFullEditor = { title, category, priority, dueDate ->
+                        newTaskDraft = TaskEntry(
+                            title = title,
+                            category = category,
+                            priority = priority,
+                            dueDate = dueDate,
+                        )
+                    },
+                    onRequestAddCategory = { showAddCategoryDialog = true },
+                    onRemoveCategory = { viewModel.removeCategory(it) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+        ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -691,6 +711,7 @@ fun TodoScreen(
             }
         }
     }
+    }
 
     // ── Task detail/edit sheet ────────────────────────────────────────────────
     selectedTaskForEdit?.let { task ->
@@ -699,6 +720,7 @@ fun TodoScreen(
             categories = uiState.categories,
             isSessionTask = task.id == uiState.sessionTaskId,
             isSessionActive = uiState.isSessionActive,
+            isNewTask = false,
             onDismiss = { selectedTaskForEdit = null },
             onSaveTask = { viewModel.updateTask(it) },
             onDeleteTask = {
@@ -707,7 +729,95 @@ fun TodoScreen(
             },
             onStartSession = { viewModel.startSession(task.id) },
             onStopSession = { viewModel.stopSession() },
-            onAddToCalendar = { viewModel.addToCalendar(task) }
+            onAddToCalendar = { viewModel.addToCalendar(task) },
+            onRequestAddCategory = { showAddCategoryDialog = true },
+            onRemoveCategory = { viewModel.removeCategory(it) },
+        )
+    }
+
+    // ── Full-screen new task sheet (launched from QuickAddBar) ────────────────
+    newTaskDraft?.let { draft ->
+        TaskDetailSheet(
+            task = draft,
+            categories = uiState.categories,
+            isSessionTask = false,
+            isSessionActive = false,
+            isNewTask = true,
+            onDismiss = { newTaskDraft = null },
+            onSaveTask = { created ->
+                viewModel.addTask(
+                    title = created.title,
+                    description = created.description,
+                    category = created.category,
+                    priority = created.priority,
+                    dueDate = created.dueDate,
+                    subTasks = created.subTasks,
+                )
+                scope.launch { listState.animateScrollToItem(0) }
+            },
+            onDeleteTask = { newTaskDraft = null },
+            onStartSession = {},
+            onStopSession = {},
+            onAddToCalendar = {},
+            onRequestAddCategory = { showAddCategoryDialog = true },
+            onRemoveCategory = { viewModel.removeCategory(it) },
+        )
+    }
+
+    if (showAddCategoryDialog) {
+        ExpressiveAlertDialog(
+            onDismissRequest = {
+                showAddCategoryDialog = false
+                newCategoryName = ""
+            },
+            title = { Text("New category") },
+            text = {
+                OutlinedTextField(
+                    value = newCategoryName,
+                    onValueChange = { if (it.length <= 24) newCategoryName = it },
+                    label = { Text("Category name") },
+                    singleLine = true,
+                    shape = SmallExpressiveShape,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = {
+                        val trimmed = newCategoryName.trim()
+                        if (trimmed.isNotEmpty()) {
+                            viewModel.addCategory(trimmed)
+                            showAddCategoryDialog = false
+                            newCategoryName = ""
+                        }
+                    }),
+                )
+            },
+            confirmButton = {
+                ToolzExpressiveButton(
+                    onClick = {
+                        val trimmed = newCategoryName.trim()
+                        if (trimmed.isNotEmpty()) {
+                            viewModel.addCategory(trimmed)
+                            showAddCategoryDialog = false
+                            newCategoryName = ""
+                        }
+                    },
+                    enabled = newCategoryName.trim().isNotEmpty(),
+                ) {
+                    Text("Add")
+                }
+            },
+            dismissButton = {
+                ToolzExpressiveTextButton(
+                    onClick = {
+                        showAddCategoryDialog = false
+                        newCategoryName = ""
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 }
@@ -734,11 +844,12 @@ private fun TaskProgressHeader(
         label = "headerAlpha"
     )
 
-    Surface(
+    ExpressiveCard(
         modifier = modifier.fillMaxWidth(),
         shape = BouncyShape,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = containerAlpha),
-        tonalElevation = 0.dp
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = containerAlpha),
+        elevation = 0.dp,
+        compactGlass = true,
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row(
@@ -1144,6 +1255,10 @@ private fun TaskCardSurface(
 
                     // Badges row
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalFadingEdges(left = 0.dp, right = 18.dp)
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1602,11 +1717,16 @@ private fun EmptyTasksPlaceholder(filter: TaskFilter) {
 // SECTION 8 ─ Quick-add bar (morphing input)
 // ─────────────────────────────────────────────────────────────────────────────
 
+private val DefaultTodoCategories = setOf("Personal", "Dev", "Science", "Shopping", "Fitness", "Work")
+
 @Composable
 private fun QuickAddBar(
     categories: List<String>,
     initialCategory: String = "Personal",
     onAddTask: (title: String, category: String, priority: Int, dueDate: Long?) -> Unit,
+    onOpenFullEditor: (title: String, category: String, priority: Int, dueDate: Long?) -> Unit = { _, _, _, _ -> },
+    onRequestAddCategory: () -> Unit = {},
+    onRemoveCategory: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val vibrationManager = LocalVibrationManager.current
@@ -1650,12 +1770,12 @@ private fun QuickAddBar(
         focusManager.clearFocus()
     }
 
-    Surface(
+    ExpressiveCard(
         modifier = modifier,
         shape = RoundedCornerShape(cornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = if (performanceMode) 0.dp else surfaceElevation,
-        tonalElevation = if (performanceMode) 2.dp else 0.dp
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        elevation = if (performanceMode) 0.dp else surfaceElevation,
+        compactGlass = true,
     ) {
         Column(modifier = Modifier.animateContentSize(spring(dampingRatio = 0.65f))) {
 
@@ -1712,6 +1832,32 @@ private fun QuickAddBar(
                             inner()
                         }
                     }
+                )
+
+                // Full-screen sheet editor button (icon-only, same visual size as +)
+                Icon(
+                    Icons.Rounded.OpenInFull,
+                    contentDescription = "Open full editor",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            vibrationManager?.vibrateTick()
+                            val draftTitle = title.trim()
+                            val draftCat = selectedCategory
+                            val draftPriority = selectedPriority
+                            val draftDue = selectedDueDate
+                            title = ""
+                            selectedDueDate = null
+                            selectedPriority = 3
+                            isFocused = false
+                            focusManager.clearFocus()
+                            onOpenFullEditor(draftTitle, draftCat, draftPriority, draftDue)
+                        }
                 )
 
                 // Submit / clear button
@@ -1844,10 +1990,14 @@ private fun QuickAddBar(
 
                     // ── Category chips ────────────────────────────────────────
                     LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalFadingEdges(left = 10.dp, right = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(horizontal = 0.dp)
                     ) {
-                        items(categories) { cat ->
+                        items(categories, key = { it }) { cat ->
+                            val isCustom = cat !in DefaultTodoCategories
                             ExpressiveFilterChip(
                                 selected = selectedCategory == cat,
                                 onClick = {
@@ -1857,6 +2007,43 @@ private fun QuickAddBar(
                                 label = {
                                     Text(
                                         text = cat,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                trailingIcon = if (isCustom && selectedCategory == cat) {
+                                    {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "Remove category $cat",
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                ) {
+                                                    onRemoveCategory(cat)
+                                                    selectedCategory = "Personal"
+                                                },
+                                        )
+                                    }
+                                } else null,
+                                shape = SmallExpressiveShape
+                            )
+                        }
+                        item(key = "add_category") {
+                            ExpressiveFilterChip(
+                                selected = false,
+                                onClick = {
+                                    vibrationManager?.vibrateTick()
+                                    onRequestAddCategory()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(14.dp))
+                                },
+                                label = {
+                                    Text(
+                                        text = "New",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -1910,12 +2097,15 @@ private fun TaskDetailSheet(
     categories: List<String>,
     isSessionTask: Boolean,
     isSessionActive: Boolean,
+    isNewTask: Boolean = false,
     onDismiss: () -> Unit,
     onSaveTask: (TaskEntry) -> Unit,
     onDeleteTask: () -> Unit,
     onStartSession: () -> Unit,
     onStopSession: () -> Unit,
-    onAddToCalendar: () -> Unit
+    onAddToCalendar: () -> Unit,
+    onRequestAddCategory: () -> Unit = {},
+    onRemoveCategory: (String) -> Unit = {},
 ) {
     val vibrationManager = LocalVibrationManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1933,7 +2123,25 @@ private fun TaskDetailSheet(
         mutableStateOf(task.subTasks)
     }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
+
+    val hasUnsavedChanges =
+        editTitle != task.title ||
+            editDescription != (task.description ?: "") ||
+            editCategory != task.category ||
+            editPriority != task.priority ||
+            editDueDate != task.dueDate ||
+            editSubTasks != task.subTasks ||
+            newSubTaskText.isNotBlank()
+
+    fun requestDismiss() {
+        if (hasUnsavedChanges) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     fun save() {
         if (editTitle.isBlank()) return
@@ -1951,7 +2159,7 @@ private fun TaskDetailSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { requestDismiss() },
         sheetState = sheetState,
         shape = MediumExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1968,6 +2176,7 @@ private fun TaskDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fadingEdges(top = 8.dp, bottom = 24.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
@@ -1978,17 +2187,23 @@ private fun TaskDetailSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (task.isCompleted) stringResource(R.string.st_TodoScreen_y1z2) else stringResource(R.string.st_TodoScreen_a3b4),
+                    text = when {
+                        isNewTask -> "New task"
+                        task.isCompleted -> stringResource(R.string.st_TodoScreen_y1z2)
+                        else -> stringResource(R.string.st_TodoScreen_a3b4)
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = { showDeleteConfirm = true }) {
-                    Icon(
-                        Icons.Rounded.Delete,
-                        contentDescription = stringResource(R.string.st_TodoScreen_q7r8),
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-                    )
+                if (!isNewTask) {
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = stringResource(R.string.st_TodoScreen_q7r8),
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+                        )
+                    }
                 }
             }
 
@@ -2097,8 +2312,14 @@ private fun TaskDetailSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(categories) { cat ->
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalFadingEdges(left = 10.dp, right = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(categories, key = { it }) { cat ->
+                            val isCustom = cat !in DefaultTodoCategories
                             ExpressiveFilterChip(
                                 selected = editCategory == cat,
                                 onClick = {
@@ -2106,6 +2327,37 @@ private fun TaskDetailSheet(
                                     editCategory = cat
                                 },
                                 label = { Text(cat, style = MaterialTheme.typography.labelSmall) },
+                                trailingIcon = if (isCustom && editCategory == cat) {
+                                    {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "Remove category $cat",
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                ) {
+                                                    onRemoveCategory(cat)
+                                                    editCategory = "Personal"
+                                                },
+                                        )
+                                    }
+                                } else null,
+                                shape = CircleShape
+                            )
+                        }
+                        item(key = "add_category_sheet") {
+                            ExpressiveFilterChip(
+                                selected = false,
+                                onClick = {
+                                    vibrationManager?.vibrateTick()
+                                    onRequestAddCategory()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(14.dp))
+                                },
+                                label = { Text("New", style = MaterialTheme.typography.labelSmall) },
                                 shape = CircleShape
                             )
                         }
@@ -2246,50 +2498,84 @@ private fun TaskDetailSheet(
             // ── Action buttons ────────────────────────────────────────────────
             ToolzExpressiveButton(
                 onClick = { save() },
+                enabled = editTitle.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(stringResource(R.string.st_TodoScreen_s1t2), fontWeight = FontWeight.Bold)
+                Text(
+                    if (isNewTask) "Create task" else stringResource(R.string.st_TodoScreen_s1t2),
+                    fontWeight = FontWeight.Bold,
+                )
             }
 
-            Spacer(Modifier.height(8.dp))
+            if (!isNewTask) {
+                Spacer(Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ToolzOutlinedExpressiveButton(
-                    onClick = {
-                        vibrationManager?.vibrateTick()
-                        if (isSessionTask && isSessionActive) onStopSession()
-                        else onStartSession()
-                    },
-                    modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        if (isSessionTask && isSessionActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (isSessionTask && isSessionActive) stringResource(R.string.st_TodoScreen_u3v4) else stringResource(R.string.st_TodoScreen_w5x6),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    ToolzOutlinedExpressiveButton(
+                        onClick = {
+                            vibrationManager?.vibrateTick()
+                            if (isSessionTask && isSessionActive) onStopSession()
+                            else onStartSession()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            if (isSessionTask && isSessionActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (isSessionTask && isSessionActive) stringResource(R.string.st_TodoScreen_u3v4) else stringResource(R.string.st_TodoScreen_w5x6),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
 
-                ToolzOutlinedExpressiveButton(
-                    onClick = {
-                        vibrationManager?.vibrateTick()
-                        onAddToCalendar()
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.st_TodoScreen_y7z8), fontWeight = FontWeight.SemiBold)
+                    ToolzOutlinedExpressiveButton(
+                        onClick = {
+                            vibrationManager?.vibrateTick()
+                            onAddToCalendar()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.st_TodoScreen_y7z8), fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
+    }
+
+    // Unsaved changes confirmation dialog
+    if (showDiscardConfirm) {
+        ExpressiveAlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text("Discard changes?") },
+            text = { Text("You have unsaved edits on this task.") },
+            confirmButton = {
+                ToolzExpressiveButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text("Discard")
+                }
+            },
+            dismissButton = {
+                ToolzExpressiveTextButton(onClick = { showDiscardConfirm = false }) {
+                    Text("Keep editing")
+                }
+            },
+        )
     }
 
     // Delete confirmation dialog
@@ -2565,7 +2851,7 @@ private fun TodoScreenPreview() {
         // Preview uses the standalone composables only (no ViewModel DI)
         val sampleTasks = SampleTaskProvider().values.toList()
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = Color.Transparent,
             bottomBar = {
                 QuickAddBar(
                     categories = listOf("Personal", "Dev", "Work", "Fitness"),
