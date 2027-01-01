@@ -113,12 +113,12 @@ fun BuildSettingsSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = settings.defaultFlavor == "DEBUG",
                             onClick = { onUpdateSettings { it.copy(defaultFlavor = "DEBUG") } },
                             label = { Text("Debug (Fast)") },
                         )
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = settings.defaultFlavor == "RELEASE",
                             enabled = hasReleaseKeystore,
                             onClick = { onUpdateSettings { it.copy(defaultFlavor = "RELEASE") } },

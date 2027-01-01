@@ -120,7 +120,7 @@ fun NetworkConsoleView(
             // Filters — 50dp pill, single scroll row, expressive with horizontal fading edges
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).horizontalFadingEdges(left = 16.dp, right = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 categories.forEach { cat ->
-                    FilterChip(selected = selectedCategory == cat, onClick = { vibrationManager?.vibrateClick(); selectedCategory = cat }, label = { Text(cat) }, shape = RoundedCornerShape(50))
+                    com.frerox.toolz.ui.components.ExpressiveFilterChip(selected = selectedCategory == cat, onClick = { vibrationManager?.vibrateClick(); selectedCategory = cat }, label = { Text(cat) }, shape = RoundedCornerShape(50))
                 }
             }
         }

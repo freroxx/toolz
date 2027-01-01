@@ -473,14 +473,14 @@ fun QRGeneratorScreen(
                                 )
                                 
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    FilterChip(
+                                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                         selected = notePosition == "TOP",
                                         onClick = { viewModel.updateNotePosition("TOP") },
                                         label = { Text(stringResource(R.string.st_QRGeneratorScreen_note_top)) },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp)
                                     )
-                                    FilterChip(
+                                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                         selected = notePosition == "BOTTOM",
                                         onClick = { viewModel.updateNotePosition("BOTTOM") },
                                         label = { Text(stringResource(R.string.st_QRGeneratorScreen_note_bottom)) },

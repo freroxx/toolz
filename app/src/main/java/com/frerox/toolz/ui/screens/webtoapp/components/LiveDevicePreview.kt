@@ -614,7 +614,7 @@ fun FullscreenLivePreviewDialog(
                                     color = Color(0xFF38BDF8),
                                 )
                                 listOf("ALL", "LOG", "WARN", "ERROR").forEach { lvl ->
-                                    FilterChip(
+                                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                         selected = consoleFilter == lvl,
                                         onClick = { consoleFilter = lvl },
                                         label = { Text(lvl, style = MaterialTheme.typography.labelSmall) },

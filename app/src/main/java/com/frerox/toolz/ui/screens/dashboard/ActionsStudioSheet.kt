@@ -1190,7 +1190,7 @@ fun ActionsStudioSheet(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 presetValues.forEach { preset ->
-                                                    FilterChip(
+                                                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                                         selected = mins == preset,
                                                         onClick = {
                                                             vibrationManager?.vibrateTick()
@@ -1734,7 +1734,7 @@ fun ActionsStudioSheet(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 homes.forEach { home ->
-                                                    FilterChip(
+                                                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                                         selected = targetHomeId == home.id,
                                                         onClick = { targetHomeId = home.id },
                                                         label = { Text(home.title) },
@@ -1751,7 +1751,7 @@ fun ActionsStudioSheet(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 targetSections.forEach { section ->
-                                                    FilterChip(
+                                                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                                         selected = (targetSectionId ?: defaultSectionId) == section.id,
                                                         onClick = { targetSectionId = section.id },
                                                         label = { Text(section.title) },

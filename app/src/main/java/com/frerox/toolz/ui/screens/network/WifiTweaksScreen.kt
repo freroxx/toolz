@@ -733,8 +733,8 @@ internal fun AnalyzerTab(
         item {
             NetCard(title = "Sort & filters", subtitle = "${filteredResults.size} shown", icon = Icons.Rounded.Tune) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sorts.forEach { (mode, label) -> FilterChip(selected = state.scanSortMode == mode, onClick = { onSortSelected(mode) }, label = { Text(label) }, shape = RoundedCornerShape(50)) }
-                    FilterChip(selected = state.showHiddenNetworks, onClick = { onToggleHidden(!state.showHiddenNetworks) }, label = { Text(stringResource(R.string.st_Net_Hidden)) }, shape = RoundedCornerShape(50))
+                    sorts.forEach { (mode, label) -> com.frerox.toolz.ui.components.ExpressiveFilterChip(selected = state.scanSortMode == mode, onClick = { onSortSelected(mode) }, label = { Text(label) }, shape = RoundedCornerShape(50)) }
+                    com.frerox.toolz.ui.components.ExpressiveFilterChip(selected = state.showHiddenNetworks, onClick = { onToggleHidden(!state.showHiddenNetworks) }, label = { Text(stringResource(R.string.st_Net_Hidden)) }, shape = RoundedCornerShape(50))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     StatTile("Total", "${state.scanResults.size}", modifier = Modifier.weight(1f))
@@ -1243,7 +1243,7 @@ internal fun DnsEngineTab(
                 // P4 DNS category chips (filter presets) — with horizontal fading edges
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()).horizontalFadingEdges(left = 16.dp, right = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("ALL", "SPEED", "PRIVACY", "SECURITY", "FAMILY").forEach { cat ->
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = dnsFilter == cat,
                             onClick = { dnsFilter = cat },
                             label = { Text(cat) },

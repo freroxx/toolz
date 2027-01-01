@@ -281,7 +281,7 @@ fun DeveloperSystemTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
+                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                         selected = spoofedSdk == null,
                         onClick = {
                             spoofedSdk = null
@@ -291,7 +291,7 @@ fun DeveloperSystemTab(
                         leadingIcon = { Icon(Icons.Rounded.Android, null, modifier = Modifier.size(16.dp)) },
                     )
                     candidates.forEach { api ->
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = spoofedSdk == api,
                             onClick = {
                                 spoofedSdk = api

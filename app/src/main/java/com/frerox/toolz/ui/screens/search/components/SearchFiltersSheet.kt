@@ -40,7 +40,7 @@ fun SearchFiltersSheet(onDismiss: () -> Unit, onApply: (String) -> Unit) {
                     "Past year" to com.frerox.toolz.R.string.st_SearchScreen_ws_filter_past_year,
                 ).forEach{ (value, labelRes) ->
                     val label = stringResource(labelRes)
-                    FilterChip(selected = selectedTime==value, onClick = { selectedTime = value }, label = { Text(label) }, leadingIcon = if(selectedTime==value){ { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) } } else null)
+                    com.frerox.toolz.ui.components.ExpressiveFilterChip(selected = selectedTime==value, onClick = { selectedTime = value }, label = { Text(label) }, leadingIcon = if(selectedTime==value){ { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) } } else null)
                 }
             }
             OutlinedTextField(value = siteFilter, onValueChange = { siteFilter = it }, label = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_filters_site_label)) }, placeholder = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_filters_site_hint)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
@@ -52,10 +52,10 @@ fun SearchFiltersSheet(onDismiss: () -> Unit, onApply: (String) -> Unit) {
                     "Strict" to com.frerox.toolz.R.string.st_SearchScreen_ws_filter_strict,
                 ).forEach{ (value, labelRes) ->
                     val lvl = stringResource(labelRes)
-                    FilterChip(selected = safeLevel==value, onClick = { safeLevel = value }, label = { Text(lvl) })
+                    com.frerox.toolz.ui.components.ExpressiveFilterChip(selected = safeLevel==value, onClick = { safeLevel = value }, label = { Text(lvl) })
                 }
             }
-            Button(onClick = {
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = {
                 val q = buildString{
                     if(siteFilter.isNotBlank()) append(" site:${siteFilter.trim()}")
                     val t = when(selectedTime){ "Past hour"->"&tbs=qdr:h"; "Past 24h"->"&tbs=qdr:d"; "Past week"->"&tbs=qdr:w"; "Past month"->"&tbs=qdr:m"; "Past year"->"&tbs=qdr:y"; else->""}

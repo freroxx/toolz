@@ -1403,17 +1403,17 @@ private fun HistoryScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
+                com.frerox.toolz.ui.components.ExpressiveFilterChip(
                     selected = tab == HistoryTab.ALL,
                     onClick = { tab = HistoryTab.ALL },
                     label = { Text("All") },
                 )
-                FilterChip(
+                com.frerox.toolz.ui.components.ExpressiveFilterChip(
                     selected = tab == HistoryTab.PAGES,
                     onClick = { tab = HistoryTab.PAGES },
                     label = { Text("Pages${if (visited.isNotEmpty()) " \u00b7 ${visited.size}" else ""}") },
                 )
-                FilterChip(
+                com.frerox.toolz.ui.components.ExpressiveFilterChip(
                     selected = tab == HistoryTab.SEARCHES,
                     onClick = { tab = HistoryTab.SEARCHES },
                     label = { Text("Searches${if (searches.isNotEmpty()) " \u00b7 ${searches.size}" else ""}") },

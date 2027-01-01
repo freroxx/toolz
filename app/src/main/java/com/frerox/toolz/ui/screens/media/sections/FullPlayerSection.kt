@@ -1659,7 +1659,7 @@ fun MusicSettingsSheet(
                 ) {
                     items(equalizerPresets) { preset ->
                         val isSelected = state.equalizerPreset == preset
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = isSelected,
                             onClick = { haptics.tick(); onSetEqualizerPreset(preset) },
                             label = {

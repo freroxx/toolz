@@ -130,7 +130,7 @@ fun DeveloperSandboxesTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
+                com.frerox.toolz.ui.components.ExpressiveFilterChip(
                     selected = selectedGroup == null && !activeOnly,
                     onClick = {
                         groupName = null
@@ -138,7 +138,7 @@ fun DeveloperSandboxesTab(
                     },
                     label = { Text("All") },
                 )
-                FilterChip(
+                com.frerox.toolz.ui.components.ExpressiveFilterChip(
                     selected = activeOnly,
                     onClick = {
                         activeOnly = !activeOnly
@@ -147,7 +147,7 @@ fun DeveloperSandboxesTab(
                     label = { Text("Active") },
                 )
                 DevToolGroup.entries.forEach { group ->
-                    FilterChip(
+                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                         selected = selectedGroup == group,
                         onClick = {
                             groupName = if (selectedGroup == group) null else group.name

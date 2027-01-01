@@ -194,7 +194,7 @@ fun CleanerDetailSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     availableSubFilters.forEach { filter ->
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = activeSubFilter == filter,
                             onClick = { activeSubFilter = filter },
                             label = { Text(filter, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)) },

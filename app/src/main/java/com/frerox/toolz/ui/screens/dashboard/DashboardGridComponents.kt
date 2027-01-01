@@ -4948,7 +4948,7 @@ fun GridItemOptionsSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             sizePresets.forEach { (sx, sy) ->
-                                FilterChip(
+                                com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                     selected = item.spanX == sx && item.spanY == sy,
                                     onClick = {
                                         vibrationManager?.vibrateTick()
@@ -5020,7 +5020,7 @@ fun GridItemOptionsSheet(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     homeSections.forEach { sec ->
-                                        FilterChip(
+                                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                             selected = item.sectionId == sec.id,
                                             onClick = {
                                                 vibrationManager?.vibrateClick()
@@ -5399,7 +5399,7 @@ fun AddToHomeSheet(
                 ) {
                     orderedSections.forEach { sec ->
                         val selected = selectedSectionId == sec.id
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = selected,
                             onClick = {
                                 vibrationManager?.vibrateTick()

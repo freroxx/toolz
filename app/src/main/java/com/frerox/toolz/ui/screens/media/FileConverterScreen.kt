@@ -2064,7 +2064,7 @@ fun ConversionTypeSheet(
                 ) {
                     items(categories) { cat ->
                         val selected = cat == selectedCategory
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = selected,
                             onClick = { selectedCategory = cat },
                             label = { Text(cat, fontWeight = if (selected) FontWeight.Black else FontWeight.Normal) },

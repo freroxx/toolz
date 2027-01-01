@@ -206,7 +206,7 @@ fun LogcatViewer(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             LogcatSeverity.entries.forEach { option ->
-                FilterChip(
+                com.frerox.toolz.ui.components.ExpressiveFilterChip(
                     selected = severity == option,
                     onClick = { severityName = option.name },
                     label = { Text(option.label, style = MaterialTheme.typography.labelMedium) },

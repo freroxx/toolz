@@ -1412,7 +1412,7 @@ fun AlgorithmSelector(
                     modifier = Modifier.horizontalFadingEdges(left = 16.dp, right = 16.dp)
                 ) {
                     items(algos) { algo ->
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = selected == algo,
                             onClick = { onSelected(algo) },
                             label = { Text(algo.name) },
@@ -1899,14 +1899,14 @@ fun FullScreenQrDialog(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Dot style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    FilterChip(
+                                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                         selected = dotStyle == "SQUARE",
                                         onClick = { onUpdateCustomization(foreColor, backColor, "SQUARE", noteText, noteSize, notePosition, isNoteEnabled) },
                                         label = { Text("Square") },
                                         leadingIcon = { if (dotStyle == "SQUARE") Icon(Icons.Rounded.Check, null, modifier = Modifier.size(18.dp)) },
                                         shape = RoundedCornerShape(12.dp)
                                     )
-                                    FilterChip(
+                                    com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                         selected = dotStyle == "ROUNDED",
                                         onClick = { onUpdateCustomization(foreColor, backColor, "ROUNDED", noteText, noteSize, notePosition, isNoteEnabled) },
                                         label = { Text("Rounded") },
@@ -2015,14 +2015,14 @@ fun FullScreenQrDialog(
                                     }
 
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        FilterChip(
+                                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                             selected = notePosition == "TOP",
                                             onClick = { onUpdateCustomization(foreColor, backColor, dotStyle, noteText, noteSize, "TOP", isNoteEnabled) },
                                             label = { Text("Top") },
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(12.dp)
                                         )
-                                        FilterChip(
+                                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                                             selected = notePosition == "BOTTOM",
                                             onClick = { onUpdateCustomization(foreColor, backColor, dotStyle, noteText, noteSize, "BOTTOM", isNoteEnabled) },
                                             label = { Text("Bottom") },

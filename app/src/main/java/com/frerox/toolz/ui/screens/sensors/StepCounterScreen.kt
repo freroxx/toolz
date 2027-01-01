@@ -441,13 +441,13 @@ private fun StepEngineDebugDialog(
 
                     // Mode switch filter chips
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = isStrict,
                             onClick = { if (!isStrict) onToggleEngine(engineMode) },
                             label = { Text(stringResource(R.string.st_StepCounterScreen_s3t5), style = MaterialTheme.typography.labelSmall) },
                             shape = CircleShape
                         )
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = !isStrict,
                             onClick = { if (isStrict) onToggleEngine(engineMode) },
                             label = { Text(stringResource(R.string.st_StepCounterScreen_s5i6), style = MaterialTheme.typography.labelSmall) },

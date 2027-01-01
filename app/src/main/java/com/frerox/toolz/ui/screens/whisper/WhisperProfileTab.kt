@@ -973,12 +973,12 @@ internal fun ProfileTab(
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = !usePassword,
                             onClick = { usePassword = false; whisperCode = ""; confirmWhisperCode = ""; codeError = null },
                             label = { Text(stringResource(R.string.st_Whisper_Aubup_SecretModePin)) },
                         )
-                        FilterChip(
+                        com.frerox.toolz.ui.components.ExpressiveFilterChip(
                             selected = usePassword,
                             onClick = { usePassword = true; whisperCode = ""; confirmWhisperCode = ""; codeError = null },
                             label = { Text(stringResource(R.string.st_Whisper_Aubup_SecretModePassword)) },
