@@ -228,7 +228,7 @@ fun TipCalculatorScreen(
                             }
                         }
                         
-                        Slider(
+                        com.frerox.toolz.ui.components.ExpressiveSlider(
                             value = state.tipPercentage,
                             onValueChange = { viewModel.onTipChange(it) },
                             valueRange = 0f..100f,

@@ -269,7 +269,7 @@ fun MagnifierScreen(
                                 )
                             }
                             Spacer(Modifier.height(12.dp))
-                            Slider(
+                            com.frerox.toolz.ui.components.ExpressiveSlider(
                                 value = zoomLevel,
                                 onValueChange = {
                                     zoomLevel = it

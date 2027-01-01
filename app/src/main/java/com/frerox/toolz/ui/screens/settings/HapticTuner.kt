@@ -104,7 +104,7 @@ fun HapticTuner(
             )
         }
 
-        Slider(
+        com.frerox.toolz.ui.components.ExpressiveSlider(
             value = sliderValue,
             onValueChange = { next ->
                 sliderValue = next

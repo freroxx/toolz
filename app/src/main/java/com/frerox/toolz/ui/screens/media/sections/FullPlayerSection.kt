@@ -1592,7 +1592,7 @@ fun MusicSettingsSheet(
                         )
                     }
                 }
-                Slider(
+                com.frerox.toolz.ui.components.ExpressiveSlider(
                     value = state.playbackSpeed.coerceIn(0.5f, 2.0f),
                     onValueChange = { raw ->
                         val step = kotlin.math.round((raw - 0.5f) / 0.1f).toInt().coerceIn(0, 15)
@@ -1899,7 +1899,7 @@ fun MusicSettingsSheet(
                                         Text(stringResource(R.string.st_MusicPlayerScreen_r84), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
-                                Slider(
+                                com.frerox.toolz.ui.components.ExpressiveSlider(
                                     value = state.visualizerSensitivity,
                                     onValueChange = onSetVisualizerSensitivity,
                                     valueRange = 0.2f..2.0f,

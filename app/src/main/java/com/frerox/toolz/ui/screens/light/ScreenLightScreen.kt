@@ -390,7 +390,7 @@ fun ScreenLightScreen(
                                        letterSpacing = 1.sp
                                    )
                                }
-                               Slider(
+                               com.frerox.toolz.ui.components.ExpressiveSlider(
                                    value = (1000L - state.strobeInterval).toFloat(),
                                    onValueChange = { viewModel.setStrobeInterval(1000L - it.toLong()) },
                                    valueRange = 0f..950f,
@@ -418,7 +418,7 @@ fun ScreenLightScreen(
                                         .background(Brush.horizontalGradient(hueColors))
                                 )
                                 
-                                Slider(
+                                com.frerox.toolz.ui.components.ExpressiveSlider(
                                     value = hue,
                                     onValueChange = { 
                                         hue = it

@@ -2842,7 +2842,7 @@ fun MusicPill(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
-                        Slider(
+                        com.frerox.toolz.ui.components.ExpressiveSlider(
                             value = shownFraction,
                             onValueChange = { scrubFraction = it },
                             onValueChangeFinished = {
@@ -2860,7 +2860,7 @@ fun MusicPill(
                 } else {
                     val clamped = progress.coerceIn(0f, 1f)
                     if (clamped > 0.005f) {
-                        LinearProgressIndicator(
+                        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                             progress = { clamped },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2873,7 +2873,7 @@ fun MusicPill(
                         )
                     } else if (isPlaying && !performanceMode) {
                         // Indeterminate shimmer while position is still resolving.
-                        LinearProgressIndicator(
+                        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = if (compact) 12.dp else 16.dp)
