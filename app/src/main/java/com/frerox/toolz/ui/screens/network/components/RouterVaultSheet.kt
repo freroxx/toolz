@@ -87,11 +87,11 @@ fun RouterVaultSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filtered) { cred ->
-                    Card(
+                    com.frerox.toolz.ui.components.ExpressiveCard(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        )
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        compactGlass = true,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(

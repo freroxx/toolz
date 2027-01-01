@@ -190,13 +190,11 @@ internal fun DiagnosticLogSheet(
 
 @Composable
 internal fun PermissionGate(onGrant: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth(),
+    com.frerox.toolz.ui.components.ExpressiveCard(
+        modifier = Modifier.fillMaxWidth(),
         shape = NetTokens.CardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
     ) {
         Column(
             modifier = Modifier
@@ -248,10 +246,10 @@ private fun DisabledServiceCard(
     primaryLabel: String,
     onPrimary: () -> Unit
 ) {
-    Card(
-        
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        compactGlass = true,
     ) {
         Row(
             modifier = Modifier
@@ -284,10 +282,10 @@ private fun ServiceWarningCard(
     primaryLabel: String,
     onPrimary: () -> Unit
 ) {
-    Card(
-        
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        compactGlass = true,
     ) {
         Row(
             modifier = Modifier
@@ -830,10 +828,10 @@ private fun ExpressiveChannelMap(results: List<WifiScanResult>, currentBssid: St
 
 @Composable
 private fun ChannelSpectrumCard(state: WifiTweaksUiState) {
-    Card(
-        
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -873,9 +871,13 @@ private fun ExportActionsCard() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val vm: WifiTweaksViewModel = hiltViewModel()
-    Card(shape = NetTokens.CardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    com.frerox.toolz.ui.components.ExpressiveCard(
+        shape = NetTokens.CardShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
+    ) {
         Row(modifier = Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(
+            com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                 onClick = {
                     clipboard.setText(AnnotatedString(vm.exportScanCsv()))
                     android.widget.Toast.makeText(context, context.getString(R.string.toast_csv_copied), android.widget.Toast.LENGTH_SHORT).show()
@@ -921,10 +923,10 @@ private fun SecurityAuditCard(state: WifiTweaksUiState) {
         open <= 2 -> 55
         else -> 30
     }
-    Card(
-        
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = if ((score ?: 100) < 50) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow)
+        containerColor = if ((score ?: 100) < 50) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
     ) {
         Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if ((score ?: 100) >= 70) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.error.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
@@ -1588,10 +1590,11 @@ internal fun TrafficTab(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Card(
-                
+            com.frerox.toolz.ui.components.ExpressiveCard(
                 shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),            ) {
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                compactGlass = true,
+            ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.st_WifiTweaksScreen_u1v2), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
                     Row(
@@ -1632,10 +1635,11 @@ internal fun TrafficTab(
 
 @Composable
 private fun TrafficProcessCard(process: ProcessNetworkUsage) {
-    Card(
-        
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),    ) {
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
+    ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1791,10 +1795,11 @@ private fun TweakCard(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    Card(
-        
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),    ) {
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
+    ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
@@ -2436,10 +2441,10 @@ internal fun SpeedHistoryCard(
     history: List<com.frerox.toolz.data.network.SpeedHistoryEntity>,
     onClear: () -> Unit
 ) {
-    Card(
-        
+    com.frerox.toolz.ui.components.ExpressiveCard(
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        compactGlass = true,
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

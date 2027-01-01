@@ -481,14 +481,12 @@ fun ResultCard(
 ) {
     val context = LocalContext.current
 
-    Card(
+    com.frerox.toolz.ui.components.ExpressiveCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp),
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(
