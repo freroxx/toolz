@@ -1025,12 +1025,11 @@ fun FocusSessionHeader(
                     val ringColor = if (isSessionActive) sessionAccentColor else scoreAccentColor
                     val ringProgress = if (isSessionActive) sessionProgress else animatedScoreProgress
 
-                    CircularProgressIndicator(
+                    com.frerox.toolz.ui.components.ExpressiveThickWavyCircularProgressIndicator(
                         progress = { ringProgress },
                         color = ringColor,
                         trackColor = ringColor.copy(alpha = 0.14f),
                         strokeWidth = 7.dp,
-                        strokeCap = StrokeCap.Round,
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -1724,13 +1723,13 @@ private fun ActiveLimitsSection(
                                 color = if (isOver && !app.isSnoozed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        com.frerox.toolz.ui.components.ExpressiveSwitch(
                             checked = app.isLimitEnabled,
                             onCheckedChange = { onToggleEnabled(app.packageName, it) },
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(
+                    ToolzWavyLinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2709,7 +2708,7 @@ fun FocusAppSettingsSheet(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Medium,
                             )
-                            Switch(
+                            com.frerox.toolz.ui.components.ExpressiveSwitch(
                                 checked = app.isLimitEnabled,
                                 onCheckedChange = onToggleLimitEnabled,
                             )
@@ -3222,7 +3221,7 @@ fun WeeklyDetailedSheet(
                                                 )
                                             }
                                             Spacer(Modifier.height(8.dp))
-                                            LinearProgressIndicator(
+                                            ToolzWavyLinearProgressIndicator(
                                                 progress = { animShare },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -3396,9 +3395,8 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                         modifier = Modifier.size(44.dp),
                     ) {
                         if (isLoading) {
-                            CircularProgressIndicator(
+                            com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
                             )
                         } else {
                             Icon(

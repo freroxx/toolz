@@ -682,7 +682,7 @@ internal fun StoragePanel(storage: LivingFramesStorage, cleaning: Boolean, onCle
             exit = shrinkVertically() + fadeOut()
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LinearProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                     progress = { storage.fraction },
                     modifier = Modifier.fillMaxWidth()
                 )

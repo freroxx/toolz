@@ -463,7 +463,7 @@ private fun FocusLockScreen(
                             )
                         }
                         Spacer(Modifier.height(10.dp))
-                        LinearProgressIndicator(
+                        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                             progress = { (usedMillis.toFloat() / limitMillis.toFloat()).coerceIn(0f, 1f) },
                             modifier = Modifier
                                 .fillMaxWidth()

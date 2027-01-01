@@ -981,7 +981,7 @@ private fun ExpressiveCaffeinateCountdown(
                     else "${rSecs}s left"
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(
+                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1168,7 +1168,7 @@ private fun SelectiveTimeSelector(
         }
 
         // Stepped slider: snaps precisely, zero lag
-        Slider(
+        com.frerox.toolz.ui.components.ExpressiveSlider(
             value = sliderIndex,
             onValueChange = { newIdx ->
                 sliderIndex = newIdx

@@ -1324,7 +1324,7 @@ fun ActivityQuiz(
             Spacer(Modifier.height(16.dp))
 
             // Progress
-            LinearProgressIndicator(
+            com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                 progress = { (currentStep + 1).toFloat() / questions.size },
                 modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
                 color = accentColor,

@@ -402,12 +402,12 @@ fun LivingWidgetsScreen(
                             }
                         }
                         if (imp.progress != null) {
-                            LinearProgressIndicator(
+                            com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                                 progress = { imp.progress ?: 0f },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                         Text(
                             stringResource(R.string.lw_import_keep_using),
@@ -1003,12 +1003,12 @@ private fun ImportProgressCard(
                 }
             }
             if (state.progress != null) {
-                LinearProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                     progress = { state.progress ?: 0f },
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.lw_cancel)) }
