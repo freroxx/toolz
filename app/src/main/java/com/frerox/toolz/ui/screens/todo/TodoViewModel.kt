@@ -478,6 +478,14 @@ class TodoViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.addTaskCategory(name) }
     }
 
+    fun removeCategory(name: String) {
+        if (gate.sandboxed(TASKS)) {
+            FakeTasksSandbox.removeCategory(name)
+            return
+        }
+        viewModelScope.launch { settingsRepository.removeTaskCategory(name) }
+    }
+
     fun addToCalendar(task: TaskEntry) {
         // DEV-SPOOF: demo adds no calendar row and schedules no event alarms —
         // the "added" toast is suppressed so nothing promises what never happened.

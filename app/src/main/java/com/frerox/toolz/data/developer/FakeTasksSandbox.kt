@@ -52,6 +52,12 @@ object FakeTasksSandbox {
         cats.value = (cats.value + clean).sorted()
     }
 
+    fun removeCategory(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean == "Personal" || clean !in cats.value) return
+        cats.value = cats.value.filterNot { it == clean }
+    }
+
     /** DEV-SPOOF: seeds a believable mixed-backlog board whenever the sandbox activates. */
     fun arm() {
         nextId = 1000

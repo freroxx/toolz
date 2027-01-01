@@ -1771,6 +1771,19 @@ class SettingsRepository @Inject constructor(
             prefs[TASK_CATEGORIES] = current + trimmed
         }
     }
+    suspend fun removeTaskCategory(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || trimmed == "Personal") return
+        dataStore.edit { prefs ->
+            val current = prefs[TASK_CATEGORIES]
+                ?: setOf("Personal", "Dev", "Science", "Shopping", "Fitness", "Work")
+            if (!current.contains(trimmed) || current.size <= 1) return@edit
+            prefs[TASK_CATEGORIES] = current - trimmed
+            if (prefs[TASK_LAST_CATEGORY] == trimmed) {
+                prefs[TASK_LAST_CATEGORY] = "Personal"
+            }
+        }
+    }
     suspend fun setTaskLastCategory(name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
