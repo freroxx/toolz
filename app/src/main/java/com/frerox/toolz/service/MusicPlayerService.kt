@@ -822,7 +822,9 @@ class MusicPlayerService : MediaSessionService(), SensorEventListener {
         serviceScope.launch {
             try {
                 val sourceUrl = item.mediaMetadata.extras?.getString("source_url") ?: return@launch
-                val streamUrl = catalogRepository.resolveAudioStream(sourceUrl)
+                val failedUri = item.localConfiguration?.uri?.toString()?.takeIf { it.startsWith("http") }
+                val exclude = if (retryPlay && failedUri != null) setOf(failedUri) else emptySet()
+                val streamUrl = catalogRepository.resolveAudioStream(sourceUrl, excludeUrls = exclude)
 
                 val updatedItem = item.buildUpon()
                     .setUri(Uri.parse(streamUrl))

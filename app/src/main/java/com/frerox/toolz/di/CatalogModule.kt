@@ -32,6 +32,16 @@ import javax.inject.Singleton
 @Retention(AnnotationRetention.BINARY)
 annotation class CatalogClient
 
+/**
+ * Dedicated OkHttpClient for binary audio/media downloads.
+ * Deliberately excludes HttpLoggingInterceptor.Level.BODY so debug builds
+ * never buffer entire audio streams into RAM/logcat, and uses longer read
+ * timeouts with connection retry for resilient CDN chunk transfers.
+ */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class CatalogDownloadClient
+
 @Module
 @InstallIn(SingletonComponent::class)
 object CatalogModule {
@@ -42,8 +52,23 @@ object CatalogModule {
     fun provideCatalogOkHttpClient(): OkHttpClient {
         return OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    @CatalogDownloadClient
+    fun provideCatalogDownloadOkHttpClient(): OkHttpClient {
+        return OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()

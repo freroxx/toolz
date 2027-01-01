@@ -49,7 +49,8 @@ data class MusicDownloadTask(
     val speedBytesPerSec: Long = 0L,
     val error: String? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
-    val outputUri: String? = null
+    val outputUri: String? = null,
+    val workId: String? = null
 )
 
 data class DownloadQualitySpec(

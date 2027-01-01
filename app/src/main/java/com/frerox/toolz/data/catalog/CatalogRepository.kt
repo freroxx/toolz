@@ -174,24 +174,60 @@ class CatalogRepository @Inject constructor(
 
     /**
      * Resolve the audio-only stream URL for a given YouTube video URL.
-     * STICKY: Tries InnerTube first, then falls back to NewPipeExtractor.
      *
      * @param quality "AUTO" (default, highest), "HIGH", "MEDIUM", or "LOW"
+     * @param excludeUrls URLs that already failed (e.g. HTTP 403 on ExoPlayer) so retries rotate candidates.
      */
-    suspend fun resolveAudioStream(sourceUrl: String, quality: String = "AUTO"): String = withContext(Dispatchers.IO) {
+    suspend fun resolveAudioStream(
+        sourceUrl: String,
+        quality: String = "AUTO",
+        excludeUrls: Set<String> = emptySet()
+    ): String = withContext(Dispatchers.IO) {
+        val candidates = resolveAudioStreamCandidates(sourceUrl, quality)
+        val match = candidates.firstOrNull { it.url !in excludeUrls } ?: candidates.firstOrNull()
+        match?.url ?: throw StreamResolutionException(
+            "No playable streams found for this content",
+            "UNPLAYABLE"
+        )
+    }
+
+    /**
+     * Resolves ranked, deduplicated audio-only stream candidates combining
+     * NewPipeExtractor (deciphered signatureCipher + n-param) and multi-client
+     * InnerTube (`ANDROID_MUSIC` -> `ANDROID` -> `IOS`).
+     *
+     * Preserves each candidate's MIME type, bitrate, and matching User-Agent so
+     * downloaders can try fallback URLs + UAs immediately on HTTP 403 without
+     * re-scraping YouTube.
+     */
+    suspend fun resolveAudioStreamCandidates(
+        sourceUrl: String,
+        quality: String = "AUTO",
+        preferredFormat: String? = null
+    ): List<InnerTubeClient.ResolvedAudioStream> = withContext(Dispatchers.IO) {
         val videoId = sourceUrl.substringAfter("v=", "")
             .substringBefore("&")
             .ifBlank { sourceUrl.substringAfterLast("/", "").substringBefore("?") }
         val cleanUrl = if (sourceUrl.startsWith("http")) sourceUrl else "https://www.youtube.com/watch?v=$videoId"
 
+        val startTime = System.currentTimeMillis()
+        var lastNpError: Throwable? = null
+        val seenUrls = LinkedHashSet<String>()
+        val candidates = mutableListOf<InnerTubeClient.ResolvedAudioStream>()
+        val normalizedFormat = preferredFormat?.lowercase()?.takeIf { it in setOf("m4a", "opus", "webm") }
+        val androidYtUa = "com.google.android.youtube/21.03.36 (Linux; U; Android 15; en_US) gzip"
+
+        fun addCandidate(candidate: InnerTubeClient.ResolvedAudioStream) {
+            if (candidate.url.isNotBlank() && seenUrls.add(candidate.url)) {
+                candidates.add(candidate)
+            }
+        }
+
         try {
-            // Step 1: Prefer NewPipeExtractor first because it properly deciphers
-            // signatureCipher + n-param, avoiding 403/poToken stream failures.
-            val startTime = System.currentTimeMillis()
-            var lastNpError: Throwable? = null
-            val newPipeUrl = runCatching {
+            // Step 1: Prefer NewPipeExtractor first (deciphers signatureCipher + n-param).
+            runCatching {
                 val streamInfo = StreamInfo.getInfo(youtubeService, cleanUrl)
-                val audioStreams = streamInfo.audioStreams
+                val audioStreams = streamInfo.audioStreams.orEmpty()
                 android.util.Log.d("CatalogRepo", "Extractor found ${audioStreams.size} audio streams for $cleanUrl")
 
                 val filtered = audioStreams
@@ -204,51 +240,102 @@ class CatalogRepository @Inject constructor(
                             name.contains("opus") ||
                             name.contains("webm")
                     }
-                    .sortedByDescending { it.averageBitrate }
-                    .ifEmpty { audioStreams.sortedByDescending { it.averageBitrate } }
+                    .ifEmpty { audioStreams }
 
-                val preferred = when (quality.uppercase()) {
-                    "LOW" -> filtered.lastOrNull() ?: filtered.firstOrNull()
-                    "MEDIUM" -> if (filtered.size <= 2) filtered.firstOrNull() else filtered[filtered.size / 2]
-                    else -> filtered.firstOrNull()
+                val ordered = sortNewPipeAudioStreams(filtered, quality, normalizedFormat)
+                for (stream in ordered) {
+                    val url = stream.content ?: continue
+                    val mime = stream.getFormat()?.mimeType ?: stream.getFormat()?.name
+                    addCandidate(
+                        InnerTubeClient.ResolvedAudioStream(
+                            url = url,
+                            mimeType = mime,
+                            bitrate = (stream.averageBitrate.takeIf { it > 0 } ?: 0) * 1000L,
+                            clientName = "NEWPIPE",
+                            userAgent = androidYtUa
+                        )
+                    )
                 }
-                preferred?.content
-                    ?: audioStreams.sortedByDescending { it.averageBitrate }.firstOrNull()?.content
-                    ?: streamInfo.videoStreams
+
+                // Only include low-res muxed fallback if no audio-only streams were extracted.
+                if (candidates.isEmpty()) {
+                    streamInfo.videoStreams
                         ?.sortedBy { it.resolution.replace("p", "").toIntOrNull() ?: Int.MAX_VALUE }
-                        ?.firstOrNull()?.content
+                        ?.firstOrNull()
+                        ?.content
+                        ?.let { fallbackUrl ->
+                            addCandidate(
+                                InnerTubeClient.ResolvedAudioStream(
+                                    url = fallbackUrl,
+                                    mimeType = "video/mp4",
+                                    bitrate = 0L,
+                                    clientName = "NEWPIPE_MUXED",
+                                    userAgent = androidYtUa
+                                )
+                            )
+                        }
+                }
             }.onFailure { err ->
                 lastNpError = err
                 android.util.Log.w("CatalogRepo", "NewPipe extraction failed for $videoId: ${err.message}")
-            }.getOrNull()
-
-            if (!newPipeUrl.isNullOrBlank()) {
-                android.util.Log.d("CatalogRepo", "Resolved stream via NewPipe in ${System.currentTimeMillis() - startTime}ms")
-                return@withContext newPipeUrl
             }
 
-            // Step 2: Fallback to InnerTube direct stream resolution.
-            android.util.Log.d("CatalogRepo", "NewPipe returned no stream for $videoId, trying InnerTube fallback")
-            val innerTubeUrl = runCatching { innerTubeClient.resolveStream(videoId) }.getOrNull()
-            if (!innerTubeUrl.isNullOrBlank()) {
-                android.util.Log.i("CatalogRepo", "Resolved stream via InnerTube fallback for $videoId")
-                return@withContext innerTubeUrl
+            if (candidates.isNotEmpty()) {
+                android.util.Log.d("CatalogRepo", "Resolved ${candidates.size} NewPipe candidate(s) in ${System.currentTimeMillis() - startTime}ms")
             }
 
-            // Step 3: One quick second NewPipe attempt (handles transient socket reset / cold cipher load).
-            kotlinx.coroutines.delay(250L)
-            val retryUrl = runCatching {
-                val streamInfo = StreamInfo.getInfo(youtubeService, cleanUrl)
-                streamInfo.audioStreams
-                    ?.sortedByDescending { it.averageBitrate }
-                    ?.firstOrNull()?.content
-                    ?: streamInfo.videoStreams?.firstOrNull()?.content
-            }.onFailure { err ->
-                lastNpError = err
-            }.getOrNull()
-            if (!retryUrl.isNullOrBlank()) {
-                android.util.Log.i("CatalogRepo", "Resolved stream via NewPipe retry for $videoId")
-                return@withContext retryUrl
+            // Step 2: Always append InnerTube multi-client candidates as fast 403/EOF fallbacks
+            // (and primary source when NewPipe fails).
+            val innerTubeStreams = runCatching {
+                innerTubeClient.resolveAudioStreams(videoId, quality)
+            }.getOrDefault(emptyList())
+            val sortedInnerTube = if (normalizedFormat != null) {
+                innerTubeStreams.sortedByDescending { formatMatches(it.mimeType, normalizedFormat) }
+            } else innerTubeStreams
+            sortedInnerTube.forEach(::addCandidate)
+
+            // Step 3: If both failed, one quick retry of NewPipe handles cold cipher / transient resets.
+            if (candidates.isEmpty()) {
+                kotlinx.coroutines.delay(250L)
+                runCatching {
+                    val streamInfo = StreamInfo.getInfo(youtubeService, cleanUrl)
+                    val retryOrdered = sortNewPipeAudioStreams(
+                        streamInfo.audioStreams.orEmpty(),
+                        quality,
+                        normalizedFormat
+                    )
+                    retryOrdered.forEach { stream ->
+                        val url = stream.content ?: return@forEach
+                        addCandidate(
+                            InnerTubeClient.ResolvedAudioStream(
+                                url = url,
+                                mimeType = stream.getFormat()?.mimeType ?: stream.getFormat()?.name,
+                                bitrate = (stream.averageBitrate.takeIf { it > 0 } ?: 0) * 1000L,
+                                clientName = "NEWPIPE_RETRY",
+                                userAgent = androidYtUa
+                            )
+                        )
+                    }
+                    if (candidates.isEmpty()) {
+                        streamInfo.videoStreams?.firstOrNull()?.content?.let { fallbackUrl ->
+                            addCandidate(
+                                InnerTubeClient.ResolvedAudioStream(
+                                    url = fallbackUrl,
+                                    mimeType = "video/mp4",
+                                    bitrate = 0L,
+                                    clientName = "NEWPIPE_RETRY_MUXED",
+                                    userAgent = androidYtUa
+                                )
+                            )
+                        }
+                    }
+                }.onFailure { err ->
+                    lastNpError = err
+                }
+            }
+
+            if (candidates.isNotEmpty()) {
+                return@withContext candidates
             }
 
             val detail = lastNpError?.message ?: "No playable streams found for this content"
@@ -267,7 +354,7 @@ class CatalogRepository @Inject constructor(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Unknown resolution error"
-            android.util.Log.e("CatalogRepo", "resolveAudioStream failed: $msg")
+            android.util.Log.e("CatalogRepo", "resolveAudioStreamCandidates failed: $msg")
 
             val errorType = when {
                 msg.contains("403") -> "FORBIDDEN"
@@ -277,6 +364,37 @@ class CatalogRepository @Inject constructor(
                 else -> "NETWORK_ERROR"
             }
             throw StreamResolutionException(msg, errorType)
+        }
+    }
+
+    private fun sortNewPipeAudioStreams(
+        streams: List<AudioStream>,
+        quality: String,
+        preferredFormat: String?
+    ): List<AudioStream> {
+        val byQuality = when (quality.uppercase()) {
+            "LOW" -> compareBy<AudioStream> { it.averageBitrate.takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
+            "MEDIUM" -> compareBy<AudioStream> { kotlin.math.abs((it.averageBitrate.takeIf { b -> b > 0 } ?: 128) - 128) }
+            else -> compareByDescending<AudioStream> { it.averageBitrate }
+        }
+        return if (preferredFormat != null) {
+            streams.sortedWith(
+                compareByDescending<AudioStream> {
+                    formatMatches(it.getFormat()?.mimeType ?: it.getFormat()?.name, preferredFormat)
+                }.then(byQuality)
+            )
+        } else {
+            streams.sortedWith(byQuality)
+        }
+    }
+
+    private fun formatMatches(mimeOrName: String?, targetFormat: String): Boolean {
+        val m = mimeOrName.orEmpty().lowercase()
+        return when (targetFormat) {
+            "m4a" -> m.contains("m4a") || m.contains("mp4a") || m.contains("mp4")
+            "opus" -> m.contains("opus") || m.contains("webma")
+            "webm" -> m.contains("webm")
+            else -> false
         }
     }
 
@@ -652,27 +770,20 @@ class CatalogRepository @Inject constructor(
             }
 
             val response = client.newCall(builder.build()).execute()
-            val bodyString = response.body?.string()
-
-            // Convert OkHttp headers to Map<String, List<String>>
-            val responseHeaders = mutableMapOf<String, MutableList<String>>()
-            for (name in response.headers.names()) {
-                responseHeaders[name] = response.headers.values(name).toMutableList()
+            return response.use { resp ->
+                val bodyString = resp.body?.string()
+                val responseHeaders = mutableMapOf<String, MutableList<String>>()
+                for (name in resp.headers.names()) {
+                    responseHeaders[name] = resp.headers.values(name).toMutableList()
+                }
+                Response(
+                    resp.code,
+                    resp.message,
+                    responseHeaders,
+                    bodyString,
+                    resp.request.url.toString()
+                )
             }
-
-            val finalUrl = response.request.url.toString()
-            val code = response.code
-            val message = response.message
-            
-            response.close()
-
-            return Response(
-                code,
-                message,
-                responseHeaders,
-                bodyString,
-                finalUrl
-            )
         }
     }
 }

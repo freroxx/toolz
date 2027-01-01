@@ -35,12 +35,15 @@ import androidx.work.*
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import com.frerox.toolz.data.catalog.CatalogRepository
+import com.frerox.toolz.data.catalog.innertube.InnerTubeClient
 import com.frerox.toolz.data.music.MusicRepository
 import com.frerox.toolz.data.music.MusicTrack
+import com.frerox.toolz.di.CatalogDownloadClient
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -56,7 +59,7 @@ class MusicDownloadWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val catalogRepository: CatalogRepository,
     private val musicRepository: MusicRepository,
-    private val okHttpClient: OkHttpClient,
+    @CatalogDownloadClient private val okHttpClient: OkHttpClient,
     private val gate: com.frerox.toolz.data.developer.SpoofGate
 ) : CoroutineWorker(context, workerParams) {
 
@@ -122,44 +125,72 @@ class MusicDownloadWorker @AssistedInject constructor(
                 File(applicationContext.cacheDir, "temp_thumb_${trackId}.jpg")
             } else null
 
-            // Fast path first: resolve direct deciphered audio stream and download with 64KB buffer + safe resume.
-            var streamUrl: String? = runCatching { catalogRepository.resolveAudioStream(sourceUrl, quality) }.getOrNull()
+            // Fast path first: resolve ranked audio stream candidates (NewPipe + InnerTube multi-client).
+            // Try each candidate with matching UA + Android/Desktop fallback UAs + chunked Range resume.
+            var resolvedStream: InnerTubeClient.ResolvedAudioStream? = null
             var detectedMime: String? = null
             var downloadSuccess = false
+            var lastHttpCode = -1
+            var lastFailureDetail: String? = null
 
-            if (!streamUrl.isNullOrBlank() && !isStopped) {
-                publishProgress(notificationId, "Downloading $title...", 0.05f, stage = "DOWNLOADING")
-                val res = downloadWithResume(
-                    url = streamUrl,
-                    partFile = partFile,
-                    metaFile = metaFile,
-                    notificationId = notificationId,
-                    title = title
-                )
-                if (res.first) {
-                    detectedMime = res.second
-                    partFile.copyTo(tempFile, overwrite = true)
-                    partFile.delete()
-                    metaFile.delete()
-                    downloadSuccess = true
+            for (resolvePass in 0..1) {
+                if (isStopped || downloadSuccess) break
+                if (resolvePass == 1) {
+                    delay(400L)
+                    publishProgress(notificationId, "Re-resolving $title...", 0.04f, stage = "RESOLVING")
                 }
-            }
+                val candidates = runCatching {
+                    catalogRepository.resolveAudioStreamCandidates(
+                        sourceUrl = sourceUrl,
+                        quality = quality,
+                        preferredFormat = extension
+                    )
+                }.onFailure { err ->
+                    lastFailureDetail = err.message
+                }.getOrDefault(emptyList())
 
-            // Fallback to yt-dlp only if the direct HTTP fast path failed and we weren't cancelled.
-            if (!downloadSuccess && !isStopped) {
-                publishProgress(notificationId, "Retrying with yt-dlp...", 0.08f, stage = "DOWNLOADING")
-                val ytdlpFile = downloadWithYtDlp(
-                    sourceUrl = sourceUrl,
-                    trackId = trackId,
-                    requestedFormat = extension,
-                    quality = quality,
-                    notificationId = notificationId,
-                    title = title
-                )
-                if (ytdlpFile != null && ytdlpFile.exists() && ytdlpFile.length() > 0L) {
-                    ytdlpFile.copyTo(tempFile, overwrite = true)
-                    ytdlpFile.delete()
-                    downloadSuccess = true
+                for (candidate in candidates) {
+                    if (isStopped) break
+                    publishProgress(notificationId, "Downloading $title...", 0.05f, stage = "DOWNLOADING")
+                    val res = downloadCandidateWithResume(
+                        candidate = candidate,
+                        partFile = partFile,
+                        metaFile = metaFile,
+                        notificationId = notificationId,
+                        title = title
+                    )
+                    if (res.success) {
+                        resolvedStream = candidate
+                        detectedMime = res.mimeType ?: candidate.mimeType
+                        partFile.copyTo(tempFile, overwrite = true)
+                        partFile.delete()
+                        metaFile.delete()
+                        downloadSuccess = true
+                        break
+                    } else {
+                        if (res.lastHttpCode > 0) lastHttpCode = res.lastHttpCode
+                        if (!res.errorDetail.isNullOrBlank()) lastFailureDetail = res.errorDetail
+                        // Don't keep corrupt partial data from a different stream format.
+                        if (partFile.exists()) partFile.delete()
+                        if (metaFile.exists()) metaFile.delete()
+                    }
+                }
+                // Only run yt-dlp after first full direct pass fails; if yt-dlp succeeds, skip pass 2.
+                if (!downloadSuccess && !isStopped && resolvePass == 0) {
+                    publishProgress(notificationId, "Retrying with yt-dlp...", 0.08f, stage = "DOWNLOADING")
+                    val ytdlpFile = downloadWithYtDlp(
+                        sourceUrl = sourceUrl,
+                        trackId = trackId,
+                        requestedFormat = extension,
+                        quality = quality,
+                        notificationId = notificationId,
+                        title = title
+                    )
+                    if (ytdlpFile != null && ytdlpFile.exists() && ytdlpFile.length() > 0L) {
+                        ytdlpFile.copyTo(tempFile, overwrite = true)
+                        ytdlpFile.delete()
+                        downloadSuccess = true
+                    }
                 }
             }
 
@@ -170,8 +201,15 @@ class MusicDownloadWorker @AssistedInject constructor(
 
             if (!downloadSuccess || !tempFile.exists() || tempFile.length() <= 0L) {
                 partFile.delete(); metaFile.delete(); tempFile.delete()
-                showErrorNotification(notificationId, title, "Download failed")
-                return@withContext Result.failure(workDataOf(KEY_ERROR to "Could not download audio stream"))
+                val reason = when {
+                    lastHttpCode == 403 -> "Stream rejected (HTTP 403). Try again."
+                    lastHttpCode == 429 -> "Rate limited (HTTP 429). Wait a moment."
+                    lastHttpCode > 0 -> "Download failed (HTTP $lastHttpCode)"
+                    !lastFailureDetail.isNullOrBlank() -> lastFailureDetail!!.take(90)
+                    else -> "Could not download audio stream"
+                }
+                showErrorNotification(notificationId, title, reason)
+                return@withContext Result.failure(workDataOf(KEY_ERROR to reason))
             }
 
             // Download thumbnail if available
@@ -179,8 +217,9 @@ class MusicDownloadWorker @AssistedInject constructor(
                 downloadThumbnail(thumbnailUrl, thumbFile)
             }
 
+            val chosenUrl = resolvedStream?.url.orEmpty()
             publishProgress(notificationId, "Converting to ${extension.uppercase(Locale.US)}...", 0.84f, stage = "CONVERTING")
-            val sourceMatchesTarget = isStreamCompatibleForCopy(detectedMime, streamUrl.orEmpty(), extension)
+            val sourceMatchesTarget = isStreamCompatibleForCopy(detectedMime, chosenUrl, extension)
             var success = processAudio(
                 input = tempFile,
                 thumb = thumbFile,
@@ -234,7 +273,7 @@ class MusicDownloadWorker @AssistedInject constructor(
             } else {
                 android.util.Log.w("MusicDownloadWorker", "Conversion failed. Saving downloaded stream without conversion.")
                 publishProgress(notificationId, "Saving original audio...", 0.94f, stage = "TAGGING")
-                val rawExtension = rawExtensionForStream(streamUrl.orEmpty(), extension)
+                val rawExtension = rawExtensionForStream(chosenUrl, extension)
                 val storedUri = savePlayableFile(
                     sourceFile = tempFile,
                     displayName = "$safeArtist - $safeTitle.$rawExtension"
@@ -352,100 +391,213 @@ class MusicDownloadWorker @AssistedInject constructor(
         }
     }
 
+    private data class CandidateDownloadResult(
+        val success: Boolean,
+        val mimeType: String? = null,
+        val lastHttpCode: Int = -1,
+        val errorDetail: String? = null
+    )
+
     /**
-     * Buffered 64KB HTTP download with safe Range resume.
+     * Buffered 64KB chunked HTTP Range download with multi-UA fallback and safe resume.
      *
-     * Resume safety: stores expected MIME type + total Content-Length in [metaFile].
-     * After re-resolving an expired stream URL, appends ONLY if the server returns
-     * HTTP 206 and both MIME type and total Content-Length match; otherwise wipes
-     * [partFile] and restarts cleanly from byte 0.
+     * - Tries the candidate's matching client UA first, then Android YouTube UA, then desktop Chrome.
+     * - Always sends `Origin`, `Referer`, and `Accept-Language` so googlevideo CDN doesn't 403.
+     * - Downloads in 2 MB HTTP Range chunks to bypass YouTube's single-stream throttling and
+     *   recover cleanly from mid-stream EOF/connection resets.
+     * - Persists expected MIME + total Content-Length in [metaFile] and appends ONLY when HTTP 206
+     *   matches both.
      */
-    private suspend fun downloadWithResume(
-        url: String,
+    private suspend fun downloadCandidateWithResume(
+        candidate: InnerTubeClient.ResolvedAudioStream,
         partFile: File,
         metaFile: File,
         notificationId: Int,
         title: String
-    ): Pair<Boolean, String?> = withContext(Dispatchers.IO) {
-        val existingBytes = if (partFile.exists()) partFile.length() else 0L
-        val savedMeta = if (metaFile.exists()) runCatching { metaFile.readText().trim() }.getOrNull() else null
-        val savedMime = savedMeta?.substringBefore('|')?.takeIf { it.isNotBlank() }
-        val savedTotal = savedMeta?.substringAfter('|', "")?.toLongOrNull() ?: -1L
-        val canAttemptResume = existingBytes > 0L && savedMime != null && savedTotal > 0L
+    ): CandidateDownloadResult = withContext(Dispatchers.IO) {
+        val uas = listOf(
+            candidate.userAgent,
+            "com.google.android.youtube/21.03.36 (Linux; U; Android 15; en_US) gzip",
+            "com.google.android.apps.youtube.music/7.19.52 (Linux; U; Android 14; en_US) gzip",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
+        ).distinct()
+        val origin = if (candidate.clientName == "ANDROID_MUSIC") "https://music.youtube.com" else "https://www.youtube.com"
 
-        val reqBuilder = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/127.0.0.0 Mobile Safari/537.36")
-            .header("Accept", "*/*")
-        if (canAttemptResume) {
-            reqBuilder.header("Range", "bytes=$existingBytes-")
+        var lastHttpCode = -1
+        var lastError: String? = null
+
+        for (ua in uas) {
+            if (isStopped) return@withContext CandidateDownloadResult(false, errorDetail = "Cancelled")
+            val result = downloadWithChunkedRanges(
+                url = candidate.url,
+                userAgent = ua,
+                origin = origin,
+                partFile = partFile,
+                metaFile = metaFile,
+                notificationId = notificationId,
+                title = title
+            )
+            if (result.success) return@withContext result
+            if (result.lastHttpCode > 0) lastHttpCode = result.lastHttpCode
+            if (!result.errorDetail.isNullOrBlank()) lastError = result.errorDetail
+            // Only keep retrying other UAs when it's a UA/header rejection or transient error.
+            if (result.lastHttpCode == 404 || result.lastHttpCode == 410) break
         }
+        CandidateDownloadResult(
+            success = false,
+            mimeType = candidate.mimeType,
+            lastHttpCode = lastHttpCode,
+            errorDetail = lastError
+        )
+    }
 
-        val response = runCatching { okHttpClient.newCall(reqBuilder.build()).execute() }.getOrNull()
-            ?: return@withContext false to null
+    private suspend fun downloadWithChunkedRanges(
+        url: String,
+        userAgent: String,
+        origin: String,
+        partFile: File,
+        metaFile: File,
+        notificationId: Int,
+        title: String
+    ): CandidateDownloadResult = withContext(Dispatchers.IO) {
+        val chunkSizeBytes = 2L * 1024L * 1024L
+        var downloaded = if (partFile.exists()) partFile.length() else 0L
+        val savedMeta = if (metaFile.exists()) runCatching { metaFile.readText().trim() }.getOrNull() else null
+        var expectedMime = savedMeta?.substringBefore('|')?.takeIf { it.isNotBlank() }
+        var totalBytes = savedMeta?.substringAfter('|', "")?.toLongOrNull() ?: -1L
+        var transientRetries = 0
+        val maxTransientRetries = 3
+        val buffer = ByteArray(64 * 1024)
+        var lastTick = System.currentTimeMillis()
+        var bytesSinceTick = 0L
 
-        response.use { resp ->
-            if (!resp.isSuccessful) return@withContext false to null
-            val body = resp.body ?: return@withContext false to null
-            val mime = resp.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase(Locale.US)
-            val isPartial = resp.code == 206
-            val totalFromHeader = if (isPartial) {
-                resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1L
+        while (!isStopped) {
+            val rangeEnd = if (totalBytes > 0L) {
+                minOf(downloaded + chunkSizeBytes - 1L, totalBytes - 1L)
             } else {
-                body.contentLength()
+                downloaded + chunkSizeBytes - 1L
+            }
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", userAgent)
+                .header("Accept", "*/*")
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .header("Origin", origin)
+                .header("Referer", "$origin/")
+                .header("Range", "bytes=$downloaded-$rangeEnd")
+                .build()
+
+            val response = try {
+                okHttpClient.newCall(request).execute()
+            } catch (e: Exception) {
+                if (++transientRetries <= maxTransientRetries && !isStopped) {
+                    delay(250L * transientRetries)
+                    continue
+                }
+                return@withContext CandidateDownloadResult(false, expectedMime, -1, e.message)
             }
 
-            val append = canAttemptResume &&
-                isPartial &&
-                mime != null && mime == savedMime &&
-                totalFromHeader > 0L && totalFromHeader == savedTotal
+            val chunkResult = response.use { resp ->
+                if (resp.code == 416 && totalBytes > 0L && downloaded >= totalBytes) {
+                    return@withContext CandidateDownloadResult(true, expectedMime)
+                }
+                if (!resp.isSuccessful) {
+                    return@withContext CandidateDownloadResult(false, expectedMime, resp.code, "HTTP ${resp.code}")
+                }
+                val body = resp.body ?: return@withContext CandidateDownloadResult(false, expectedMime, resp.code, "Empty response")
+                val mime = resp.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase(Locale.US)
+                val isPartial = resp.code == 206
+                val contentRangeTotal = if (isPartial) {
+                    resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1L
+                } else {
+                    body.contentLength()
+                }
 
-            if (!append && partFile.exists()) {
-                partFile.delete()
-            }
-            if (!mime.isNullOrBlank() && totalFromHeader > 0L) {
-                runCatching { metaFile.writeText("$mime|$totalFromHeader") }
-            }
+                // Resume safety: if server returned a full 200 or mismatched MIME/length, restart cleanly.
+                val shouldAppend = downloaded > 0L &&
+                    isPartial &&
+                    (expectedMime == null || mime == expectedMime) &&
+                    (totalBytes <= 0L || contentRangeTotal <= 0L || contentRangeTotal == totalBytes)
 
-            var downloaded = if (append) existingBytes else 0L
-            val totalBytes = if (totalFromHeader > 0L) totalFromHeader else -1L
-            val buffer = ByteArray(64 * 1024)
-            var lastTick = System.currentTimeMillis()
-            var bytesSinceTick = 0L
+                if (!shouldAppend && downloaded > 0L) {
+                    partFile.delete()
+                    downloaded = 0L
+                }
+                if (!mime.isNullOrBlank()) expectedMime = mime
+                if (contentRangeTotal > 0L) totalBytes = contentRangeTotal
+                if (!expectedMime.isNullOrBlank() && totalBytes > 0L) {
+                    runCatching { metaFile.writeText("$expectedMime|$totalBytes") }
+                }
 
-            FileOutputStream(partFile, append).use { out ->
-                body.byteStream().use { input ->
-                    while (!isStopped) {
-                        val n = input.read(buffer)
-                        if (n <= 0) break
-                        out.write(buffer, 0, n)
-                        downloaded += n
-                        bytesSinceTick += n
+                var chunkRead = 0L
+                try {
+                    FileOutputStream(partFile, shouldAppend).use { out ->
+                        body.byteStream().use { input ->
+                            while (!isStopped) {
+                                val n = input.read(buffer)
+                                if (n <= 0) break
+                                out.write(buffer, 0, n)
+                                downloaded += n
+                                chunkRead += n
+                                bytesSinceTick += n
 
-                        val now = System.currentTimeMillis()
-                        val elapsed = now - lastTick
-                        if (elapsed >= 250L) {
-                            val speed = (bytesSinceTick * 1000L) / elapsed.coerceAtLeast(1L)
-                            val frac = if (totalBytes > 0L) (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0.5f
-                            publishProgress(
-                                notificationId = notificationId,
-                                contentTitle = "Downloading $title...",
-                                progress = 0.05f + frac * 0.75f,
-                                stage = "DOWNLOADING",
-                                bytesDownloaded = downloaded,
-                                totalBytes = totalBytes,
-                                speedBps = speed
-                            )
-                            lastTick = now
-                            bytesSinceTick = 0L
+                                val now = System.currentTimeMillis()
+                                val elapsed = now - lastTick
+                                if (elapsed >= 250L) {
+                                    val speed = (bytesSinceTick * 1000L) / elapsed.coerceAtLeast(1L)
+                                    val frac = if (totalBytes > 0L) {
+                                        (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                    } else 0.5f
+                                    publishProgress(
+                                        notificationId = notificationId,
+                                        contentTitle = "Downloading $title...",
+                                        progress = 0.05f + frac * 0.75f,
+                                        stage = "DOWNLOADING",
+                                        bytesDownloaded = downloaded,
+                                        totalBytes = totalBytes,
+                                        speedBps = speed
+                                    )
+                                    lastTick = now
+                                    bytesSinceTick = 0L
+                                }
+                            }
                         }
+                    }
+                } catch (e: Exception) {
+                    return@use "RETRY:${e.message}"
+                }
+
+                // If server ignored Range and returned 200 full body, we're done once stream ends.
+                if (!isPartial) return@use "DONE"
+                if (chunkRead <= 0L) return@use "EOF"
+                "CONTINUE"
+            }
+
+            when {
+                chunkResult == "DONE" -> {
+                    val ok = partFile.exists() && partFile.length() > 0L && (totalBytes <= 0L || partFile.length() >= totalBytes)
+                    return@withContext CandidateDownloadResult(ok, expectedMime, if (ok) -1 else 0)
+                }
+                chunkResult == "EOF" -> {
+                    val ok = partFile.exists() && partFile.length() > 0L && (totalBytes <= 0L || partFile.length() >= totalBytes)
+                    return@withContext CandidateDownloadResult(ok, expectedMime)
+                }
+                chunkResult.startsWith("RETRY:") -> {
+                    if (++transientRetries <= maxTransientRetries && !isStopped) {
+                        delay(250L * transientRetries)
+                        continue
+                    }
+                    return@withContext CandidateDownloadResult(false, expectedMime, -1, chunkResult.removePrefix("RETRY:"))
+                }
+                else -> {
+                    transientRetries = 0
+                    if (totalBytes > 0L && downloaded >= totalBytes) {
+                        return@withContext CandidateDownloadResult(true, expectedMime)
                     }
                 }
             }
-            if (isStopped) return@withContext false to mime
-            val ok = partFile.exists() && partFile.length() > 0L && (totalBytes <= 0L || partFile.length() >= totalBytes)
-            ok to mime
         }
+        CandidateDownloadResult(false, expectedMime, errorDetail = "Cancelled")
     }
 
     private fun isStreamCompatibleForCopy(mime: String?, streamUrl: String, targetFormat: String): Boolean {
@@ -537,6 +689,7 @@ class MusicDownloadWorker @AssistedInject constructor(
         }
 
         if (includeCover) {
+            args.addAll(listOf("-c:v", "copy"))
             if (extension == "mp3") {
                 args.addAll(listOf("-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"))
             } else {

@@ -120,17 +120,20 @@ class MusicDownloadManager @Inject constructor(
                         ?.takeIf { it.isNotBlank() }
                     id?.let { it to info }
                 }.groupBy({ it.first }, { it.second })
-                    .mapValues { (_, list) ->
-                        list.firstOrNull { !it.state.isFinished }
-                            ?: list.firstOrNull { it.state == WorkInfo.State.FAILED }
-                            ?: list.firstOrNull { it.state == WorkInfo.State.SUCCEEDED }
-                            ?: list.first()
-                    }
 
                 var stageChanged = false
                 _tasks.update { current ->
                     current.map { task ->
-                        val info = byTrackId[task.track.id] ?: return@map task
+                        val candidates = byTrackId[task.track.id].orEmpty()
+                        if (candidates.isEmpty()) return@map task
+                        // Match the exact WorkRequest UUID when known so stale FAILED
+                        // runs from previous retries can never overwrite a newer run.
+                        val info = task.workId?.let { id ->
+                            candidates.firstOrNull { it.id.toString() == id }
+                        } ?: candidates.firstOrNull { !it.state.isFinished }
+                            ?: candidates.firstOrNull { it.state == WorkInfo.State.SUCCEEDED }
+                            ?: candidates.firstOrNull { it.state == WorkInfo.State.FAILED }
+                            ?: candidates.first()
                         val nextTask = when (info.state) {
                             WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
                                 if (task.stage.isTerminal) task
@@ -204,19 +207,8 @@ class MusicDownloadManager @Inject constructor(
             )
         }
 
-        val task = MusicDownloadTask(
-            track = track,
-            format = format.uppercase(),
-            quality = quality.uppercase(),
-            stage = DownloadStage.QUEUED,
-            progress = 0.01f,
-            createdAtMs = System.currentTimeMillis()
-        )
-        _tasks.update { list ->
-            (listOf(task) + list.filterNot { it.track.id == track.id }).take(MAX_HISTORY_ITEMS)
-        }
-        persistStageSnapshot(_tasks.value)
-
+        val taskFormat = format.uppercase()
+        val taskQuality = quality.uppercase()
         val request = OneTimeWorkRequestBuilder<MusicDownloadWorker>()
             .setInputData(
                 workDataOf(
@@ -226,14 +218,28 @@ class MusicDownloadManager @Inject constructor(
                     MusicDownloadWorker.KEY_SOURCE_URL to track.sourceUrl,
                     MusicDownloadWorker.KEY_THUMBNAIL_URL to track.thumbnailUrl,
                     MusicDownloadWorker.KEY_DURATION to track.duration,
-                    MusicDownloadWorker.KEY_FORMAT to task.format,
-                    MusicDownloadWorker.KEY_QUALITY to task.quality
+                    MusicDownloadWorker.KEY_FORMAT to taskFormat,
+                    MusicDownloadWorker.KEY_QUALITY to taskQuality
                 )
             )
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .addTag("${MusicDownloadWorker.TAG_DOWNLOAD_PREFIX}${track.id}")
             .addTag(MusicDownloadWorker.TAG_MUSIC_DOWNLOAD)
             .build()
+
+        val taskWithWorkId = MusicDownloadTask(
+            track = track,
+            format = taskFormat,
+            quality = taskQuality,
+            stage = DownloadStage.QUEUED,
+            progress = 0.01f,
+            createdAtMs = System.currentTimeMillis(),
+            workId = request.id.toString()
+        )
+        _tasks.update { list ->
+            (listOf(taskWithWorkId) + list.filterNot { it.track.id == track.id }).take(MAX_HISTORY_ITEMS)
+        }
+        persistStageSnapshot(_tasks.value)
 
         workManager.enqueueUniqueWork(
             "music_download_${track.id}",

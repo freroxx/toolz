@@ -59,12 +59,23 @@ class InnerTubeClient @Inject constructor(
     private val androidClientVersion = "21.03.36"
     private val iosClientVersion = "21.03.2"
     private val webClientVersion = "2.20260120.01.00"
+    private val androidMusicUa =
+        "com.google.android.apps.youtube.music/7.19.52 (Linux; U; Android 14; en_US) gzip"
     private val androidUa =
         "com.google.android.youtube/21.03.36 (Linux; U; Android 15; en_US) gzip"
     private val iosUa =
         "com.google.ios.youtube/21.03.2(iPhone16,2; U; CPU iOS 18_7_2 like Mac OS X; en_US)"
     private val webUa =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
+
+    data class ResolvedAudioStream(
+        val url: String,
+        val mimeType: String? = null,
+        val bitrate: Long = 0L,
+        val clientName: String = "UNKNOWN",
+        val userAgent: String = "com.google.android.youtube/21.03.36 (Linux; U; Android 15; en_US) gzip",
+        val contentLength: Long = -1L
+    )
 
     private fun isConfigured(): Boolean {
         if (apiKey.isBlank()) {
@@ -105,43 +116,91 @@ class InnerTubeClient @Inject constructor(
             .build()
 
         try {
-            val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string() ?: return@withContext emptyList<CatalogTrack>() to null
-            val searchResponse = json.decodeFromString<InnerTubeSearchResponse>(body)
-            
-            val shelf = searchResponse.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
-                ?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull { it.musicShelfRenderer != null }
-                ?.musicShelfRenderer
+            okHttpClient.newCall(request).execute().use { response ->
+                val body = response.body?.string() ?: return@withContext emptyList<CatalogTrack>() to null
+                val searchResponse = json.decodeFromString<InnerTubeSearchResponse>(body)
 
-            val tracks = shelf?.contents?.mapNotNull { it.musicResponsiveListItemRenderer?.toCatalogTrack() } ?: emptyList()
-            val nextContinuation = shelf?.continuations?.firstOrNull()?.nextContinuationData?.continuation
+                val shelf = searchResponse.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
+                    ?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull { it.musicShelfRenderer != null }
+                    ?.musicShelfRenderer
 
-            tracks to nextContinuation
+                val tracks = shelf?.contents?.mapNotNull { it.musicResponsiveListItemRenderer?.toCatalogTrack() } ?: emptyList()
+                val nextContinuation = shelf?.continuations?.firstOrNull()?.nextContinuationData?.continuation
+
+                tracks to nextContinuation
+            }
         } catch (e: Exception) {
             android.util.Log.e("InnerTubeClient", "Search failed: ${e.message}")
             emptyList<CatalogTrack>() to null
         }
     }
 
-    suspend fun resolveStream(videoId: String): String? = withContext(Dispatchers.IO) {
-        if (!isConfigured()) return@withContext null
+    suspend fun resolveStream(videoId: String): String? =
+        resolveAudioStreams(videoId).firstOrNull()?.url
 
-        // Use ANDROID_MUSIC first — www.youtube.com ANDROID/IOS player responses
-        // frequently return poToken-gated URLs that 403 on ExoPlayer.
-        // If ANDROID_MUSIC returns null or ciphered streams, CatalogRepository
-        // cleanly falls back to NewPipeExtractor.
-        val playerResponse = fetchPlayer(videoId, "ANDROID_MUSIC", "7.19.52", useWebBase = false)
-            ?: return@withContext null
-        if (playerResponse.playabilityStatus?.status != "OK") {
-            android.util.Log.w("InnerTubeClient", "Stream not playable via ANDROID_MUSIC: ${playerResponse.playabilityStatus?.reason}")
-            return@withContext null
+    /**
+     * Resolves ranked direct audio-only candidates across multiple InnerTube clients
+     * (`ANDROID_MUSIC` -> `ANDROID` -> `IOS`), preserving each client's matching
+     * User-Agent so googlevideo CDN requests don't fail with HTTP 403 on UA mismatch.
+     */
+    suspend fun resolveAudioStreams(videoId: String, quality: String = "AUTO"): List<ResolvedAudioStream> =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured() || videoId.isBlank()) return@withContext emptyList()
+
+            val clients = listOf(
+                Triple("ANDROID_MUSIC", "7.19.52", false),
+                Triple("ANDROID", androidClientVersion, true),
+                Triple("IOS", iosClientVersion, true)
+            )
+            val seenUrls = HashSet<String>()
+            val results = mutableListOf<ResolvedAudioStream>()
+
+            for ((clientName, version, useWebBase) in clients) {
+                val playerResponse = fetchPlayer(videoId, clientName, version, useWebBase = useWebBase)
+                    ?: continue
+                if (playerResponse.playabilityStatus?.status != "OK") {
+                    android.util.Log.w(
+                        "InnerTubeClient",
+                        "Audio not playable via $clientName: ${playerResponse.playabilityStatus?.reason?.take(120)}"
+                    )
+                    continue
+                }
+                val ua = when (clientName) {
+                    "ANDROID_MUSIC" -> androidMusicUa
+                    "ANDROID" -> androidUa
+                    "IOS" -> iosUa
+                    else -> webUa
+                }
+                val directAudio = playerResponse.streamingData?.adaptiveFormats
+                    ?.filter { it.mimeType?.contains("audio/") == true && !it.url.isNullOrBlank() }
+                    .orEmpty()
+                val sorted = when (quality.uppercase()) {
+                    "LOW" -> directAudio.sortedBy { it.bitrate ?: Long.MAX_VALUE }
+                    "MEDIUM" -> directAudio.sortedBy {
+                        kotlin.math.abs((it.bitrate ?: 128_000L) - 128_000L)
+                    }
+                    else -> directAudio.sortedByDescending { it.bitrate ?: 0L }
+                }
+                for (fmt in sorted) {
+                    val url = fmt.url ?: continue
+                    if (seenUrls.add(url)) {
+                        results.add(
+                            ResolvedAudioStream(
+                                url = url,
+                                mimeType = fmt.mimeType,
+                                bitrate = fmt.bitrate ?: 0L,
+                                clientName = clientName,
+                                userAgent = ua,
+                                contentLength = -1L
+                            )
+                        )
+                    }
+                }
+                // Stop once we already have multiple distinct audio streams from the preferred client.
+                if (clientName == "ANDROID_MUSIC" && results.size >= 2) break
+            }
+            results
         }
-
-        val audioStreams = playerResponse.streamingData?.adaptiveFormats?.filter {
-            it.mimeType?.contains("audio/") == true && !it.url.isNullOrBlank()
-        } ?: emptyList()
-        audioStreams.maxByOrNull { it.bitrate ?: 0L }?.url
-    }
 
     /**
      * Fetches YouTube Music's real Up-Next / Radio queue (`RDAMVM<videoId>`) via `/next`
@@ -439,6 +498,13 @@ class InnerTubeClient @Inject constructor(
                     put("clientName", clientName)
                     put("clientVersion", clientVersion)
                     when (clientName) {
+                        "ANDROID_MUSIC" -> {
+                            put("androidSdkVersion", 34)
+                            put("osName", "Android")
+                            put("osVersion", "14")
+                            put("hl", "en")
+                            put("gl", "US")
+                        }
                         "ANDROID" -> {
                             put("androidSdkVersion", 35)
                             put("osName", "Android")
@@ -472,7 +538,7 @@ class InnerTubeClient @Inject constructor(
             })
         }.toString().toRequestBody("application/json".toMediaType())
         val ua = when (clientName) {
-            "ANDROID_MUSIC" -> "com.google.android.apps.youtube.music/7.19.52 (Linux; U; Android 14; en_US) gzip"
+            "ANDROID_MUSIC" -> androidMusicUa
             "ANDROID" -> androidUa
             "IOS" -> iosUa
             else -> webUa
@@ -487,9 +553,10 @@ class InnerTubeClient @Inject constructor(
             .header("Referer", "$originBase/")
             .build()
         try {
-            val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string() ?: return@withContext null
-            json.decodeFromString<InnerTubePlayerResponse>(body)
+            okHttpClient.newCall(request).execute().use { response ->
+                val body = response.body?.string() ?: return@withContext null
+                json.decodeFromString<InnerTubePlayerResponse>(body)
+            }
         } catch (e: Exception) {
             android.util.Log.w("InnerTubeClient", "fetchPlayer failed: ${e.message}")
             null
