@@ -189,7 +189,7 @@ fun AdBlockSettingsScreen(
                             }
                         }
 
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = { viewModel.syncImportedLists(uiState.enabledImportedLists) },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !uiState.isFetching && uiState.enabledImportedLists.isNotEmpty(),
@@ -288,7 +288,7 @@ fun AdBlockSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = { onNavigateToNextDnsSetup("https://my.nextdns.io") },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),

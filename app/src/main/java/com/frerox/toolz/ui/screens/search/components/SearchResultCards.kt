@@ -835,7 +835,7 @@ fun ProviderUnavailableCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            FilledTonalButton(onClick = onSearchAll, shape = RoundedCornerShape(12.dp)) {
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onSearchAll, shape = RoundedCornerShape(12.dp)) {
                 Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_search_all))
             }
         }

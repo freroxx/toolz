@@ -203,7 +203,7 @@ fun SearchScreen(
                 ) { Text(stringResource(R.string.st_SearchScreen_c9a0)) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearHistoryDialog = false }) { Text(stringResource(R.string.st_SearchScreen_c1a2)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showClearHistoryDialog = false }) { Text(stringResource(R.string.st_SearchScreen_c1a2)) }
             },
             shape = RoundedCornerShape(24.dp),
         )
@@ -266,7 +266,7 @@ fun SearchScreen(
                 ) { Text(stringResource(R.string.st_SearchScreen_g9s0)) }
             },
             dismissButton = {
-                TextButton(onClick = { showNextDnsWarning = false }) { Text(stringResource(R.string.st_SearchScreen_c1a2)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showNextDnsWarning = false }) { Text(stringResource(R.string.st_SearchScreen_c1a2)) }
             },
             shape = RoundedCornerShape(28.dp)
         )
@@ -494,7 +494,7 @@ fun SearchScreen(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                            androidx.compose.material3.TextButton(
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                 onClick = { viewModel.cancelTrackedDownload(context, info.id.toString()) },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                             ) {
@@ -532,13 +532,13 @@ fun SearchScreen(
                                             maxLines = 1,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        androidx.compose.material3.TextButton(
+                                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                             onClick = { viewModel.openDownload(context, info) },
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         ) {
                                             Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_dl_open), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                         }
-                                        androidx.compose.material3.TextButton(
+                                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                             onClick = { viewModel.dismissTrackedDownload(info.id.toString()) },
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         ) {
@@ -563,7 +563,7 @@ fun SearchScreen(
                                             maxLines = 2,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        androidx.compose.material3.TextButton(
+                                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                             onClick = { viewModel.dismissTrackedDownload(info.id.toString()) },
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         ) {
@@ -582,7 +582,7 @@ fun SearchScreen(
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                     )
-                                    androidx.compose.material3.TextButton(
+                                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                         onClick = { viewModel.dismissTrackedDownload(info.id.toString()) },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                     ) {
@@ -789,7 +789,7 @@ fun SearchScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier   = Modifier.weight(1f),
                             )
-                            TextButton(
+                            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                                 onClick        = { viewModel.clearHistory() },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             ) {
@@ -1455,7 +1455,7 @@ private fun HistoryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(14.dp))
-                    FilledTonalButton(onClick = { filter = "" }, shape = RoundedCornerShape(14.dp)) {
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = { filter = "" }, shape = RoundedCornerShape(14.dp)) {
                         Text("Clear search")
                     }
                 }
@@ -1540,7 +1540,7 @@ private fun HistoryScreen(
                 ) { Text("Clear") }
             },
             dismissButton = {
-                TextButton(onClick = { clearTarget = HistoryClearTarget.NONE }) { Text("Cancel") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { clearTarget = HistoryClearTarget.NONE }) { Text("Cancel") }
             },
             shape = RoundedCornerShape(24.dp),
         )
@@ -2010,7 +2010,7 @@ private fun ResultsPage(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = onLoadMore,
                             shape   = RoundedCornerShape(14.dp),
                         ) {
@@ -2039,7 +2039,7 @@ private fun ResultsPage(
                             color  = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium,
                         )
-                        OutlinedButton(
+                        com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                             onClick = onBackClick,
                             shape   = RoundedCornerShape(14.dp),
                         ) {
@@ -2311,7 +2311,7 @@ private fun SecuritySheet(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("LOW" to stringResource(R.string.st_SearchScreen_s9t0), "BASIC" to stringResource(R.string.st_SearchScreen_e1n2), "MAX" to stringResource(R.string.st_SearchScreen_m3a4)).forEach { (k, l) ->
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick   = { onPresetSelect(k) },
                         shape     = RoundedCornerShape(14.dp),
                         modifier  = Modifier.weight(1f),
@@ -2327,7 +2327,7 @@ private fun SecuritySheet(
                     leadingIcon = { Icon(Icons.Rounded.Shield, null, Modifier.size(20.dp), tint = if (adBlockEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) })
                 
                 AnimatedVisibility(visible = adBlockEnabled) {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = onCustomizeAdBlock,
                         modifier = Modifier.padding(start = 54.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
@@ -2898,7 +2898,7 @@ private fun OnboardingDialog(onDismiss: () -> Unit) {
             )
         },
         confirmButton = {
-            Button(onClick = onDismiss, shape = RoundedCornerShape(14.dp)) { Text(stringResource(R.string.st_SearchScreen_get_started)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onDismiss, shape = RoundedCornerShape(14.dp)) { Text(stringResource(R.string.st_SearchScreen_get_started)) }
         },
         shape = RoundedCornerShape(28.dp),
     )
@@ -2944,14 +2944,14 @@ fun QuickLinkDialog(
             }
         },
         confirmButton = {
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick  = { onConfirm(title.trim(), url.trim()) },
                 enabled  = title.isNotBlank() && url.isNotBlank(),
                 shape    = RoundedCornerShape(14.dp),
             ) { Text(stringResource(R.string.st_SearchScreen_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.st_SearchScreen_c1a2)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss) { Text(stringResource(R.string.st_SearchScreen_c1a2)) }
         },
         shape = RoundedCornerShape(24.dp),
     )

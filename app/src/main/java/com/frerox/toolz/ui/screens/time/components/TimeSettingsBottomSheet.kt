@@ -195,7 +195,7 @@ fun RingtonePickerRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (isCustom) {
-                TextButton(onClick = { onRingtoneChanged("") }) { Text("Default") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { onRingtoneChanged("") }) { Text("Default") }
             }
             ToolzOutlinedExpressiveButton(
                 onClick = { launcher.launch(arrayOf("audio/*")) },

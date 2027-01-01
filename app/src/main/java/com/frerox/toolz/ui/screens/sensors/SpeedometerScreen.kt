@@ -712,7 +712,7 @@ private fun LocationOffBanner(onOpenSettings: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onOpenSettings) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onOpenSettings) {
                 Text(stringResource(R.string.speedometer_open_location_settings))
             }
         }
@@ -746,7 +746,7 @@ private fun IndoorUnavailableBanner(
                 modifier = Modifier.weight(1f),
             )
             if (hasStepSensor) {
-                TextButton(onClick = onGrantActivity) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onGrantActivity) {
                     Text(stringResource(R.string.speedometer_activity_grant))
                 }
             }
@@ -1195,7 +1195,7 @@ private fun PermissionView(onGrant: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(32.dp))
-        Button(
+        com.frerox.toolz.ui.components.ToolzExpressiveButton(
             onClick = onGrant,
             shape = MediumExpressiveShape,
             modifier = Modifier

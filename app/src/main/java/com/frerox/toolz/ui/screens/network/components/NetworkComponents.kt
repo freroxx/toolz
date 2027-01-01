@@ -243,7 +243,7 @@ fun ShizukuBanner(
                     )
                 }
                 
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = {
                         vibrationManager?.vibrateClick()
                         onAuthorize()

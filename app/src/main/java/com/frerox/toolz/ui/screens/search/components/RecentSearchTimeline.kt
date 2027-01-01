@@ -64,7 +64,7 @@ fun RecentSearchTimeline(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_recent_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
             if (filtered.isNotEmpty()) {
-                TextButton(onClick = onClearAll, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onClearAll, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)) {
                     Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_recent_clear), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }

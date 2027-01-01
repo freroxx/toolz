@@ -580,7 +580,7 @@ fun QRGeneratorScreen(
                     // LOGO PICKER
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionHeader("BRANDING", Icons.Rounded.AutoAwesome)
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             modifier = Modifier.fillMaxWidth().height(60.dp),
                             shape = RoundedCornerShape(20.dp),
@@ -592,7 +592,7 @@ fun QRGeneratorScreen(
                         }
                         
                         AnimatedVisibility(visible = logoBitmap != null) {
-                            OutlinedButton(
+                            com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                                 onClick = { viewModel.setLogoUri(null, context) },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(20.dp),
@@ -607,9 +607,9 @@ fun QRGeneratorScreen(
 
                     // EXPORT CENTER
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Button(
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(
                             onClick = {
-                                val b = qrBitmap ?: return@Button
+                                val b = qrBitmap ?: return@ToolzExpressiveButton
                                 viewModel.saveQrCode(context, b, {
                                     vibrationManager?.vibrateSuccess()
                                     scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.snackbar_saved_gallery)) }

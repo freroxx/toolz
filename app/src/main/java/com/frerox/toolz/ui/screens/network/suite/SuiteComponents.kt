@@ -216,7 +216,7 @@ internal fun ProtectedActionButton(
     colors: androidx.compose.material3.ButtonColors = ButtonDefaults.buttonColors(),
     modifier: Modifier = Modifier
 ) {
-    Button(
+    com.frerox.toolz.ui.components.ToolzExpressiveButton(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(20.dp),
@@ -473,7 +473,7 @@ internal fun ShizukuAccessDialog(
             }
         },
         confirmButton = {
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = onRequestAccess,
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
@@ -490,8 +490,8 @@ internal fun ShizukuAccessDialog(
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onVerify, shape = RoundedCornerShape(50)) { Text("Verify") }
-                TextButton(onClick = onDismiss, shape = RoundedCornerShape(50)) { Text("Close") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onVerify, shape = RoundedCornerShape(50)) { Text("Verify") }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss, shape = RoundedCornerShape(50)) { Text("Close") }
             }
         }
     )

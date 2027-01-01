@@ -193,13 +193,13 @@ fun YouTubeInlinePlayer(
                     Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_yt_error_title), style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
                     Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_yt_error_sub), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha=0.70f))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.Button(onClick = { hasError153=false; isReady=false; webView.loadDataWithBaseURL("https://www.youtube-nocookie.com", embedHtml, "text/html", "utf-8", null) }, shape = RoundedCornerShape(12.dp)) { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_yt_retry), fontWeight = FontWeight.Bold) }
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = { hasError153=false; isReady=false; webView.loadDataWithBaseURL("https://www.youtube-nocookie.com", embedHtml, "text/html", "utf-8", null) }, shape = RoundedCornerShape(12.dp)) { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_yt_retry), fontWeight = FontWeight.Bold) }
                         if (onOpenInBrowser != null) {
-                            androidx.compose.material3.OutlinedButton(onClick = onOpenInBrowser, shape = RoundedCornerShape(12.dp)) { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_yt_open), color = Color.White) }
+                            com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = onOpenInBrowser, shape = RoundedCornerShape(12.dp)) { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_yt_open), color = Color.White) }
                         }
                     }
                     if (onTryNative != null) {
-                        androidx.compose.material3.FilledTonalButton(onClick = onTryNative, shape = RoundedCornerShape(12.dp)) { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_yt_native)) }
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onTryNative, shape = RoundedCornerShape(12.dp)) { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_yt_native)) }
                     }
                 }
             }

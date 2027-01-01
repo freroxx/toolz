@@ -1012,7 +1012,7 @@ private fun CustomDurationDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = {
                     val hrs = hoursText.toIntOrNull() ?: 0
                     val mins = minsText.toIntOrNull() ?: -1
@@ -1031,7 +1031,7 @@ private fun CustomDurationDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                 onClick = onDismiss,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
             ) {

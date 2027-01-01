@@ -187,7 +187,7 @@ fun ToolShortcutsScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                TextButton(onClick = { searchQuery = "" }) {
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { searchQuery = "" }) {
                                     Text(stringResource(R.string.st_Shortcut_Manage_ClearSearch), fontWeight = FontWeight.Bold)
                                 }
                             }

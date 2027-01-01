@@ -648,7 +648,7 @@ private fun PermissionOnboardingDialog(
             )
         },
         confirmButton = {
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = onGrant,
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
@@ -657,7 +657,7 @@ private fun PermissionOnboardingDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = RoundedCornerShape(50)) { Text("Not now") }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onDismiss, shape = RoundedCornerShape(50)) { Text("Not now") }
         }
     )
 }

@@ -102,7 +102,7 @@ fun SearchOptionsSheet(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf("LOW" to R.string.st_SearchScreen_ws_opt_low, "BASIC" to R.string.st_SearchScreen_ws_opt_balanced, "MAX" to R.string.st_SearchScreen_ws_opt_max).forEach { (k, labelRes) ->
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = { onPresetSelect(k) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f),
@@ -133,7 +133,7 @@ fun SearchOptionsSheet(
                 leadingIcon = { Icon(Icons.Rounded.Shield, null, modifier = Modifier.size(20.dp)) }
             )
             if (adBlockEnabled) {
-                TextButton(onClick = onCustomizeAdBlock, modifier = Modifier.padding(start = 54.dp)) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCustomizeAdBlock, modifier = Modifier.padding(start = 54.dp)) {
                     Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.st_SearchScreen_ws_options_customize_lists), style = MaterialTheme.typography.labelLarge)

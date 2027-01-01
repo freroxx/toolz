@@ -936,7 +936,7 @@ private fun ExactAlarmBanner(modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.75f)
                     )
                 }
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     try {
                         context.startActivity(
                             Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
@@ -1896,7 +1896,7 @@ private fun QuickAddBar(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     selectedDueDate = datePickerState.selectedDateMillis?.let {
                         CalendarUtils.combineDatePickerUtcWithTime(it, 9, 0)
                     }
@@ -1904,7 +1904,7 @@ private fun QuickAddBar(
                 }) { Text(stringResource(R.string.st_TodoScreen_u7v8)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.st_TodoScreen_w9x0)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.st_TodoScreen_w9x0)) }
             }
         ) {
             DatePicker(state = datePickerState)
@@ -2364,7 +2364,7 @@ private fun TaskDetailSheet(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     editDueDate = state.selectedDateMillis?.let {
                         CalendarUtils.combineDatePickerUtcWithTime(it, 9, 0)
                     }
@@ -2373,7 +2373,7 @@ private fun TaskDetailSheet(
                     Text(stringResource(R.string.st_TodoScreen_u7v8))
                 }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.st_TodoScreen_w9x0)) } }
+            dismissButton = { com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.st_TodoScreen_w9x0)) } }
         ) { DatePicker(state = state) }
     }
 }

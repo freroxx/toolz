@@ -105,7 +105,7 @@ internal fun PublicIpCard(
                         Text("Public IP unavailable", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
                         Text(info.isp.ifBlank { "Check Internet and tap refresh" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
-                    Button(onClick = onRefresh, shape = RoundedCornerShape(50)) { Text("Retry") }
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onRefresh, shape = RoundedCornerShape(50)) { Text("Retry") }
                 }
             }
         } else {
@@ -155,7 +155,7 @@ internal fun DeviceMeshCard(
         },
         icon = Icons.Rounded.Hub,
         trailing = {
-            Button(onClick = onScanDevices, enabled = !state.isScanningDevices, shape = RoundedCornerShape(50)) {
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onScanDevices, enabled = !state.isScanningDevices, shape = RoundedCornerShape(50)) {
                 if (state.isScanningDevices) {
                     ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                 } else {
@@ -278,12 +278,12 @@ internal fun DeviceMeshCard(
                 DetailRowSimple("Type", dev.typeLabel)
                 dev.latencyMs?.let { DetailRowSimple("Latency", "${it}ms") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(dev.ip)) }, modifier = Modifier.weight(1f)) {
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = { clipboard.setText(AnnotatedString(dev.ip)) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Copy IP")
                     }
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(dev.mac)) }, modifier = Modifier.weight(1f), enabled = dev.mac != "Unknown") {
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = { clipboard.setText(AnnotatedString(dev.mac)) }, modifier = Modifier.weight(1f), enabled = dev.mac != "Unknown") {
                         Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Copy MAC")
@@ -291,7 +291,7 @@ internal fun DeviceMeshCard(
                 }
 
                 // P9 WoL magic packet — no permission, huge utility win
-                OutlinedButton(
+                com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                     onClick = { onWakeHost(dev.mac, dev.ip) },
                     enabled = dev.mac != "Unknown",
                     shape = RoundedCornerShape(50),
@@ -307,7 +307,7 @@ internal fun DeviceMeshCard(
                 // Per-host port scan
                 val scanning = hostPortScanning.contains(dev.ip)
                 val ports = hostPortResults[dev.ip]
-                OutlinedButton(onClick = { onScanPortsForHost(dev.ip) }, enabled = !scanning, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
+                com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = { onScanPortsForHost(dev.ip) }, enabled = !scanning, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
                     if (scanning) {
                         ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
@@ -399,7 +399,7 @@ internal fun PortScanCard(
     onScanPorts: () -> Unit
 ) {
     NetCard(title = "Gateway ports", icon = Icons.Rounded.Security, subtitle = "Quick check for open services on your router") {
-        OutlinedButton(onClick = onScanPorts, enabled = !state.isScanningPorts, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
+        com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = onScanPorts, enabled = !state.isScanningPorts, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
             if (state.isScanningPorts) {
                 ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))

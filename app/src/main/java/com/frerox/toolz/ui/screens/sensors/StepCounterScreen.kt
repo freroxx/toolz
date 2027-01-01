@@ -624,7 +624,7 @@ private fun StepEngineDebugDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = {
                             logResetKey++
                             onResetEngine()
@@ -636,7 +636,7 @@ private fun StepEngineDebugDialog(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.st_StepCounterScreen_r9e0))
                     }
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = onDismissRequest,
                         modifier = Modifier.weight(1f),
                         shape = CircleShape
@@ -886,7 +886,7 @@ private fun GpsPermissionBanner(onGrant: () -> Unit) {
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
                 )
             }
-            Button(onClick = onGrant, shape = CircleShape) { Text("Grant") }
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onGrant, shape = CircleShape) { Text("Grant") }
         }
     }
 }

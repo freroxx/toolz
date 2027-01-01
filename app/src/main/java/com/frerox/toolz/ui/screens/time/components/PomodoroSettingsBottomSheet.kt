@@ -229,7 +229,7 @@ fun PomodoroSettingsBottomSheet(
                                 modifier = Modifier.weight(1f),
                             )
                             if (onClearQuoteError != null) {
-                                TextButton(onClick = onClearQuoteError) { Text("Dismiss") }
+                                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onClearQuoteError) { Text("Dismiss") }
                             }
                         }
                     }

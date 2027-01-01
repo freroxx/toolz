@@ -232,7 +232,7 @@ internal fun PermissionGate(onGrant: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onGrant, shape = RoundedCornerShape(18.dp)) {
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onGrant, shape = RoundedCornerShape(18.dp)) {
                 Text("Grant access")
             }
         }
@@ -268,7 +268,7 @@ private fun DisabledServiceCard(
                 Text(title, fontWeight = FontWeight.Black)
                 Text(body, style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = onPrimary) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onPrimary) {
                 Text(primaryLabel, fontWeight = FontWeight.Bold)
             }
         }
@@ -304,7 +304,7 @@ private fun ServiceWarningCard(
                 Text(title, fontWeight = FontWeight.Black)
                 Text(body, style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = onPrimary) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onPrimary) {
                 Text(primaryLabel, fontWeight = FontWeight.Bold)
             }
         }
@@ -372,7 +372,7 @@ internal fun OverviewTab(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(NetTokens.SpacingS)) {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = onScan,
                         enabled = !state.isScanning,
                         shape = RoundedCornerShape(50),
@@ -414,7 +414,7 @@ internal fun OverviewTab(
                 }
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(NetTokens.SpacingS)) {
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = onFixConnection,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.weight(1f)
@@ -423,7 +423,7 @@ internal fun OverviewTab(
                         Spacer(Modifier.width(6.dp))
                         Text("Run fixes")
                     }
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = onReset,
                         shape = RoundedCornerShape(50)
                     ) {
@@ -582,7 +582,7 @@ internal fun OverviewTab(
                     }
                 },
                 confirmButton = {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = { showQuickFixInfo = false },
                         shape = RoundedCornerShape(50)
                     ) { Text("Got it") }
@@ -698,7 +698,7 @@ internal fun AnalyzerTab(
                 subtitle = state.lastScanTimestamp?.let { "Last scan ${DateFormat.getTimeInstance(DateFormat.SHORT).format(it)}" } ?: "No scan yet",
                 icon = Icons.Rounded.Wifi,
                 trailing = {
-                    FilledTonalButton(onClick = onScan, shape = RoundedCornerShape(50), enabled = !state.isScanning) {
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onScan, shape = RoundedCornerShape(50), enabled = !state.isScanning) {
                         if (state.isScanning) ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                         else Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -749,7 +749,7 @@ internal fun AnalyzerTab(
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(28.dp)) } }
                         Text(stringResource(R.string.st_Net_NoNetworksHint), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(stringResource(R.string.st_Net_TapScanHint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        FilledTonalButton(onClick = onScan, shape = RoundedCornerShape(50)) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Scan now") }
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onScan, shape = RoundedCornerShape(50)) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Scan now") }
                     }
                 }
             }
@@ -887,7 +887,7 @@ private fun ExportActionsCard() {
             ) {
                 Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.st_Net_CopyCsv))
             }
-            FilledTonalButton(
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                 onClick = {
                     // P5 share intent + clipboard fallback
                     val json = vm.exportDiagnosticJson()
@@ -1166,7 +1166,7 @@ internal fun DnsEngineTab(
                         IconButton(onClick = onShowSelection) {
                             Icon(Icons.Rounded.Tune, contentDescription = "Select servers")
                         }
-                        FilledTonalButton(
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                             onClick = onBenchmark,
                             enabled = !state.isBenchmarkingDns,
                             shape = RoundedCornerShape(50)
@@ -1224,7 +1224,7 @@ internal fun DnsEngineTab(
                 subtitle = "Current: ${state.privateDnsMode} ${if (state.privateDnsHost.isNotBlank()) "• ${state.privateDnsHost}" else ""} — One tap to switch",
                 icon = Icons.Rounded.Public,
                 trailing = {
-                    TextButton(
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(
                         onClick = onRestoreAutomatic,
                         enabled = state.shizukuStatus.isServiceReady
                     ) { Text("Auto") }
@@ -1374,13 +1374,13 @@ internal fun DiagnosticsTab(
                 icon = Icons.Rounded.Speed,
                 trailing = {
                     if (state.speedTest.isRunning) {
-                        OutlinedButton(onClick = onCancelSpeedTest, shape = RoundedCornerShape(50)) {
+                        com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(onClick = onCancelSpeedTest, shape = RoundedCornerShape(50)) {
                             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Cancel")
                         }
                     } else {
-                        Button(onClick = onRunSpeedTest, shape = RoundedCornerShape(50)) {
+                        com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onRunSpeedTest, shape = RoundedCornerShape(50)) {
                             Text(stringResource(R.string.st_WifiTweaksScreen_g7h8))
                         }
                     }
@@ -1455,13 +1455,13 @@ internal fun DiagnosticsTab(
                 icon = Icons.Rounded.Route,
                 trailing = {
                     if (state.isTracing) {
-                        FilledTonalButton(onClick = {}, enabled = false, shape = RoundedCornerShape(50)) {
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = {}, enabled = false, shape = RoundedCornerShape(50)) {
                             ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Tracing")
                         }
                     } else {
-                        FilledTonalButton(onClick = { onRunTraceRoute(traceTarget) }, shape = RoundedCornerShape(50)) {
+                        com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = { onRunTraceRoute(traceTarget) }, shape = RoundedCornerShape(50)) {
                             Text("Trace")
                         }
                     }
@@ -1709,7 +1709,7 @@ private fun ShizukuCockpit(
         icon = if (isReady) Icons.Rounded.Bolt else Icons.Rounded.Lock,
         trailing = {
             if (!isReady) {
-                Button(onClick = onBindShizuku, shape = RoundedCornerShape(50)) { Text("Enable") }
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(onClick = onBindShizuku, shape = RoundedCornerShape(50)) { Text("Enable") }
             } else {
                 NetPill("Active", emphasized = true)
             }
@@ -1776,7 +1776,7 @@ private fun ProfileCard(
                     color = if (active) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onApply, shape = RoundedCornerShape(50)) {
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onApply, shape = RoundedCornerShape(50)) {
                         Text(if (active) "Re-apply" else "Apply profile")
                     }
                 }
@@ -1865,7 +1865,7 @@ private fun TweakCard(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
+                com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = onApply,
                     enabled = tweak.type == TweakType.MANUAL_GUIDE || shizukuReady || tweak.manualSteps.isNotEmpty(),
                     shape = RoundedCornerShape(18.dp),
@@ -1874,7 +1874,7 @@ private fun TweakCard(
                     Text(if (tweak.type == TweakType.MANUAL_GUIDE) "Guide" else "Apply", style = MaterialTheme.typography.labelLarge)
                 }
                 if (tweak.revertCommands.isNotEmpty()) {
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = onUndo,
                         enabled = shizukuReady,
                         shape = RoundedCornerShape(18.dp),
@@ -1883,7 +1883,7 @@ private fun TweakCard(
                         Text("Undo", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                OutlinedButton(
+                com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                     onClick = { expanded = !expanded },
                     shape = RoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
@@ -2235,7 +2235,7 @@ fun APDetailSheet(result: WifiScanResult, onDismiss: () -> Unit, onPing: (String
                 DetailBox("Security", result.security, Icons.Rounded.Shield, Modifier.weight(1f))
             }
 
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = { onPing(result.ssid) }, 
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),

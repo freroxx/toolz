@@ -783,7 +783,7 @@ private fun RecordingCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text(stringResource(R.string.st_VoiceRecorderScreen_c1a2)) }
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { showRenameDialog = false }) { Text(stringResource(R.string.st_VoiceRecorderScreen_c1a2)) }
             },
             shape = SquircleShape
         )
