@@ -313,7 +313,7 @@ fun BackgroundRemoverScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     meteredAsk = null
                     viewModel.downloadModel(
                         model,
@@ -323,7 +323,7 @@ fun BackgroundRemoverScreen(
                 }) { Text(stringResource(R.string.st_BackgroundRemover_MeteredAllow)) }
             },
             dismissButton = {
-                TextButton(onClick = { meteredAsk = null }) {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { meteredAsk = null }) {
                     Text(stringResource(R.string.st_Common_Cancel))
                 }
             },
@@ -476,7 +476,7 @@ private fun HeroPane(
 
                 if (!hasModel) {
                     Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = onPick) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onPick) {
                         Text(
                             stringResource(R.string.st_BackgroundRemover_PickFirst),
                             fontWeight = FontWeight.SemiBold,
@@ -484,7 +484,7 @@ private fun HeroPane(
                     }
                 } else {
                     Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = onBrowseModels) {
+                    com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onBrowseModels) {
                         Text(stringResource(R.string.st_BackgroundRemover_Models))
                     }
                 }
@@ -608,7 +608,7 @@ private fun EditorPane(
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        TextButton(onClick = onCancelWork) {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onCancelWork) {
                             Icon(Icons.Rounded.Close, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(

@@ -431,7 +431,7 @@ fun CatalogContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                     showPlaylistPicker = false
                     playlistTargetTrack = null
                 }) { Text(stringResource(R.string.st_CatalogScreen_c3)) }
@@ -1556,7 +1556,7 @@ private fun ErrorCard(message: String, onRetry: () -> Unit) {
                 modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.st_CatalogScreen_c3)) }
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onRetry) { Text(stringResource(R.string.st_CatalogScreen_c3)) }
         }
     }
 }
@@ -2099,7 +2099,7 @@ fun DownloadOptionsBottomSheet(
 
             Spacer(Modifier.height(28.dp))
 
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = onStartDownload,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2250,14 +2250,14 @@ private fun ExpressiveOfflineNotice(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Button(
+                    com.frerox.toolz.ui.components.ToolzExpressiveButton(
                         onClick = onPlayOffline,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text("Play Offline", fontWeight = FontWeight.Bold)
                     }
-                    OutlinedButton(
+                    com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton(
                         onClick = onStreamOnline,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp)

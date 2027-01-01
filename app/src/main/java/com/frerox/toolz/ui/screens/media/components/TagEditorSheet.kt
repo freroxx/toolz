@@ -247,7 +247,7 @@ fun TagEditorSheet(
                         )
                     }
                     AnimatedVisibility(visible = pickedThumbUri != null, enter = fadeIn(), exit = fadeOut()) {
-                        TextButton(onClick = { pickedThumbUri = null; haptic.tick() }) {
+                        com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { pickedThumbUri = null; haptic.tick() }) {
                             Icon(Icons.Rounded.Undo, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Revert")
@@ -353,7 +353,7 @@ fun TagEditorSheet(
             }
 
             // Save action
-            Button(
+            com.frerox.toolz.ui.components.ToolzExpressiveButton(
                 onClick = {
                     if (!isSaving && hasChanges) {
                         isSaving = true

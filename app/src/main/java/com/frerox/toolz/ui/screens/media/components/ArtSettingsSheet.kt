@@ -94,7 +94,7 @@ fun ArtSettingsSheet(
             }
 
             Spacer(Modifier.height(8.dp))
-            FilledTonalButton(
+            com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(16.dp)

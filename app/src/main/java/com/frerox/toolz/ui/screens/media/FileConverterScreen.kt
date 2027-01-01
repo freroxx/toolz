@@ -1879,7 +1879,7 @@ private fun ErrorDialog(message: String, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = {
                 vibrationManager?.vibrateTick()
                 clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(message))
                 android.widget.Toast.makeText(context, context.getString(R.string.st_FileConverterScreen_ctc41), android.widget.Toast.LENGTH_SHORT).show()
@@ -1890,7 +1890,7 @@ private fun ErrorDialog(message: String, onDismiss: () -> Unit) {
             }
         },
         dismissButton = {
-            TextButton(onClick = { vibrationManager?.vibrateTick(); onDismiss() }) {
+            com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { vibrationManager?.vibrateTick(); onDismiss() }) {
                 Text(stringResource(R.string.st_FileConverterScreen_cl43), fontWeight = FontWeight.Bold)
             }
         },

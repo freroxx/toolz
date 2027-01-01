@@ -344,7 +344,7 @@ fun BackgroundPickerSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                FilledTonalButton(
+                                com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                                     onClick = {
                                         imagePicker.launch(
                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -431,7 +431,7 @@ fun BackgroundPickerSheet(
                         }
                     }
                 } else {
-                    FilledTonalButton(
+                    com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
                         onClick = {
                             imagePicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
