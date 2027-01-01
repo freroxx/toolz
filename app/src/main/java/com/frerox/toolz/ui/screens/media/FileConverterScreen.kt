@@ -1062,7 +1062,7 @@ private fun ConvertingView(
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(16.dp))
-                LinearProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                     progress = { queuePos.toFloat() / queueTotal },
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                     color = primary,

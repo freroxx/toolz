@@ -1153,14 +1153,13 @@ private fun PlainProgressBar(
         }
         anim.animateTo(target, animationSpec = spec)
     }
-    LinearProgressIndicator(
+    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
         progress = { anim.value },
         modifier = modifier
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp)),
         color = MaterialTheme.colorScheme.primary,
         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        drawStopIndicator = {},
     )
 }
 

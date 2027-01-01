@@ -869,7 +869,7 @@ private fun PasswordStrengthMeter(password: String) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        LinearProgressIndicator(
+        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
             progress = { score / 3f },
             modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
             color = barColor,

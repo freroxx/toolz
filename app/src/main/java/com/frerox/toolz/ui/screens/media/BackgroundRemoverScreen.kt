@@ -676,12 +676,12 @@ private fun EditorPane(
                 val dlName = BackgroundModel.fromId(uiState.downloadingId)?.shortName.orEmpty()
                 Column(Modifier.align(Alignment.TopCenter).padding(top = 10.dp, start = 24.dp, end = 24.dp)) {
                     if (uiState.totalBytes > 0) {
-                        LinearProgressIndicator(
+                        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                             progress = { uiState.downloadProgress.coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(

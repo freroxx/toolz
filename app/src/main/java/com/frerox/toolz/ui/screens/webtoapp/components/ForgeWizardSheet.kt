@@ -1185,7 +1185,7 @@ fun ForgeWizardContent(
                         ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(buildEvent.stage.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                LinearProgressIndicator(
+                                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                                     progress = { buildEvent.stage.progress },
                                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                                 )

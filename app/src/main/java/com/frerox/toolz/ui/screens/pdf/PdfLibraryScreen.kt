@@ -425,7 +425,7 @@ private fun PdfRow(
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
             if (file.progress > 0f && file.pageCount > 1) {
-                LinearProgressIndicator(
+                com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                     progress = { file.progress.coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()

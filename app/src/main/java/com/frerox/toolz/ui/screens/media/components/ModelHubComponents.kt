@@ -228,12 +228,12 @@ private fun ModelCard(
                 // Byte truth: determinate when the server reports a total, live
                 // MB counter otherwise — the bar can never freeze at 1% again.
                 if (totalBytes > 0) {
-                    LinearProgressIndicator(
+                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                         progress = { (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(

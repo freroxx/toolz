@@ -426,7 +426,7 @@ fun FullscreenLivePreviewDialog(
                 }
 
                 if (wvCfg.showLoadingBar && progress in 1..99) {
-                    LinearProgressIndicator(
+                    com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator(
                         progress = { progress / 100f },
                         modifier = Modifier.fillMaxWidth().height(3.dp),
                         color = parseComposeColor(project.primaryColorHex, MaterialTheme.colorScheme.primary),

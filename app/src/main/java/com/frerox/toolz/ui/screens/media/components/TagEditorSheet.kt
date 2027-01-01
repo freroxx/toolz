@@ -366,9 +366,8 @@ fun TagEditorSheet(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 if (isSaving) {
-                    CircularProgressIndicator(
+                    com.frerox.toolz.ui.components.ToolzWavyCircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(Modifier.width(10.dp))
