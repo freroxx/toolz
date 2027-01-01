@@ -17,6 +17,9 @@
 
 package com.frerox.toolz.ui.screens.notepad
 
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
+import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
@@ -1710,6 +1713,12 @@ private fun NoteCard(
     // plain Surface; the content zone and the info zone below each open the viewer
     // via their own tap target, while pin / delete / PDF / audio are siblings with
     // independent targets. A pin tap therefore can never open the viewer.
+    val noteGlassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !performanceMode &&
+        !isDeleting &&
+        note.color == 0
+    val resolvedNoteSurfaceColor = if (noteGlassActive) Color.Transparent else deleteColor
+
     Surface(
         modifier    = modifier
             .fillMaxWidth()
@@ -1722,15 +1731,28 @@ private fun NoteCard(
             .animateContentSize(
                 animationSpec = if (performanceMode) tween(0)
                 else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            )
+            .then(
+                if (noteGlassActive) {
+                    Modifier.materialGlassSurface(
+                        shape = cardStyle.shape,
+                        tint = glassSurfaceTint(deleteColor, minAlpha = 0.44f, maxAlpha = 0.78f, multiplier = 1.55f),
+                        rimStrength = 0.36f,
+                        bevelScale = 0.80f,
+                        fallbackBackingColor = deleteColor,
+                        fastMode = true,
+                    )
+                } else Modifier,
             ),
         shape          = cardStyle.shape,
-        color = deleteColor,
+        color = resolvedNoteSurfaceColor,
         contentColor   = if (isDeleting) Color.White else onColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = when {
             isSelected -> BorderStroke(3.5.dp, MaterialTheme.colorScheme.primary)
             note.isPinned -> BorderStroke(1.5.dp, onColor.copy(0.28f))
+            noteGlassActive -> null
             else -> BorderStroke(1.5.dp, onColor.copy(0.12f))
         },
     ) {
