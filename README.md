@@ -366,7 +366,7 @@ Toolz is an independent project, made substantially better by early adopters and
 | **MinosPrime** (`tkodrift`)             | Major bug reports and suggestions (OG member)                                                            | [Discord Profile](https://discord.com/users/747397160558919692) |
 | **Gigi_15** (`gigijpr0palestine_90200`) | Suggested adding the Italian language to Toolz (now available as Italiano)                               | [Discord Profile](https://discord.com/users/1387362642989154337) |
 | **Wallstreet** (`wallstreet1660`) | Helped fix a crash related to the Shizuku binder's shell commands                         | [Discord Profile](https://discord.com/users/958901481409507328) |
-| **ahhhhhhhhhhh** (`a4hhhhhhhhhh`) | Reported the App Forge keyboard blank-screen bug and the specs backend device-matching bug (`Nothing A059P` → `Samsung Galaxy A05`) | [Discord Profile](https://discord.com/users/1452053099655991356) |
+| **Hua** (`a4hhhhhhhhhh`) | Reported the App Forge keyboard blank-screen bug and the specs backend device-matching bug (`Nothing A059P` → `Samsung Galaxy A05`) | [Discord Profile](https://discord.com/users/1452053099655991356) |
 | **meta.mk** (`meta.mk`) | Suggested adding direct unit value input/conversion to the Unit Converter tool (implemented) | [Discord Profile](https://discord.com/users/946116063408586832) |
 
 *Report bugs with Developer Mode Fast Reports, open pull requests, or share ideas in the [Discord server](https://discord.gg/aAswRUerwh).*
