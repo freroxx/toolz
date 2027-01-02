@@ -1202,30 +1202,19 @@ private fun TaskCardSurface(
                 if (isSessionTask) Modifier.border(
                     width = 1.5.dp,
                     color = MaterialTheme.colorScheme.tertiary.copy(alpha = sessionBorderAlpha),
-                    shape = SquircleShape
+                    shape = RoundedCornerShape(22.dp)
                 ) else Modifier
             ),
-        shape = SquircleShape,
+        shape = RoundedCornerShape(22.dp),
         containerColor = cardColor,
         compactGlass = true,
     ) {
         Column(modifier = Modifier.animateContentSize(spring(dampingRatio = 0.65f))) {
-            // ── Priority stripe ───────────────────────────────────────────────
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(
-                        color = priorityColor.copy(alpha = 0.75f),
-                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                    )
-            )
-
-            // ── Card body ─────────────────────────────────────────────────────
+            // ── Card body (priority is already encoded cleanly on AnimatedCheckbox) ──
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                    .padding(start = 8.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Checkbox

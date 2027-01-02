@@ -12,11 +12,15 @@
 
 package com.frerox.toolz.ui.liquidglass
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -55,9 +59,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import com.frerox.toolz.ui.components.LocalInsideGlassSurface
+import com.frerox.toolz.ui.components.ToolzSurfaceTokens
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.liquidglass.components.GlassButtonSize
 import com.frerox.toolz.ui.liquidglass.components.GlassIconButton
+import com.frerox.toolz.ui.liquidglass.components.PressShape
+import com.frerox.toolz.ui.liquidglass.components.PressSpring
 import com.frerox.toolz.ui.liquidglass.engine.GlassCorners
 import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import com.frerox.toolz.ui.liquidglass.engine.glassInScope
@@ -68,14 +78,14 @@ import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 
 /**
- * Computes a readable glass tint scaled by the user's `tintAlpha` slider.
+ * Computes a high-clarity glass tint scaled by the user's `tintAlpha` slider.
  */
 @Composable
 internal fun glassSurfaceTint(
     containerColor: Color,
-    minAlpha: Float = 0.28f,
-    maxAlpha: Float = 0.68f,
-    multiplier: Float = 1.35f,
+    minAlpha: Float = 0.42f,
+    maxAlpha: Float = 0.82f,
+    multiplier: Float = 1.65f,
 ): Color {
     val config = LocalLiquidGlassConfig.current
     val alpha = (config.tintAlpha * multiplier).coerceIn(minAlpha, maxAlpha)
@@ -84,9 +94,9 @@ internal fun glassSurfaceTint(
 
 private fun liquidGlassBaseSurface(isDark: Boolean, tintAlpha: Float): Color =
     if (isDark) {
-        Color(0xFF141822).copy(alpha = (tintAlpha * 1.25f).coerceIn(0.28f, 0.56f))
+        Color(0xFF1A1D24).copy(alpha = (tintAlpha * 1.85f).coerceIn(0.54f, 0.78f))
     } else {
-        Color.White.copy(alpha = (tintAlpha * 1.15f).coerceIn(0.26f, 0.54f))
+        Color.White.copy(alpha = (tintAlpha * 1.75f).coerceIn(0.56f, 0.82f))
     }
 
 private fun shapeToCornerDp(shape: Shape, fallback: Dp = 16.dp): Dp = when (shape) {
@@ -113,10 +123,6 @@ private fun shapeToGlassCorners(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Glass Card
-// Uses overlay GlassScope when `floating = true`, or real in-place AGSL
-// MaterialGlass (`materialGlassSurface`) otherwise so scrolling cards get true
-// refraction, bevel, chromatic aberration, and Fresnel rim lighting while
-// keeping exact Compose z-order and clipping.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -149,26 +155,34 @@ fun GlassCard(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val insideGlass = LocalInsideGlassSurface.current
     val isDark = LocalIsDarkTheme.current
     val density = LocalDensity.current
 
-    if (!liquidGlassEnabled || performanceMode) {
+    val nestedContent: @Composable ColumnScope.() -> Unit = {
+        CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+            content()
+        }
+    }
+
+    if (!liquidGlassEnabled || performanceMode || (!floating && insideGlass)) {
         Surface(
             modifier = modifier,
             shape = shape,
             color = if (tint.isSpecified && tint != Color.Transparent) {
-                tint
+                tint.copy(alpha = 1f)
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             },
+            border = ToolzSurfaceTokens.performanceCardBorder(),
         ) {
-            Column(content = content)
+            Column(content = nestedContent)
         }
         return
     }
 
     val resolvedTint = if (tint.isSpecified && tint != Color.Transparent) {
-        tint.copy(alpha = (tint.alpha.coerceAtLeast(config.tintAlpha * 1.15f)).coerceIn(0.24f, 0.72f))
+        tint.copy(alpha = (tint.alpha.coerceAtLeast(config.tintAlpha * 1.55f)).coerceIn(0.48f, 0.84f))
     } else {
         liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha)
     }
@@ -185,7 +199,7 @@ fun GlassCard(
                     appearance = appearance,
                 )
                 .clip(shape),
-            content = content,
+            content = nestedContent,
         )
         return
     }
@@ -195,17 +209,17 @@ fun GlassCard(
             .materialGlassSurface(
                 shape = shape,
                 tint = resolvedTint,
-                rimStrength = 0.40f,
-                bevelScale = 0.85f,
+                rimStrength = if (isDark) 0.30f else 0.38f,
+                bevelScale = 0.80f,
                 fallbackBackingColor = MaterialTheme.colorScheme.surface,
             )
             .clip(shape),
-        content = content,
+        content = nestedContent,
     )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Glass Settings Row (real in-place AGSL MaterialGlass)
+// Glass Settings Row
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -217,13 +231,15 @@ fun GlassSettingsRow(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
+    val insideGlass = LocalInsideGlassSurface.current
     val isDark = LocalIsDarkTheme.current
 
-    if (!LocalLiquidGlassEnabled.current || performanceMode) {
+    if (!LocalLiquidGlassEnabled.current || performanceMode || insideGlass) {
         Surface(
             modifier = modifier,
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = ToolzSurfaceTokens.performanceCardBorder(),
         ) {
             content()
         }
@@ -235,21 +251,21 @@ fun GlassSettingsRow(
             .materialGlassSurface(
                 shape = shape,
                 tint = liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha),
-                rimStrength = 0.36f,
-                bevelScale = 0.80f,
+                rimStrength = if (isDark) 0.26f else 0.34f,
+                bevelScale = 0.72f,
                 fallbackBackingColor = MaterialTheme.colorScheme.surface,
                 fastMode = true,
             )
             .clip(shape),
     ) {
-        content()
+        CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+            content()
+        }
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Liquid Glass Dialog Container
-// Dialogs live in separate windows, so render high-opacity MaterialGlass bevel
-// and Fresnel rim over the themed surface color.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -263,15 +279,23 @@ fun LiquidGlassDialogContainer(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val isDark = LocalIsDarkTheme.current
+
+    val nestedContent: @Composable ColumnScope.() -> Unit = {
+        CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+            content()
+        }
+    }
 
     if (!liquidGlassEnabled || performanceMode) {
         Surface(
             modifier = modifier,
             shape = shape,
             color = containerColor,
-            tonalElevation = 6.dp,
+            tonalElevation = 0.dp,
+            border = ToolzSurfaceTokens.performanceCardBorder(emphasized = true),
         ) {
-            Column(content = content)
+            Column(content = nestedContent)
         }
         return
     }
@@ -280,14 +304,14 @@ fun LiquidGlassDialogContainer(
         modifier = modifier
             .materialGlassSurface(
                 shape = shape,
-                tint = containerColor.copy(alpha = 0.90f),
+                tint = containerColor.copy(alpha = 0.94f),
                 backgroundSource = null,
-                rimStrength = 0.48f,
-                bevelScale = 0.85f,
+                rimStrength = if (isDark) 0.34f else 0.42f,
+                bevelScale = 0.75f,
                 fallbackBackingColor = containerColor,
             )
             .clip(shape),
-        content = content,
+        content = nestedContent,
     )
 }
 
@@ -307,10 +331,16 @@ fun LiquidGlassChip(
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
+    val insideGlass = LocalInsideGlassSurface.current
     val isDark = LocalIsDarkTheme.current
-    val accent = MaterialTheme.colorScheme.primary
+    val noMotion = performanceMode || rememberReducedMotionEnabled()
 
-    if (!LocalLiquidGlassEnabled.current || performanceMode) {
+    if (!LocalLiquidGlassEnabled.current || performanceMode || (!floating && insideGlass)) {
+        val bg by animateColorAsState(
+            targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            animationSpec = ToolzSurfaceTokens.colorSpec(),
+            label = "chipPerfBg",
+        )
         Surface(
             onClick = onClick,
             enabled = enabled,
@@ -320,7 +350,9 @@ fun LiquidGlassChip(
                 if (!enabled) disabled()
             },
             shape = CircleShape,
-            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = bg,
+            contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            border = if (selected) null else ToolzSurfaceTokens.performanceCardBorder(),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -331,15 +363,18 @@ fun LiquidGlassChip(
         return
     }
 
-    val chipTint = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = (config.tintAlpha * 1.6f).coerceIn(0.45f, 0.78f))
+    val targetChipTint = if (selected) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = (config.tintAlpha * 2.1f).coerceIn(0.68f, 0.88f))
     } else if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = (config.tintAlpha * 1.25f).coerceIn(0.30f, 0.56f))
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = (config.tintAlpha * 1.6f).coerceIn(0.46f, 0.70f))
     } else {
-        accent.copy(alpha = 0.08f).let {
-            Color.White.copy(alpha = (config.tintAlpha * 1.35f).coerceIn(0.34f, 0.62f))
-        }
+        Color.White.copy(alpha = (config.tintAlpha * 1.7f).coerceIn(0.50f, 0.76f))
     }
+    val chipTint by animateColorAsState(
+        targetValue = targetChipTint,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "liquidChipTint",
+    )
 
     val chipModifier = if (floating && backdrop != null) {
         Modifier.glassInScope(
@@ -352,9 +387,10 @@ fun LiquidGlassChip(
         Modifier.materialGlassSurface(
             shape = CircleShape,
             tint = chipTint,
-            rimStrength = 0.42f,
-            bevelScale = 0.85f,
+            rimStrength = if (selected) 0.34f else if (isDark) 0.24f else 0.30f,
+            bevelScale = 0.68f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
+            fastMode = true,
         )
     }
 
@@ -375,7 +411,7 @@ fun LiquidGlassChip(
                     if (!enabled) disabled()
                 }
                 .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-                .bouncyClick(enabled = enabled, onClick = onClick)
+                .bouncyClick(enabled = enabled, scaleDown = 0.96f, onClick = onClick)
                 .then(chipModifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -388,11 +424,6 @@ fun LiquidGlassChip(
 // Liquid Glass Modifier Extensions
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Applies overlay MaterialGlass when `floating == true` and an active
- * [GlassScope] is present; otherwise applies real in-place AGSL
- * [materialGlassSurface] so every caller keeps exact z-order & clipping.
- */
 @Composable
 fun Modifier.liquidGlassEffect(
     backdrop: GlassScope? = LocalLiquidGlassBackdrop.current,
@@ -406,6 +437,7 @@ fun Modifier.liquidGlassEffect(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     if (!LocalLiquidGlassEnabled.current || performanceMode) return this
+    if (!floating && LocalInsideGlassSurface.current) return this
     val isDark = LocalIsDarkTheme.current
     val resolvedTint = if (tint.isSpecified && tint != Color.Transparent) {
         tint
@@ -429,21 +461,16 @@ fun Modifier.liquidGlassEffect(
 
     val appearance = config.copy(refractionDp = (config.refractionDp * refractionFactor).coerceIn(4f, 36f))
         .toGlassAppearance(lightAngleDeg = LocalLiquidGlassGravityAngle.current)
-        .copy(rimStrength = 0.44f)
+        .copy(rimStrength = if (isDark) 0.30f else 0.38f)
     return this.materialGlassSurface(
         shape = shape,
         tint = resolvedTint,
         appearance = appearance,
-        bevelScale = 0.85f,
+        bevelScale = 0.78f,
         fallbackBackingColor = MaterialTheme.colorScheme.surface,
     )
 }
 
-/**
- * Renders a real in-place AGSL MaterialGlass surface for legacy callers that
- * previously used the custom frosted gradient sheen. Zero fake CSS sheen or
- * sticker shadows; respects exact Compose z-order, scrolling, and clipping.
- */
 @Composable
 fun Modifier.liquidGlassTile(
     shape: CornerBasedShape,
@@ -455,18 +482,20 @@ fun Modifier.liquidGlassTile(
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     if (!LocalLiquidGlassEnabled.current) return this
-    if (performanceMode) return this.background(color = tint, shape = shape)
+    if (performanceMode || LocalInsideGlassSurface.current) return this.background(color = tint, shape = shape)
+    val isDark = LocalIsDarkTheme.current
     return this.materialGlassSurface(
         shape = shape,
         tint = tint,
-        rimStrength = 0.38f,
-        bevelScale = 0.82f,
+        rimStrength = if (isDark) 0.24f else 0.32f,
+        bevelScale = 0.68f,
         fallbackBackingColor = MaterialTheme.colorScheme.surface,
+        fastMode = true,
     )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Liquid Glass Icon Button
+// Liquid Glass Icon Button (MaterialGlass PressShape squish)
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -479,24 +508,36 @@ fun LiquidGlassIconButton(
     shape: Shape = CircleShape,
     contentDescription: String? = null,
     floating: Boolean = false,
+    containerColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
     content: @Composable () -> Unit,
 ) {
     val config = LocalLiquidGlassConfig.current
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
+    val insideGlass = LocalInsideGlassSurface.current
     val isDark = LocalIsDarkTheme.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val noMotion = performanceMode || reducedMotion
     val haptic = rememberToolzHapticFeedback()
     val currentOnClick by rememberUpdatedState(onClick)
+    val resolvedFg = if (contentColor.isSpecified) contentColor else LocalContentColor.current
 
     if (floating && LocalLiquidGlassEnabled.current && backdrop != null && !performanceMode) {
+        val glassSize = when {
+            size <= 34.dp -> GlassButtonSize.ExtraSmall
+            size <= 44.dp -> GlassButtonSize.Small
+            size <= 64.dp -> GlassButtonSize.Medium
+            else -> GlassButtonSize.Large
+        }
         with(backdrop) {
             GlassIconButton(
                 onClick = currentOnClick,
                 modifier = modifier,
                 enabled = enabled,
-                containerColor = if (isDark) Color(0xFF141822) else Color.White,
-                contentColor = LocalContentColor.current,
-                tintAlpha = config.tintAlpha.coerceIn(0.24f, 0.72f),
+                size = glassSize,
+                containerColor = if (containerColor.isSpecified) containerColor else MaterialTheme.colorScheme.primaryContainer,
+                contentColor = resolvedFg,
+                tintAlpha = config.tintAlpha.coerceIn(0.45f, 0.80f),
                 contentDescription = contentDescription,
                 content = content,
             )
@@ -506,16 +547,25 @@ fun LiquidGlassIconButton(
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val squish by animateFloatAsState(
+        targetValue = if (isPressed && enabled && !noMotion) 1f else 0f,
+        animationSpec = if (noMotion) snap() else spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "LiquidGlassIconButtonSquish",
+    )
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !performanceMode && !reducedMotion) 0.92f else 1f,
-        animationSpec = if (performanceMode || reducedMotion) snap() else spring(
-            dampingRatio = 0.6f,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        targetValue = if (isPressed && enabled && !noMotion) 0.94f else 1f,
+        animationSpec = if (noMotion) snap() else spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
         label = "LiquidGlassIconButtonScale",
     )
 
-    if (!LocalLiquidGlassEnabled.current || performanceMode) {
+    val morphShape = if (shape === CircleShape) {
+        RoundedCornerShape(lerp(size / 2, PressShape.corner(size), squish).coerceAtLeast(0.dp))
+    } else {
+        shape
+    }
+
+    if (!LocalLiquidGlassEnabled.current || performanceMode || insideGlass) {
+        val bg = if (containerColor.isSpecified) containerColor else MaterialTheme.colorScheme.surfaceContainerHigh
         Surface(
             onClick = { haptic.click(); currentOnClick() },
             enabled = enabled,
@@ -527,9 +577,11 @@ fun LiquidGlassIconButton(
                     if (!enabled) disabled()
                 }
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale },
-            shape = shape,
+            shape = morphShape,
             interactionSource = interactionSource,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = bg,
+            contentColor = resolvedFg,
+            border = if (insideGlass) null else ToolzSurfaceTokens.performanceCardBorder(),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -539,10 +591,12 @@ fun LiquidGlassIconButton(
         return
     }
 
-    val iconTint = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = (config.tintAlpha * 1.35f).coerceIn(0.32f, 0.58f))
+    val iconTint = if (containerColor.isSpecified && containerColor != Color.Transparent) {
+        glassSurfaceTint(containerColor, minAlpha = 0.56f, maxAlpha = 0.86f, multiplier = 1.85f)
+    } else if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = (config.tintAlpha * 1.75f).coerceIn(0.48f, 0.74f))
     } else {
-        Color.White.copy(alpha = (config.tintAlpha * 1.35f).coerceIn(0.34f, 0.62f))
+        Color.White.copy(alpha = (config.tintAlpha * 1.75f).coerceIn(0.54f, 0.78f))
     }
 
     Box(
@@ -555,13 +609,14 @@ fun LiquidGlassIconButton(
             }
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .materialGlassSurface(
-                shape = shape,
+                shape = morphShape,
                 tint = iconTint,
-                rimStrength = 0.46f,
-                bevelScale = 0.85f,
+                rimStrength = if (isDark) 0.28f else 0.36f,
+                bevelScale = 0.70f,
                 fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                fastMode = true,
             )
-            .clip(shape)
+            .clip(morphShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -570,8 +625,10 @@ fun LiquidGlassIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Box(modifier = Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f }) {
-            content()
+        CompositionLocalProvider(LocalContentColor provides resolvedFg) {
+            Box(modifier = Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f }) {
+                content()
+            }
         }
     }
 }

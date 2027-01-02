@@ -163,12 +163,16 @@ internal val GlassShaderSource = """
 """.trimIndent()
 
 /**
- * Single-shape inline AGSL shader powering [materialGlassSurface]:
- * identical optical math (beveled SDF, refraction, chromatic aberration,
- * directional Fresnel rim, flat-interior early-out) as [GlassShaderSource]
- * without the 8-shape loop (~8x fewer SDF evals per bevel pixel) and driven
- * directly via `ShaderBrush` so inline cards allocate zero GraphicsLayers and
- * trigger zero offscreen FBO switches during scrolling.
+ * Single-shape inline AGSL shader powering [materialGlassSurface].
+ *
+ * Unlike [GlassShaderSource] (which is tuned for floating lenses over busy
+ * photos/video with wide 20dp curved bevels), inline cards and controls sit on
+ * smooth ambient theme gradients. This shader keeps the surface razor-clean
+ * and architectural — zero puffy white "soap-bar" halo:
+ * - Soft bilinear gradient backdrop sampling with subtle edge refraction
+ * - Crisp thin directional specular edge catch concentrated in the outer ~2.5px
+ * - Gentle top-edge luminance lift matching MaterialGlass's 45° light angle
+ * - High-clarity per-shape tint preserving strong foreground contrast
  */
 internal val SingleGlassShaderSource = """
     uniform shader background;
@@ -200,10 +204,14 @@ internal val SingleGlassShaderSource = """
         return -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cornerRadius);
     }
 
-    float heightAt(float2 point) {
-        float d = sdRoundedRect(point - center, halfSize, radii);
-        float t = clamp(d / bevelWidth, 0.0, 1.0);
-        return extrusion * sqrt(1.0 - (1.0 - t) * (1.0 - t));
+    float2 approxNormal(float2 pRel, float2 hs, float4 r) {
+        float2 side = pRel.x > 0.0 ? r.yz : r.xw;
+        float cr = clamp(pRel.y > 0.0 ? side.y : side.x, 0.0, min(hs.x, hs.y));
+        float2 q = abs(pRel) - hs + cr;
+        float2 g = (q.x > 0.0 && q.y > 0.0)
+            ? normalize(q)
+            : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+        return g * float2(pRel.x >= 0.0 ? 1.0 : -1.0, pRel.y >= 0.0 ? 1.0 : -1.0);
     }
 
     half3 sampleBg(float2 localPoint) {
@@ -212,64 +220,54 @@ internal val SingleGlassShaderSource = """
     }
 
     half4 main(float2 point) {
-        float d = sdRoundedRect(point - center, halfSize, radii);
-        float mask = smoothstep(-1.0, 1.0, d);
+        float2 pRel = point - center;
+        float d = sdRoundedRect(pRel, halfSize, radii);
+        float mask = smoothstep(-0.85, 0.85, d);
         if (mask <= 0.0) {
             return half4(0.0);
         }
 
-        if (fastMode > 0.5 || d > bevelWidth + 2.0) {
-            half3 seen = sampleBg(point);
-            half3 outCol = mix(seen, half3(tint.rgb), tint.a);
-            if (fastMode > 0.5 && d <= bevelWidth) {
-                float t = clamp(d / max(bevelWidth, 1.0), 0.0, 1.0);
-                float edge = 1.0 - t;
-                // Analytic rounded-rect normal along corner/edge (matches 4-tap SDF visually at 0 extra texture fetches)
-                float2 pRel = point - center;
-                float2 side = pRel.x > 0.0 ? radii.yz : radii.xw;
-                float cr = clamp(pRel.y > 0.0 ? side.y : side.x, 0.0, min(halfSize.x, halfSize.y));
-                float2 q = abs(pRel) - halfSize + cr;
-                float2 g = q.x > 0.0 && q.y > 0.0
-                    ? normalize(q)
-                    : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
-                float2 nApprox = g * float2(pRel.x >= 0.0 ? 1.0 : -1.0, pRel.y >= 0.0 ? 1.0 : -1.0);
-                float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
-                float directional = pow(abs(dot(nApprox, lightDir)), rimSharpness);
-                float fresnel = pow(edge, fresnelPower);
-                float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength * 0.92;
-                outCol = clamp(outCol + half3(rim), 0.0, 1.0);
-            }
-            return half4(outCol * mask, mask);
+        // Subtle vertical depth tint (barely perceptible sheen so flat surfaces stay calm).
+        float vNorm = clamp(0.5 - pRel.y / max(halfSize.y * 2.0, 1.0), 0.0, 1.0);
+        float sheen = (vNorm - 0.5) * 0.032 * rimStrength;
+
+        // Subtle optical displacement only near the outer edge when sampling live backdrop.
+        half3 seen;
+        float edgeBand = clamp(bevelWidth * 0.35, 2.0, 8.0);
+        if (fastMode < 0.5 && d <= edgeBand) {
+            float eFrac = 1.0 - clamp(d / edgeBand, 0.0, 1.0);
+            float2 n2 = approxNormal(pRel, halfSize, radii);
+            float2 shift = n2 * (-eFrac * eFrac * min(strength * 0.14, 14.0));
+            float2 ab = n2 * (eFrac * min(aberration * 0.08, 2.5));
+            seen = half3(
+                sampleBg(point + shift + ab).r,
+                sampleBg(point + shift).g,
+                sampleBg(point + shift - ab).b
+            );
+        } else {
+            seen = sampleBg(point);
         }
 
-        float eps = 2.0;
-        float hL = heightAt(point - float2(eps, 0.0));
-        float hR = heightAt(point + float2(eps, 0.0));
-        float hD = heightAt(point - float2(0.0, eps));
-        float hU = heightAt(point + float2(0.0, eps));
-        float3 n = normalize(float3(hL - hR, hD - hU, 2.0 * eps));
+        half3 outCol = mix(seen, half3(tint.rgb), tint.a) + half3(sheen);
 
-        float3 viewDir = float3(0.0, 0.0, 1.0);
-        float3 refracted = refract(viewDir, n, 1.0 / 1.5);
+        // Razor-crisp thin Fresnel specular edge (1.2-2.6px wide) — never a wide puffy halo.
+        float rimWidth = clamp(bevelWidth * 0.14, 1.25, 2.8);
+        if (d <= rimWidth * 2.0) {
+            float edge = 1.0 - smoothstep(0.0, rimWidth, d);
+            float2 n2 = approxNormal(pRel, halfSize, radii);
+            float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
+            float align = dot(n2, -lightDir);
+            // Primary top-leading key catch + subtle opposite bounce catch.
+            float keyCatch = pow(clamp(align, 0.0, 1.0), 1.8);
+            float bounceCatch = pow(clamp(-align, 0.0, 1.0), 2.4) * 0.42;
+            float spec = edge * (0.28 + 0.72 * (keyCatch + bounceCatch)) * (rimStrength * 0.44);
+            // Dark outer micro-lip (0.75px) anchors light-colored glass crisply.
+            float outerDrop = (1.0 - smoothstep(0.0, 1.1, d)) * clamp(-align, 0.0, 1.0) * 0.06;
+            outCol = outCol + half3(spec) - half3(outerDrop);
+        }
 
-        float2 offset = refracted.xy * strength;
-        float2 abOffset = refracted.xy * aberration;
-        half3 refractedColor = half3(
-            sampleBg(point + offset + abOffset).r,
-            sampleBg(point + offset).g,
-            sampleBg(point + offset - abOffset).b
-        );
-
-        half3 tintedColor = mix(refractedColor, half3(tint.rgb), tint.a);
-
-        float fresnel = pow(1.0 - dot(n, viewDir), fresnelPower);
-        float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
-        float2 rimDir = normalize(n.xy + float2(1e-5, 0.0));
-        float directional = pow(abs(dot(rimDir, lightDir)), rimSharpness);
-        float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
-        half3 lit = clamp(tintedColor + half3(rim), 0.0, 1.0);
-
-        return half4(lit * mask, mask);
+        outCol = clamp(outCol, 0.0, 1.0);
+        return half4(outCol * mask, mask);
     }
 """.trimIndent()
 
@@ -283,10 +281,10 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     setFloatUniform("strength", appearance.strength)
     setFloatUniform("aberration", appearance.aberration)
     setFloatUniform("lightAngle", Math.toRadians(appearance.lightAngleDeg.toDouble()).toFloat())
-    setFloatUniform("fresnelPower", 1.35f)
-    setFloatUniform("rimSharpness", 4.5f)
+    setFloatUniform("fresnelPower", 1f)
+    setFloatUniform("rimSharpness", 4f)
     setFloatUniform("rimStrength", appearance.rimStrength)
-    setFloatUniform("rimFloor", 0.08f)
+    setFloatUniform("rimFloor", 0.15f)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

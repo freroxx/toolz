@@ -174,10 +174,11 @@ fun ExpressiveBottomAppBarWithFab(
             modifier = if (glassActive) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    tint = glassSurfaceTint(containerColor, minAlpha = 0.50f, maxAlpha = 0.80f, multiplier = 1.6f),
-                    rimStrength = 0.42f,
-                    bevelScale = 0.85f,
+                    tint = glassSurfaceTint(containerColor, minAlpha = 0.62f, maxAlpha = 0.86f, multiplier = 1.9f),
+                    rimStrength = 0.30f,
+                    bevelScale = 0.72f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                    fastMode = true,
                 )
             } else Modifier,
             floatingActionButton = {
@@ -216,10 +217,11 @@ fun ExpressiveFlexibleBottomAppBarVariant(
             if (glassActive) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    tint = glassSurfaceTint(containerColor, minAlpha = 0.50f, maxAlpha = 0.80f, multiplier = 1.6f),
-                    rimStrength = 0.42f,
-                    bevelScale = 0.85f,
+                    tint = glassSurfaceTint(containerColor, minAlpha = 0.62f, maxAlpha = 0.86f, multiplier = 1.9f),
+                    rimStrength = 0.30f,
+                    bevelScale = 0.72f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                    fastMode = true,
                 )
             } else Modifier,
         ),
@@ -250,7 +252,8 @@ fun ToolzMediumFab(
     val interactionSource = remember { MutableInteractionSource() }
     val glassActive = LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
-        !LocalLiquidGlassConfig.current.performanceMode
+        !LocalLiquidGlassConfig.current.performanceMode &&
+        !LocalInsideGlassSurface.current
     val fabShape = RoundedCornerShape(20.dp)
     MediumFloatingActionButton(
         onClick = {
@@ -260,15 +263,16 @@ fun ToolzMediumFab(
             }
         },
         modifier = modifier
-            .expressivePressScale(interactionSource, enabled)
+            .expressivePressScale(interactionSource, enabled, scaleDown = 0.95f)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = fabShape,
-                        tint = glassSurfaceTint(containerColor, 0.70f, 0.88f, 2.0f),
-                        rimStrength = 0.48f,
-                        bevelScale = 0.85f,
+                        tint = glassSurfaceTint(containerColor, 0.80f, 0.92f, 2.25f),
+                        rimStrength = 0.34f,
+                        bevelScale = 0.74f,
                         fallbackBackingColor = containerColor,
+                        fastMode = true,
                     )
                 } else Modifier,
             ),
@@ -294,7 +298,8 @@ fun ToolzLargeFab(
     val interactionSource = remember { MutableInteractionSource() }
     val glassActive = LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
-        !LocalLiquidGlassConfig.current.performanceMode
+        !LocalLiquidGlassConfig.current.performanceMode &&
+        !LocalInsideGlassSurface.current
     val fabShape = RoundedCornerShape(28.dp)
     LargeFloatingActionButton(
         onClick = {
@@ -304,15 +309,16 @@ fun ToolzLargeFab(
             }
         },
         modifier = modifier
-            .expressivePressScale(interactionSource, enabled)
+            .expressivePressScale(interactionSource, enabled, scaleDown = 0.95f)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = fabShape,
-                        tint = glassSurfaceTint(containerColor, 0.70f, 0.88f, 2.0f),
-                        rimStrength = 0.50f,
-                        bevelScale = 0.90f,
+                        tint = glassSurfaceTint(containerColor, 0.80f, 0.92f, 2.25f),
+                        rimStrength = 0.36f,
+                        bevelScale = 0.78f,
                         fallbackBackingColor = containerColor,
+                        fastMode = true,
                     )
                 } else Modifier,
             ),
@@ -394,10 +400,11 @@ fun ToolzWideNavigationRail(
             if (glassActive) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-                    tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainer, minAlpha = 0.45f, maxAlpha = 0.78f, multiplier = 1.5f),
-                    rimStrength = 0.38f,
-                    bevelScale = 0.85f,
+                    tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainer, minAlpha = 0.62f, maxAlpha = 0.86f, multiplier = 1.9f),
+                    rimStrength = 0.28f,
+                    bevelScale = 0.72f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                    fastMode = true,
                 )
             } else Modifier,
         ),

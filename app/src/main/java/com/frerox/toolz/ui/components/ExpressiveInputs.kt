@@ -183,11 +183,11 @@ private fun ExpressiveSwitchInternal(
         label = "ExpressiveSwitchCheckAlpha",
     )
 
-    val useInlineGlass = liquidGlassEnabled && !performanceMode
+    val useInlineGlass = liquidGlassEnabled && !performanceMode && !LocalInsideGlassSurface.current
     val trackTint = if (checked) {
-        containerColor.copy(alpha = if (enabled) 0.86f else 0.42f)
+        containerColor.copy(alpha = if (enabled) 0.92f else 0.45f)
     } else {
-        containerColor.copy(alpha = if (enabled) 0.62f else 0.38f)
+        containerColor.copy(alpha = if (enabled) 0.78f else 0.42f)
     }
     val trackBorder = if (!checked || !enabled) BorderStroke(1.dp, borderColor) else null
 
@@ -202,9 +202,10 @@ private fun ExpressiveSwitchInternal(
                 Modifier.materialGlassSurface(
                     shape = CircleShape,
                     tint = trackTint,
-                    rimStrength = if (checked) 0.42f else 0.34f,
-                    bevelScale = 0.72f,
+                    rimStrength = if (checked) 0.32f else 0.24f,
+                    bevelScale = 0.64f,
                     fallbackBackingColor = scheme.surface,
+                    fastMode = true,
                 )
             } else Modifier,
         )
@@ -404,7 +405,8 @@ fun ExpressiveSlider(
                 label = "slider_thumb_alpha",
             )
 
-            val useInlineGlass = liquidGlassEnabled && !performanceMode
+            val useInlineGlass = liquidGlassEnabled && !performanceMode && !LocalInsideGlassSurface.current
+            val isDark = com.frerox.toolz.ui.theme.LocalIsDarkTheme.current
             val restThumbBase = lerp(Color.White, colors.thumbColor, 0.22f)
             Box(
                 modifier = Modifier
@@ -421,22 +423,23 @@ fun ExpressiveSlider(
                             Modifier
                                 .materialGlassSurface(
                                     shape = CircleShape,
-                                    tint = restThumbBase.copy(alpha = thumbAlpha),
-                                    rimStrength = if (interacting) 0.68f else 0.44f,
-                                    bevelScale = 0.78f,
+                                    tint = restThumbBase.copy(alpha = if (interacting) 0.50f else 0.92f),
+                                    rimStrength = if (interacting) 0.44f else if (isDark) 0.28f else 0.36f,
+                                    bevelScale = 0.65f,
                                     fallbackBackingColor = restThumbBase,
+                                    fastMode = true,
                                 )
                                 .border(
                                     width = 0.5.dp,
-                                    color = colors.thumbColor.copy(alpha = if (interacting) 0.35f else 0.24f),
+                                    color = colors.thumbColor.copy(alpha = if (interacting) 0.35f else 0.22f),
                                     shape = CircleShape,
                                 )
                         } else {
                             Modifier
-                                .shadow(4.dp, CircleShape)
+                                .shadow(if (performanceMode) 0.dp else 3.dp, CircleShape)
                                 .background(colors.thumbColor, CircleShape)
                                 .border(
-                                    BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.9f)),
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.95f)),
                                     CircleShape,
                                 )
                         }
@@ -467,31 +470,44 @@ fun ExpressiveSearchField(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
 
     val performanceMode = LocalPerformanceMode.current
-    val useInlineGlass = liquidGlassEnabled && !performanceMode
+    val useInlineGlass = liquidGlassEnabled && !performanceMode && !LocalInsideGlassSurface.current
     val isFocused by (interactionSource ?: defaultSource).collectIsFocusedAsState()
     val noMotion = performanceMode || rememberReducedMotionEnabled()
-    val focusRim by animateFloatAsState(
-        targetValue = if (isFocused) 0.56f else 0.38f,
-        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
-        label = "searchFieldFocusRim",
-    )
     val effectiveColors = if (useInlineGlass) {
         TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent,
             disabledContainerColor = Color.Transparent,
             errorContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
         )
-    } else colors
+    } else {
+        TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        )
+    }
     val fieldModifier = if (useInlineGlass) {
         modifier.materialGlassSurface(
             shape = RoundedCornerShape(28.dp),
-            tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, minAlpha = 0.42f, maxAlpha = 0.70f, multiplier = 1.55f),
-            rimStrength = focusRim,
-            bevelScale = 0.85f,
+            tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, minAlpha = 0.54f, maxAlpha = 0.80f, multiplier = 1.75f),
+            rimStrength = if (isFocused) 0.40f else 0.26f,
+            bevelScale = 0.70f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
+            fastMode = true,
         )
-    } else modifier
+    } else {
+        modifier.border(
+            border = ToolzSurfaceTokens.performanceCardBorder(emphasized = isFocused, color = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(28.dp),
+        )
+    }
 
     SearchBarDefaults.InputField(
         query = query,

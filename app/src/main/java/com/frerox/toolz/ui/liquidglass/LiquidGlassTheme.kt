@@ -113,7 +113,7 @@ fun LiquidGlassSceneRoot(
     content: @Composable () -> Unit,
 ) {
     val effectiveEnabled = enabled && !config.performanceMode && !LocalPerformanceMode.current
-    val gravityAngle = 135f
+    val gravityAngle = 45f
 
     if (!effectiveEnabled) {
         CompositionLocalProvider(

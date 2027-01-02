@@ -563,10 +563,10 @@ private class MaterialGlassSurfaceNode(
             agsl.setFloatUniform("strength", sizedAppearance.strength)
             agsl.setFloatUniform("aberration", sizedAppearance.aberration)
             agsl.setFloatUniform("lightAngle", Math.toRadians(sizedAppearance.lightAngleDeg.toDouble()).toFloat())
-            agsl.setFloatUniform("fresnelPower", 1.35f)
-            agsl.setFloatUniform("rimSharpness", 4.5f)
+            agsl.setFloatUniform("fresnelPower", 1.0f)
+            agsl.setFloatUniform("rimSharpness", 4.0f)
             agsl.setFloatUniform("rimStrength", sizedAppearance.rimStrength)
-            agsl.setFloatUniform("rimFloor", 0.08f)
+            agsl.setFloatUniform("rimFloor", 0.15f)
             val effectiveFastMode = fastMode || !canSampleBg || minOf(w, h) < 18.dp.toPx()
         agsl.setFloatUniform("fastMode", if (effectiveFastMode) 1f else 0f)
 

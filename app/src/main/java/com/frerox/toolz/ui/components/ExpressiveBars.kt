@@ -238,6 +238,7 @@ fun ToolzHorizontalFloatingToolbar(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val isDark = com.frerox.toolz.ui.theme.LocalIsDarkTheme.current
     val resolvedGlassTint = if (containerColor == Color.Transparent || containerColor.alpha < 0.05f) {
         MaterialTheme.colorScheme.surfaceContainerHigh
     } else {
@@ -249,12 +250,15 @@ fun ToolzHorizontalFloatingToolbar(
         modifier
             .materialGlassSurface(
                 shape = toolbarShape,
-                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.56f, maxAlpha = 0.84f, multiplier = 1.75f),
-                rimStrength = 0.44f,
-                bevelScale = 0.85f,
+                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.68f, maxAlpha = 0.88f, multiplier = 2.0f),
+                rimStrength = if (isDark) 0.30f else 0.38f,
+                bevelScale = 0.72f,
                 fallbackBackingColor = resolvedGlassTint,
+                fastMode = true,
             )
-    } else modifier
+    } else {
+        modifier
+    }
 
     HorizontalFloatingToolbar(
         modifier = toolbarModifier,
@@ -307,6 +311,7 @@ fun ToolzVerticalFloatingToolbar(
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val isDark = com.frerox.toolz.ui.theme.LocalIsDarkTheme.current
     val resolvedGlassTint = if (containerColor == Color.Transparent || containerColor.alpha < 0.05f) {
         MaterialTheme.colorScheme.surfaceContainerHigh
     } else {
@@ -318,12 +323,15 @@ fun ToolzVerticalFloatingToolbar(
         modifier
             .materialGlassSurface(
                 shape = toolbarShape,
-                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.56f, maxAlpha = 0.84f, multiplier = 1.75f),
-                rimStrength = 0.44f,
-                bevelScale = 0.85f,
+                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.68f, maxAlpha = 0.88f, multiplier = 2.0f),
+                rimStrength = if (isDark) 0.30f else 0.38f,
+                bevelScale = 0.72f,
                 fallbackBackingColor = resolvedGlassTint,
+                fastMode = true,
             )
-    } else modifier
+    } else {
+        modifier
+    }
 
     VerticalFloatingToolbar(
         modifier = toolbarModifier,
@@ -369,16 +377,20 @@ fun ExpressiveFlexibleBottomAppBar(
     actions: AppBarRowScope.() -> Unit
 ) {
     val haptic = rememberToolzHapticFeedback()
-    val liquidGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current
+    val liquidGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val isDark = com.frerox.toolz.ui.theme.LocalIsDarkTheme.current
     FlexibleBottomAppBar(
         modifier = modifier.then(
             if (liquidGlass) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    tint = glassSurfaceTint(containerColor, minAlpha = 0.45f, maxAlpha = 0.78f, multiplier = 1.55f),
-                    rimStrength = 0.42f,
-                    bevelScale = 0.85f,
+                    tint = glassSurfaceTint(containerColor, minAlpha = 0.62f, maxAlpha = 0.86f, multiplier = 1.9f),
+                    rimStrength = if (isDark) 0.28f else 0.36f,
+                    bevelScale = 0.72f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                    fastMode = true,
                 )
             } else Modifier
         ),

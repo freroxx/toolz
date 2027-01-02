@@ -125,10 +125,18 @@ import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
 import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
+import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 
 @Composable
 private fun isGlassActive(): Boolean =
+    LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !LocalLiquidGlassConfig.current.performanceMode &&
+        !LocalInsideGlassSurface.current
+
+@Composable
+private fun isRawGlassEnabled(): Boolean =
     LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !LocalLiquidGlassConfig.current.performanceMode
@@ -173,9 +181,9 @@ fun ExpressiveSurface(
         } else {
             glassSurfaceTint(
                 containerColor = animatedColor,
-                minAlpha = if (compactGlass) 0.36f else 0.44f,
-                maxAlpha = 0.80f,
-                multiplier = if (compactGlass) 1.30f else 1.55f,
+                minAlpha = if (compactGlass) 0.56f else 0.62f,
+                maxAlpha = 0.86f,
+                multiplier = if (compactGlass) 1.75f else 1.95f,
             )
         }
         Surface(
@@ -183,10 +191,10 @@ fun ExpressiveSurface(
                 .materialGlassSurface(
                     shape = shape,
                     tint = tint,
-                    rimStrength = if (compactGlass) 0.28f else 0.38f,
-                    bevelScale = if (compactGlass) 0.68f else 0.82f,
+                    rimStrength = if (compactGlass) 0.24f else 0.30f,
+                    bevelScale = if (compactGlass) 0.64f else 0.74f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
-                    fastMode = compactGlass,
+                    fastMode = true,
                 ),
             shape = shape,
             color = Color.Transparent,
@@ -194,7 +202,11 @@ fun ExpressiveSurface(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             border = border,
-            content = content,
+            content = {
+                CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                    content()
+                }
+            },
         )
     } else {
         Surface(
@@ -202,8 +214,8 @@ fun ExpressiveSurface(
             shape = shape,
             color = animatedColor,
             contentColor = animatedContent,
-            tonalElevation = tonalElevation,
-            shadowElevation = shadowElevation,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
             border = border,
             content = content,
         )
@@ -255,18 +267,18 @@ fun ExpressiveSurface(
         } else {
             glassSurfaceTint(
                 containerColor = animatedColor,
-                minAlpha = if (compactGlass) 0.38f else 0.46f,
-                maxAlpha = 0.82f,
-                multiplier = if (compactGlass) 1.35f else 1.60f,
+                minAlpha = if (compactGlass) 0.56f else 0.62f,
+                maxAlpha = 0.86f,
+                multiplier = if (compactGlass) 1.75f else 1.95f,
             )
         }
         Modifier.materialGlassSurface(
             shape = shape,
             tint = tint,
-            rimStrength = rim,
-            bevelScale = if (compactGlass) 0.70f else 0.84f,
+            rimStrength = if (compactGlass) 0.24f else 0.30f,
+            bevelScale = if (compactGlass) 0.64f else 0.74f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
-            fastMode = compactGlass,
+            fastMode = true,
         )
     } else Modifier
 
@@ -276,17 +288,19 @@ fun ExpressiveSurface(
             currentOnClick()
         },
         modifier = modifier
-            .expressivePressScale(resolvedInteraction, enabled)
+            .expressivePressScale(resolvedInteraction, enabled, scaleDown = 0.97f)
             .then(glassMod),
         enabled = enabled,
         shape = shape,
         color = if (shouldGlass) Color.Transparent else animatedColor,
         contentColor = animatedContent,
-        tonalElevation = if (shouldGlass) 0.dp else tonalElevation,
-        shadowElevation = if (shouldGlass) 0.dp else shadowElevation,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = border,
         interactionSource = resolvedInteraction,
-        content = content,
+        content = if (shouldGlass) {
+            { CompositionLocalProvider(LocalInsideGlassSurface provides true) { content() } }
+        } else content,
     )
 }
 
@@ -336,18 +350,18 @@ fun ExpressiveSurface(
         } else {
             glassSurfaceTint(
                 containerColor = animatedColor,
-                minAlpha = if (selected) 0.56f else 0.36f,
-                maxAlpha = 0.84f,
-                multiplier = if (selected) 1.75f else 1.35f,
+                minAlpha = if (selected) 0.72f else 0.56f,
+                maxAlpha = 0.88f,
+                multiplier = if (selected) 2.10f else 1.70f,
             )
         }
         Modifier.materialGlassSurface(
             shape = shape,
             tint = tint,
-            rimStrength = rim,
-            bevelScale = if (compactGlass) 0.72f else 0.84f,
+            rimStrength = if (selected) 0.34f else 0.24f,
+            bevelScale = if (compactGlass) 0.64f else 0.74f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
-            fastMode = compactGlass,
+            fastMode = true,
         )
     } else Modifier
 
@@ -358,17 +372,19 @@ fun ExpressiveSurface(
             currentOnClick()
         },
         modifier = modifier
-            .expressivePressScale(resolvedInteraction, enabled)
+            .expressivePressScale(resolvedInteraction, enabled, scaleDown = 0.97f)
             .then(glassMod),
         enabled = enabled,
         shape = shape,
         color = if (shouldGlass) Color.Transparent else animatedColor,
         contentColor = animatedContent,
-        tonalElevation = if (shouldGlass) 0.dp else tonalElevation,
-        shadowElevation = if (shouldGlass) 0.dp else shadowElevation,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = border,
         interactionSource = resolvedInteraction,
-        content = content,
+        content = if (shouldGlass) {
+            { CompositionLocalProvider(LocalInsideGlassSurface provides true) { content() } }
+        } else content,
     )
 }
 
@@ -407,15 +423,15 @@ fun ExpressiveSurface(
         val tint = if (animatedColor.alpha < 0.85f) {
             animatedColor
         } else {
-            glassSurfaceTint(animatedColor, minAlpha = if (checked) 0.56f else 0.36f, maxAlpha = 0.84f, multiplier = if (checked) 1.75f else 1.35f)
+            glassSurfaceTint(animatedColor, minAlpha = if (checked) 0.72f else 0.56f, maxAlpha = 0.88f, multiplier = if (checked) 2.10f else 1.70f)
         }
         Modifier.materialGlassSurface(
             shape = shape,
             tint = tint,
-            rimStrength = if (checked) 0.48f else 0.34f,
-            bevelScale = if (compactGlass) 0.72f else 0.84f,
+            rimStrength = if (checked) 0.34f else 0.24f,
+            bevelScale = if (compactGlass) 0.64f else 0.74f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
-            fastMode = compactGlass,
+            fastMode = true,
         )
     } else Modifier
 
@@ -426,17 +442,19 @@ fun ExpressiveSurface(
             onCheckedChange(it)
         },
         modifier = modifier
-            .expressivePressScale(resolvedInteraction, enabled)
+            .expressivePressScale(resolvedInteraction, enabled, scaleDown = 0.97f)
             .then(glassMod),
         enabled = enabled,
         shape = shape,
         color = if (shouldGlass) Color.Transparent else animatedColor,
         contentColor = animatedContent,
-        tonalElevation = if (shouldGlass) 0.dp else tonalElevation,
-        shadowElevation = if (shouldGlass) 0.dp else shadowElevation,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = border,
         interactionSource = resolvedInteraction,
-        content = content,
+        content = if (shouldGlass) {
+            { CompositionLocalProvider(LocalInsideGlassSurface provides true) { content() } }
+        } else content,
     )
 }
 
@@ -533,33 +551,18 @@ fun ExpressiveOutlinedTextField(
     )
     val effectiveColors = if (glassActive) {
         colors.copy(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            errorContainerColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.56f),
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.36f),
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.20f),
+            errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.16f),
+            unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
         )
     } else colors
 
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.then(
-            if (glassActive && label == null) {
-                Modifier.materialGlassSurface(
-                    shape = shape,
-                    tint = glassSurfaceTint(
-                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                        minAlpha = 0.28f,
-                        maxAlpha = 0.54f,
-                        multiplier = 1.2f,
-                    ),
-                    rimStrength = focusRim,
-                    bevelScale = 0.78f,
-                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
-                    fastMode = true,
-                )
-            } else Modifier,
-        ),
+        modifier = modifier,
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -624,33 +627,17 @@ fun ExpressiveTextField(
     )
     val effectiveColors = if (glassActive) {
         colors.copy(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            errorContainerColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.62f),
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f),
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.22f),
+            errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.18f),
         )
     } else colors
 
     TextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.then(
-            if (glassActive) {
-                Modifier.materialGlassSurface(
-                    shape = shape,
-                    tint = glassSurfaceTint(
-                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                        minAlpha = 0.34f,
-                        maxAlpha = 0.60f,
-                        multiplier = 1.3f,
-                    ),
-                    rimStrength = focusRim,
-                    bevelScale = 0.80f,
-                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
-                    fastMode = true,
-                )
-            } else Modifier,
-        ),
+        modifier = modifier,
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -704,9 +691,9 @@ fun ExpressiveModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val glassActive = isGlassActive()
+    val glassActive = isRawGlassEnabled()
     val effectiveBg = if (glassActive) {
-        containerColor.copy(alpha = 0.94f)
+        containerColor.copy(alpha = 0.96f)
     } else {
         containerColor
     }
@@ -718,12 +705,16 @@ fun ExpressiveModalBottomSheet(
         shape = shape,
         containerColor = effectiveBg,
         contentColor = contentColor,
-        tonalElevation = tonalElevation,
+        tonalElevation = 0.dp,
         scrimColor = scrimColor,
         dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets,
         properties = properties,
-        content = content,
+        content = {
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                content()
+            }
+        },
     )
 }
 
@@ -748,7 +739,7 @@ fun ExpressiveDropdownMenu(
     } else null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val glassActive = isGlassActive()
+    val glassActive = isRawGlassEnabled()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -757,11 +748,15 @@ fun ExpressiveDropdownMenu(
         scrollState = scrollState,
         properties = properties,
         shape = shape,
-        containerColor = if (glassActive) containerColor.copy(alpha = 0.94f) else containerColor,
-        tonalElevation = if (glassActive) 0.dp else tonalElevation,
-        shadowElevation = shadowElevation,
-        border = border,
-        content = content,
+        containerColor = if (glassActive) containerColor.copy(alpha = 0.96f) else containerColor,
+        tonalElevation = 0.dp,
+        shadowElevation = if (glassActive) shadowElevation else 2.dp,
+        border = border ?: ToolzSurfaceTokens.performanceCardBorder(),
+        content = {
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                content()
+            }
+        },
     )
 }
 
@@ -774,7 +769,7 @@ fun ExpressiveDivider(
     modifier: Modifier = Modifier,
     thickness: Dp = DividerDefaults.Thickness,
     color: Color = MaterialTheme.colorScheme.outlineVariant.copy(
-        alpha = if (isGlassActive()) 0.28f else 0.55f,
+        alpha = if (isRawGlassEnabled()) 0.36f else 0.48f,
     ),
 ) {
     HorizontalDivider(
@@ -936,6 +931,7 @@ fun ExpressiveAssistChip(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val glassActive = isGlassActive()
+    val isDark = LocalIsDarkTheme.current
     val resolvedInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val effectiveColors = if (glassActive) {
         colors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
@@ -945,14 +941,14 @@ fun ExpressiveAssistChip(
         onClick = { haptic.click(); onClick() },
         label = label,
         modifier = modifier
-            .expressivePressScale(resolvedInteraction, enabled)
+            .expressivePressScale(resolvedInteraction, enabled, scaleDown = 0.96f)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.36f, 0.64f, 1.35f),
-                        rimStrength = 0.38f,
-                        bevelScale = 0.72f,
+                        tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.52f, 0.78f, 1.65f),
+                        rimStrength = if (isDark) 0.24f else 0.32f,
+                        bevelScale = 0.65f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = true,
                     )
@@ -963,8 +959,8 @@ fun ExpressiveAssistChip(
         trailingIcon = trailingIcon,
         shape = shape,
         colors = effectiveColors,
-        elevation = if (glassActive) null else elevation,
-        border = if (glassActive) null else border,
+        elevation = null,
+        border = if (glassActive) null else (border ?: ToolzSurfaceTokens.performanceCardBorder()),
         interactionSource = resolvedInteraction,
     )
 }
@@ -988,12 +984,13 @@ fun ExpressiveInputChip(
     val haptic = rememberToolzHapticFeedback()
     val noMotion = isNoMotion()
     val glassActive = isGlassActive()
+    val isDark = LocalIsDarkTheme.current
     val resolvedInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val tint by animateColorAsState(
         targetValue = if (selected) {
-            glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.56f, 0.84f, 1.8f)
+            glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.72f, 0.88f, 2.15f)
         } else {
-            glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.36f, 0.64f, 1.35f)
+            glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.52f, 0.78f, 1.65f)
         },
         animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
         label = "inputChipTint",
@@ -1011,14 +1008,14 @@ fun ExpressiveInputChip(
         onClick = { haptic.tick(); onClick() },
         label = label,
         modifier = modifier
-            .expressivePressScale(resolvedInteraction, enabled)
+            .expressivePressScale(resolvedInteraction, enabled, scaleDown = 0.96f)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
                         tint = tint,
-                        rimStrength = if (selected) 0.48f else 0.36f,
-                        bevelScale = 0.72f,
+                        rimStrength = if (selected) 0.34f else if (isDark) 0.24f else 0.30f,
+                        bevelScale = 0.65f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = true,
                     )
@@ -1030,8 +1027,8 @@ fun ExpressiveInputChip(
         trailingIcon = trailingIcon,
         shape = shape,
         colors = effectiveColors,
-        elevation = if (glassActive) null else elevation,
-        border = if (glassActive) null else border,
+        elevation = null,
+        border = if (glassActive || selected) null else (border ?: ToolzSurfaceTokens.performanceCardBorder()),
         interactionSource = resolvedInteraction,
     )
 }
@@ -1051,6 +1048,7 @@ fun ExpressiveSuggestionChip(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val glassActive = isGlassActive()
+    val isDark = LocalIsDarkTheme.current
     val resolvedInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val effectiveColors = if (glassActive) {
         colors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
@@ -1060,14 +1058,14 @@ fun ExpressiveSuggestionChip(
         onClick = { haptic.click(); onClick() },
         label = label,
         modifier = modifier
-            .expressivePressScale(resolvedInteraction, enabled)
+            .expressivePressScale(resolvedInteraction, enabled, scaleDown = 0.96f)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.36f, 0.64f, 1.35f),
-                        rimStrength = 0.36f,
-                        bevelScale = 0.72f,
+                        tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.52f, 0.78f, 1.65f),
+                        rimStrength = if (isDark) 0.24f else 0.30f,
+                        bevelScale = 0.65f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = true,
                     )
@@ -1077,8 +1075,8 @@ fun ExpressiveSuggestionChip(
         icon = icon,
         shape = shape,
         colors = effectiveColors,
-        elevation = if (glassActive) null else elevation,
-        border = if (glassActive) null else border,
+        elevation = null,
+        border = if (glassActive) null else (border ?: ToolzSurfaceTokens.performanceCardBorder()),
         interactionSource = resolvedInteraction,
     )
 }
@@ -1144,6 +1142,7 @@ fun ExpressiveRangeSlider(
                 if (noMotion) snap() else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
                 label = "rangeStartScale",
             )
+            val isDark = LocalIsDarkTheme.current
             val restBase = lerp(Color.White, colors.thumbColor, 0.22f)
             Box(
                 modifier = Modifier
@@ -1153,15 +1152,16 @@ fun ExpressiveRangeSlider(
                         if (glassActive) {
                             Modifier.materialGlassSurface(
                                 shape = CircleShape,
-                                tint = restBase.copy(alpha = if (interacting) 0.32f else 0.86f),
-                                rimStrength = if (interacting) 0.68f else 0.44f,
-                                bevelScale = 0.78f,
+                                tint = restBase.copy(alpha = if (interacting) 0.52f else 0.92f),
+                                rimStrength = if (interacting) 0.42f else if (isDark) 0.28f else 0.34f,
+                                bevelScale = 0.65f,
                                 fallbackBackingColor = restBase,
+                                fastMode = true,
                             )
                         } else {
                             Modifier
-                                .shadow(4.dp, CircleShape)
                                 .background(colors.thumbColor, CircleShape)
+                                .border(BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.95f)), CircleShape)
                         },
                     ),
             )
@@ -1174,6 +1174,7 @@ fun ExpressiveRangeSlider(
                 if (noMotion) snap() else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
                 label = "rangeEndScale",
             )
+            val isDark = LocalIsDarkTheme.current
             val restBase = lerp(Color.White, colors.thumbColor, 0.22f)
             Box(
                 modifier = Modifier
@@ -1183,15 +1184,16 @@ fun ExpressiveRangeSlider(
                         if (glassActive) {
                             Modifier.materialGlassSurface(
                                 shape = CircleShape,
-                                tint = restBase.copy(alpha = if (interacting) 0.32f else 0.86f),
-                                rimStrength = if (interacting) 0.68f else 0.44f,
-                                bevelScale = 0.78f,
+                                tint = restBase.copy(alpha = if (interacting) 0.52f else 0.92f),
+                                rimStrength = if (interacting) 0.42f else if (isDark) 0.28f else 0.34f,
+                                bevelScale = 0.65f,
                                 fallbackBackingColor = restBase,
+                                fastMode = true,
                             )
                         } else {
                             Modifier
-                                .shadow(4.dp, CircleShape)
                                 .background(colors.thumbColor, CircleShape)
+                                .border(BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.95f)), CircleShape)
                         },
                     ),
             )
@@ -1215,26 +1217,28 @@ fun ExpressiveSmallFab(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val glassActive = isGlassActive()
+    val isDark = LocalIsDarkTheme.current
     val interaction = remember { MutableInteractionSource() }
     SmallFloatingActionButton(
         onClick = { haptic.click(); onClick() },
         modifier = modifier
-            .expressivePressScale(interaction)
+            .expressivePressScale(interaction, scaleDown = 0.94f)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = glassSurfaceTint(containerColor, 0.68f, 0.86f, 1.9f),
-                        rimStrength = 0.46f,
-                        bevelScale = 0.80f,
+                        tint = glassSurfaceTint(containerColor, 0.78f, 0.92f, 2.2f),
+                        rimStrength = if (isDark) 0.30f else 0.36f,
+                        bevelScale = 0.70f,
                         fallbackBackingColor = containerColor,
+                        fastMode = true,
                     )
                 } else Modifier,
             ),
         shape = shape,
         containerColor = if (glassActive) Color.Transparent else containerColor,
         contentColor = contentColor,
-        elevation = if (glassActive) {
+        elevation = if (glassActive || isNoMotion()) {
             FloatingActionButtonDefaults.elevation(
                 defaultElevation = 0.dp,
                 pressedElevation = 0.dp,
@@ -1243,8 +1247,8 @@ fun ExpressiveSmallFab(
             )
         } else {
             elevation ?: FloatingActionButtonDefaults.elevation(
-                defaultElevation = 6.dp,
-                pressedElevation = 6.dp,
+                defaultElevation = 4.dp,
+                pressedElevation = 0.dp,
             )
         },
         interactionSource = interaction,
@@ -1262,6 +1266,7 @@ fun ExpressivePrimaryTabRow(
     tabs: @Composable () -> Unit,
 ) {
     val glassActive = isGlassActive()
+    val isDark = LocalIsDarkTheme.current
     val applyGlass = glassActive && containerColor != Color.Transparent && containerColor.alpha > 0.08f
     PrimaryTabRow(
         selectedTabIndex = selectedTabIndex,
@@ -1269,9 +1274,9 @@ fun ExpressivePrimaryTabRow(
             if (applyGlass) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(18.dp),
-                    tint = glassSurfaceTint(containerColor, 0.36f, 0.66f, 1.35f),
-                    rimStrength = 0.36f,
-                    bevelScale = 0.78f,
+                    tint = glassSurfaceTint(containerColor, 0.54f, 0.80f, 1.70f),
+                    rimStrength = if (isDark) 0.24f else 0.32f,
+                    bevelScale = 0.68f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 )
@@ -1329,13 +1334,17 @@ fun ExpressiveModalDrawerSheet(
     drawerTonalElevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val glassActive = isGlassActive()
+    val glassActive = isRawGlassEnabled()
     ModalDrawerSheet(
         modifier = modifier,
         drawerShape = drawerShape,
-        drawerContainerColor = if (glassActive) drawerContainerColor.copy(alpha = 0.94f) else drawerContainerColor,
+        drawerContainerColor = if (glassActive) drawerContainerColor.copy(alpha = 0.96f) else drawerContainerColor,
         drawerContentColor = drawerContentColor,
-        drawerTonalElevation = drawerTonalElevation,
-        content = content,
+        drawerTonalElevation = 0.dp,
+        content = {
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                content()
+            }
+        },
     )
 }

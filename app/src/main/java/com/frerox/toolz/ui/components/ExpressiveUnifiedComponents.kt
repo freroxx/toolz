@@ -475,7 +475,9 @@ fun ToolzExpressiveFab(
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val glassActive = LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
-        !LocalLiquidGlassConfig.current.performanceMode
+        !LocalLiquidGlassConfig.current.performanceMode &&
+        !LocalInsideGlassSurface.current
+    val resolvedShape = RoundedCornerShape(20.dp)
     FloatingActionButton(
         onClick = {
             if (enabled) {
@@ -484,21 +486,28 @@ fun ToolzExpressiveFab(
             }
         },
         modifier = modifier
-            .expressivePressScale(resolvedInteractionSource, enabled)
+            .expressivePressScale(resolvedInteractionSource, enabled, scaleDown = 0.95f)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = containerColor.copy(alpha = 0.78f),
-                        rimStrength = 0.46f,
-                        bevelScale = 0.85f,
+                        tint = containerColor.copy(alpha = 0.86f),
+                        rimStrength = 0.34f,
+                        bevelScale = 0.72f,
                         fallbackBackingColor = containerColor,
+                        fastMode = true,
                     )
                 } else Modifier,
             ),
         shape = shape,
         containerColor = if (glassActive) Color.Transparent else containerColor,
         contentColor = contentColor,
+        elevation = FloatingActionButtonDefaults.elevation(
+            defaultElevation = if (glassActive || LocalPerformanceMode.current) 0.dp else 4.dp,
+            pressedElevation = 0.dp,
+            focusedElevation = 0.dp,
+            hoveredElevation = 0.dp,
+        ),
         interactionSource = resolvedInteractionSource,
         content = content,
     )
@@ -525,7 +534,8 @@ fun ToolzExpressiveExtendedFab(
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val glassActive = LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
-        !LocalLiquidGlassConfig.current.performanceMode
+        !LocalLiquidGlassConfig.current.performanceMode &&
+        !LocalInsideGlassSurface.current
     androidx.compose.material3.ExtendedFloatingActionButton(
         text = text,
         icon = icon,
@@ -537,15 +547,16 @@ fun ToolzExpressiveExtendedFab(
         },
         expanded = expanded,
         modifier = modifier
-            .expressivePressScale(resolvedInteractionSource, enabled)
+            .expressivePressScale(resolvedInteractionSource, enabled, scaleDown = 0.96f)
             .then(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = containerColor.copy(alpha = 0.80f),
-                        rimStrength = 0.44f,
-                        bevelScale = 0.82f,
+                        tint = containerColor.copy(alpha = 0.86f),
+                        rimStrength = 0.34f,
+                        bevelScale = 0.72f,
                         fallbackBackingColor = containerColor,
+                        fastMode = true,
                     )
                 } else Modifier,
             ),
@@ -553,10 +564,10 @@ fun ToolzExpressiveExtendedFab(
         containerColor = if (glassActive) Color.Transparent else containerColor,
         contentColor = contentColor,
         elevation = FloatingActionButtonDefaults.elevation(
-            defaultElevation = if (glassActive) 0.dp else 6.dp,
-            pressedElevation = if (glassActive) 0.dp else 6.dp,
-            focusedElevation = if (glassActive) 0.dp else 6.dp,
-            hoveredElevation = if (glassActive) 0.dp else 8.dp,
+            defaultElevation = if (glassActive || LocalPerformanceMode.current) 0.dp else 4.dp,
+            pressedElevation = 0.dp,
+            focusedElevation = 0.dp,
+            hoveredElevation = 0.dp,
         ),
         interactionSource = resolvedInteractionSource,
     )

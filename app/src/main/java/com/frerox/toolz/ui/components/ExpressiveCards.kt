@@ -19,10 +19,7 @@ package com.frerox.toolz.ui.components
 
 import android.content.res.Configuration
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,7 +28,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -45,21 +41,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.ui.liquidglass.GlassCard
+import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
 import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
-import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
-import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.ToolzTheme
 
 /**
- * Premium card with physics-based scaling and expressive state changes.
+ * Unified Toolz card with three intentional, high-craft visual tiers:
  *
- * [compactGlass] selects the lightweight single-pass glass treatment for dense
- * grids and long lists, where the full multi-layer refraction is invisible but
- * expensive per item.
+ * 1. **FloatingGlass** (`floatingGlass = true` inside `GlassScope`): true
+ *    `Rahkeen/MaterialGlass` optical overlay surface with smooth-union SDF refraction.
+ * 2. **InlineGlass** (Liquid Glass ON, scrolling safe): razor-clean architectural
+ *    glass via the redesigned `SingleGlassShaderSource` — balanced container tint,
+ *    thin crisp 1–2px Fresnel edge catch (no puffy white halo), and strict
+ *    [LocalInsideGlassSurface] propagation so nested badges/rows stay crisp flat tonal.
+ * 3. **Performance** (dedicated zero-shader variant): crisp opaque Material 3
+ *    Expressive tonal surface with a subtle structural hairline border (`0.75dp`),
+ *    sharp contrast, and zero shader/blur/capture cost.
  */
 @Composable
 fun ExpressiveCard(
@@ -74,99 +78,130 @@ fun ExpressiveCard(
     border: BorderStroke? = null,
     compactGlass: Boolean = false,
     floatingGlass: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    val performanceMode = LocalPerformanceMode.current
-    val reducedMotion = rememberReducedMotionEnabled()
-    val noMotion = performanceMode || reducedMotion
-    val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-    val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+    val tier = currentToolzVisualTier(preferFloatingGlass = floatingGlass)
+    val alreadyInsideGlass = LocalInsideGlassSurface.current
+    val isDark = LocalIsDarkTheme.current
+    val noMotion = isToolzReducedMotion()
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+
     val animatedContainerColor by animateColorAsState(
         targetValue = containerColor,
-        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "expressiveCardContainer",
     )
     val animatedContentColor by animateColorAsState(
         targetValue = contentColor,
-        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "expressiveCardContent",
     )
-    val baseRim = if (compactGlass) 0.30f else 0.40f
-    val rimStrength by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !noMotion) (baseRim + 0.16f).coerceAtMost(0.68f) else baseRim,
-        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMedium),
-        label = "expressiveCardRim",
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (isPressed && enabled && !noMotion) 0.92f else 1f,
+        animationSpec = ToolzSurfaceTokens.pressSpec(),
+        label = "expressiveCardPressAlpha",
     )
 
-    // Scrolling cards use real in-place AGSL MaterialGlass (refraction, bevel,
-    // aberration, Fresnel rim) in exact Compose z-order and clipping.
-    // Explicitly pinned overlays can pass floatingGlass = true for GlassScope.
-    val useFloatingGlass = floatingGlass && liquidGlassEnabled && !performanceMode && backdrop != null
-    val useInlineGlass = !useFloatingGlass && liquidGlassEnabled && !performanceMode
     val clickModifier = if (enabled) {
         Modifier.bouncyClick(
             enabled = enabled,
+            scaleDown = if (tier == ToolzVisualTier.Performance) 0.985f else 0.975f,
             interactionSource = interactionSource,
             onClick = onClick,
-            onLongClick = onLongClick
+            onLongClick = onLongClick,
         )
-    } else Modifier
-    val glassContent: @Composable ColumnScope.() -> Unit = {
-        CompositionLocalProvider(LocalContentColor provides animatedContentColor) {
+    } else {
+        Modifier
+    }
+
+    val nestedContent: @Composable ColumnScope.() -> Unit = {
+        CompositionLocalProvider(
+            LocalContentColor provides animatedContentColor,
+            LocalInsideGlassSurface provides true,
+        ) {
             content()
         }
     }
 
-    if (useFloatingGlass) {
-        com.frerox.toolz.ui.liquidglass.GlassCard(
-            backdrop = backdrop,
-            modifier = modifier
-                .then(clickModifier)
-                .then(if (border != null) Modifier.border(border, shape) else Modifier),
-            shape = shape,
-            tint = animatedContainerColor.copy(alpha = 0.56f),
-            floating = true,
-            content = glassContent
-        )
-    } else if (useInlineGlass) {
-        val cardTint = glassSurfaceTint(
-            containerColor = animatedContainerColor,
-            minAlpha = if (compactGlass) 0.40f else 0.44f,
-            maxAlpha = 0.76f,
-            multiplier = if (compactGlass) 1.35f else 1.55f,
-        )
-        Box(
-            modifier = modifier
-                .then(clickModifier)
-                .materialGlassSurface(
-                    shape = shape,
-                    tint = cardTint,
-                    rimStrength = rimStrength,
-                    bevelScale = if (compactGlass) 0.70f else 0.85f,
-                    fallbackBackingColor = MaterialTheme.colorScheme.surface,
-                    fastMode = compactGlass,
-                )
-                .then(if (border != null) Modifier.border(border, shape) else Modifier),
-        ) {
-            Column(
-                modifier = Modifier.clip(shape),
-                content = glassContent,
+    // Never double-glass a card nested inside another glass card/sheet/dialog.
+    val effectiveTier = when {
+        tier == ToolzVisualTier.FloatingGlass -> ToolzVisualTier.FloatingGlass
+        tier == ToolzVisualTier.InlineGlass && alreadyInsideGlass -> ToolzVisualTier.Performance
+        else -> tier
+    }
+
+    when (effectiveTier) {
+        ToolzVisualTier.FloatingGlass -> {
+            GlassCard(
+                backdrop = LocalLiquidGlassBackdrop.current,
+                modifier = modifier
+                    .then(clickModifier)
+                    .then(if (border != null) Modifier.border(border, shape) else Modifier),
+                shape = shape,
+                tint = animatedContainerColor.copy(alpha = 0.72f),
+                floating = true,
+                content = nestedContent,
             )
         }
-    } else {
-        Surface(
-            modifier = modifier.then(clickModifier),
-            shape = shape,
-            color = animatedContainerColor,
-            contentColor = animatedContentColor,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            border = border
-        ) {
-            Column(content = content)
+
+        ToolzVisualTier.InlineGlass -> {
+            val baseTint = glassSurfaceTint(
+                containerColor = animatedContainerColor,
+                minAlpha = if (compactGlass) 0.56f else 0.62f,
+                maxAlpha = 0.86f,
+                multiplier = if (compactGlass) 1.75f else 1.95f,
+            )
+            // Dark mode uses a calmer edge specular so cards read sleek, not foggy.
+            val edgeRim = when {
+                compactGlass && isDark -> 0.24f
+                compactGlass -> 0.30f
+                isDark -> 0.32f
+                else -> 0.40f
+            }
+            Box(
+                modifier = modifier
+                    .then(clickModifier)
+                    .graphicsLayer { alpha = pressAlpha }
+                    .materialGlassSurface(
+                        shape = shape,
+                        tint = baseTint,
+                        rimStrength = edgeRim,
+                        bevelScale = if (compactGlass) 0.65f else 0.80f,
+                        fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                        fastMode = compactGlass,
+                    )
+                    .then(if (border != null) Modifier.border(border, shape) else Modifier),
+            ) {
+                Column(
+                    modifier = Modifier.clip(shape),
+                    content = nestedContent,
+                )
+            }
+        }
+
+        ToolzVisualTier.Performance -> {
+            // Dedicated crisp zero-shader M3 Expressive card: opaque tonal fill
+            // + subtle structural hairline border (never shadows or mud).
+            val perfBorder = border ?: if (!alreadyInsideGlass) {
+                ToolzSurfaceTokens.performanceCardBorder()
+            } else {
+                ToolzSurfaceTokens.performanceCardBorder(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+            Surface(
+                modifier = modifier
+                    .then(clickModifier)
+                    .graphicsLayer { alpha = pressAlpha },
+                shape = shape,
+                color = animatedContainerColor,
+                contentColor = animatedContentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = perfBorder,
+            ) {
+                Column(content = nestedContent)
+            }
         }
     }
 }
@@ -181,7 +216,7 @@ fun ExpressiveCard(
     border: BorderStroke? = null,
     compactGlass: Boolean = false,
     floatingGlass: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     ExpressiveCard(
         onClick = {},
@@ -194,7 +229,7 @@ fun ExpressiveCard(
         border = border,
         compactGlass = compactGlass,
         floatingGlass = floatingGlass,
-        content = content
+        content = content,
     )
 }
 
@@ -205,12 +240,12 @@ private fun ExpressiveCardPreview() {
     ToolzTheme(dynamicColor = false) {
         ExpressiveCard(
             onClick = {},
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier.padding(16.dp),
         ) {
             Text(
                 text = "Expressive Card",
                 modifier = Modifier.padding(24.dp),
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
             )
         }
     }

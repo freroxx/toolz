@@ -294,7 +294,8 @@ fun ExpressiveShapeMorphChip(
         label = "shapeMorphChipCorner",
     )
     val chipShape = RoundedCornerShape(corner)
-    val glassActive = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && !LocalLiquidGlassConfig.current.performanceMode
+    val tier = currentToolzVisualTier()
+    val glassActive = tier == ToolzVisualTier.InlineGlass && !LocalInsideGlassSurface.current
     FilterChip(
         selected = selected,
         onClick = {
@@ -307,19 +308,21 @@ fun ExpressiveShapeMorphChip(
                 Modifier.materialGlassSurface(
                     shape = chipShape,
                     tint = if (selected) {
-                        glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.56f, 0.84f, 1.8f)
+                        glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.72f, 0.88f, 2.15f)
                     } else {
-                        glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.30f, 0.58f, 1.25f)
+                        glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.52f, 0.78f, 1.65f)
                     },
-                    rimStrength = 0.42f,
-                    bevelScale = 0.82f,
+                    rimStrength = if (selected) 0.34f else 0.24f,
+                    bevelScale = 0.65f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                    fastMode = true,
                 )
             } else Modifier
         ),
         enabled = enabled,
         leadingIcon = leadingIcon,
         shape = chipShape,
+        border = if (glassActive || selected) null else ToolzSurfaceTokens.performanceCardBorder(),
         colors = if (glassActive) {
             androidx.compose.material3.FilterChipDefaults.filterChipColors(
                 containerColor = Color.Transparent,
@@ -357,60 +360,65 @@ fun ExpressiveStateSurface(
         MaterialTheme.colorScheme.onSurface
     }
     val noMotion = LocalPerformanceMode.current || rememberReducedMotionEnabled()
-    val glassActive = LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && !LocalLiquidGlassConfig.current.performanceMode
+    val tier = currentToolzVisualTier()
+    val glassActive = tier == ToolzVisualTier.InlineGlass && !LocalInsideGlassSurface.current
 
     Surface(
         modifier = modifier.fillMaxWidth().then(
             if (glassActive) {
                 Modifier.materialGlassSurface(
                     shape = MaterialTheme.shapes.large,
-                    tint = glassSurfaceTint(containerColor, 0.38f, 0.72f, 1.45f),
-                    rimStrength = 0.38f,
-                    bevelScale = 0.85f,
+                    tint = glassSurfaceTint(containerColor, 0.58f, 0.84f, 1.85f),
+                    rimStrength = 0.28f,
+                    bevelScale = 0.72f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
+                    fastMode = true,
                 )
             } else Modifier
         ),
         shape = MaterialTheme.shapes.large,
         color = if (glassActive) Color.Transparent else containerColor,
         contentColor = contentColor,
+        border = if (glassActive) null else ToolzSurfaceTokens.performanceCardBorder(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (isLoading) {
-                if (noMotion) {
-                    CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
-                } else {
-                    ExpressiveContainedLoadingIndicator(modifier = Modifier.size(44.dp))
+        androidx.compose.runtime.CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (isLoading) {
+                    if (noMotion) {
+                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+                    } else {
+                        ExpressiveContainedLoadingIndicator(modifier = Modifier.size(44.dp))
+                    }
+                } else if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp),
+                        tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
                 }
-            } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    textAlign = TextAlign.Center,
                 )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = contentColor.copy(alpha = 0.78f),
-                textAlign = TextAlign.Center,
-            )
-            if (actionLabel != null && onAction != null && !isLoading) {
-                Spacer(Modifier.height(4.dp))
-                Button(onClick = onAction) {
-                    Text(actionLabel)
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentColor.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center,
+                )
+                if (actionLabel != null && onAction != null && !isLoading) {
+                    Spacer(Modifier.height(4.dp))
+                    ToolzExpressiveButton(onClick = onAction) {
+                        Text(actionLabel)
+                    }
                 }
             }
         }
