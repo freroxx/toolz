@@ -17,6 +17,7 @@
 
 package com.frerox.toolz.ui.screens.utils
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.frerox.toolz.data.battery.BatteryHealth
@@ -29,6 +30,7 @@ import com.frerox.toolz.data.developer.SpoofParams
 import com.frerox.toolz.data.device.CameraFacing
 import com.frerox.toolz.data.device.CameraLensInfo
 import com.frerox.toolz.data.device.DeviceModelQuery
+import com.frerox.toolz.data.device.DeviceSpecExporter
 import com.frerox.toolz.data.device.DeviceSpecMapper
 import com.frerox.toolz.data.device.DeviceSpecResponse
 import com.frerox.toolz.data.device.DeviceSpecUiModel
@@ -36,8 +38,11 @@ import com.frerox.toolz.data.device.DeviceSpecsRepository
 import com.frerox.toolz.data.device.IndexDeviceEntry
 import com.frerox.toolz.data.device.LocalDeviceInfo
 import com.frerox.toolz.data.device.LocalDeviceInfoCollector
+import com.frerox.toolz.data.device.SpecExportFormat
 import com.frerox.toolz.data.device.SpecLookup
 import com.frerox.toolz.data.device.SpecSuggestion
+import com.frerox.toolz.data.settings.DeviceExportQuota
+import com.frerox.toolz.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -99,6 +104,19 @@ data class DeviceInfoUiState(
     val compareSearchExpanded: Boolean = false,
     val isCompareSearching: Boolean = false,
     val highlightedSection: String? = null,
+    val autoCacheEnabled: Boolean = true,
+    val contributedCount: Int = 0,
+    val cachedCount: Int = 0,
+    val exportQuota: DeviceExportQuota = DeviceExportQuota(),
+    val showDbInfoDialog: Boolean = false,
+    val actionSheetVisible: Boolean = false,
+    val actionSheetPayload: DeviceSpecResponse? = null,
+    val actionSheetEntry: IndexDeviceEntry? = null,
+    val actionSheetLoading: Boolean = false,
+    val actionSheetBusy: Boolean = false,
+    val actionSheetError: String? = null,
+    val actionSheetCached: Boolean = false,
+    val actionFeedback: String? = null,
 )
 
 /** Trailing numeric GSMArena id of a payload's source page, if present. */
@@ -130,6 +148,7 @@ internal fun deviceIdentity(payload: DeviceSpecResponse): String {
 class DeviceInfoViewModel @Inject constructor(
     private val localCollector: LocalDeviceInfoCollector,
     private val specsRepository: DeviceSpecsRepository,
+    private val settingsRepository: SettingsRepository,
     // Exact mechanism the previous DeviceInfoViewModel used: SpoofGate wraps
     // SettingsRepository.developerModeEnabled + per-tool spoof flags
     // (allSpoofFlags / isSandboxNow) behind sandboxed()/active()/params.
@@ -145,6 +164,8 @@ class DeviceInfoViewModel @Inject constructor(
     private var queryDebounceJob: Job? = null
     private var compareDebounceJob: Job? = null
     private var ownSpecsJob: Job? = null
+    private var actionSheetJob: Job? = null
+    private var deepLinkJob: Job? = null
 
     // Catalog paging bookkeeping (mirrors the website's staged phases).
     private var catalogLoadedOnce = false
@@ -174,6 +195,26 @@ class DeviceInfoViewModel @Inject constructor(
                 } else if (_uiState.value.isSandboxed) {
                     exitSandbox()
                 }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.deviceSpecsAutoCache.collect { enabled ->
+                _uiState.update { it.copy(autoCacheEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.deviceSpecsContributedCount.collect { count ->
+                _uiState.update { it.copy(contributedCount = count) }
+            }
+        }
+        viewModelScope.launch {
+            specsRepository.cachedCountFlow().collect { count ->
+                _uiState.update { it.copy(cachedCount = count) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.deviceExportQuota.collect { quota ->
+                _uiState.update { it.copy(exportQuota = quota) }
             }
         }
         viewModelScope.launch {
@@ -345,13 +386,20 @@ class DeviceInfoViewModel @Inject constructor(
             if (info == null || isSandboxedNow()) return@launch
             _uiState.update { it.copy(ownSpecLoading = true, ownSpecError = null) }
             val query = DeviceModelQuery.bestQuery(info.brand, info.model, info.device)
-            val result = specsRepository.getDeviceSpecs(query, forceRefresh = force)
+            val result = specsRepository.getDeviceSpecs(
+                model = query,
+                forceRefresh = force,
+                persistCache = _uiState.value.autoCacheEnabled,
+            )
             // Sandbox turned on mid-flight: drop the real specs, show fixture.
             if (isSandboxedNow()) {
                 emitSpoof()
                 return@launch
             }
             result.onSuccess { (payload, isCached) ->
+                if (!isCached && payload.cached == false) {
+                    settingsRepository.recordDeviceSpecContribution()
+                }
                 _uiState.update {
                     it.copy(
                         ownSpecResponse = payload,
@@ -553,6 +601,7 @@ class DeviceInfoViewModel @Inject constructor(
                 limit = 60,
                 indexOffset = 0,
                 indexLimit = 0,
+                persistCache = _uiState.value.autoCacheEnabled,
             )
             if (isSandboxedNow()) {
                 emitSpoof()
@@ -626,6 +675,7 @@ class DeviceInfoViewModel @Inject constructor(
                         limit = 60,
                         indexOffset = null,
                         indexLimit = null,
+                        persistCache = _uiState.value.autoCacheEnabled,
                     )
                     if (isSandboxedNow()) {
                         emitSpoof()
@@ -668,6 +718,7 @@ class DeviceInfoViewModel @Inject constructor(
                         limit = 60,
                         indexOffset = indexFrom,
                         indexLimit = 120,
+                        persistCache = _uiState.value.autoCacheEnabled,
                     )
                     if (isSandboxedNow()) {
                         emitSpoof()
@@ -776,8 +827,9 @@ class DeviceInfoViewModel @Inject constructor(
      * increment rather than double-counting it. [bumpMatching] is only
      * for rows from the current filtered catalog.
      */
-    private fun noteFreshIndexedSheet(payload: DeviceSpecResponse, bumpMatching: Boolean) {
+    private suspend fun noteFreshIndexedSheet(payload: DeviceSpecResponse, bumpMatching: Boolean) {
         if (payload.cached == false) {
+            settingsRepository.recordDeviceSpecContribution()
             _uiState.update {
                 it.copy(
                     totalInRedis = it.totalInRedis + 1,
@@ -794,7 +846,7 @@ class DeviceInfoViewModel @Inject constructor(
     /** One by-id attempt under the semaphore. Returns null on success. */
     private suspend fun enrichOnce(devId: String): Throwable? =
         enrichSemaphore.withPermit {
-            val result = specsRepository.getById(devId)
+            val result = specsRepository.getById(devId, persistCache = _uiState.value.autoCacheEnabled)
             var failure: Throwable? = null
             result.onSuccess { payload ->
                 if (!isSandboxedNow()) {
@@ -953,7 +1005,7 @@ class DeviceInfoViewModel @Inject constructor(
 
     private suspend fun suggestionFallback(query: String, devId: String?) {
         if (isSandboxedNow()) return
-        when (val lookup = specsRepository.lookupWithSuggestions(query)) {
+        when (val lookup = specsRepository.lookupWithSuggestions(query, persistCache = _uiState.value.autoCacheEnabled)) {
             is SpecLookup.Found -> {
                 if (isSandboxedNow()) return
                 if (devId != null) {
@@ -1097,5 +1149,242 @@ class DeviceInfoViewModel @Inject constructor(
         }
         return error.message?.takeIf { it.isNotBlank() }
             ?: "Could not load specifications right now."
+    }
+
+    // ------------------------------------------------------------------
+    // Database info, long-press actions, offline export, and deep links
+    // ------------------------------------------------------------------
+
+    fun setShowDbInfoDialog(show: Boolean) {
+        _uiState.update { it.copy(showDbInfoDialog = show) }
+    }
+
+    fun setAutoCacheEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setDeviceSpecsAutoCache(enabled)
+        }
+    }
+
+    fun clearActionFeedback() {
+        _uiState.update { it.copy(actionFeedback = null) }
+    }
+
+    fun onLongPressPayload(payload: DeviceSpecResponse) {
+        actionSheetJob?.cancel()
+        _uiState.update {
+            it.copy(
+                actionSheetVisible = true,
+                actionSheetPayload = payload,
+                actionSheetEntry = null,
+                actionSheetLoading = false,
+                actionSheetBusy = false,
+                actionSheetError = null,
+                actionSheetCached = false,
+            )
+        }
+        actionSheetJob = viewModelScope.launch {
+            val devId = DeviceSpecExporter.extractDevId(payload.sourceUrl)
+            val cached = specsRepository.findCachedByDevIdOrQuery(devId, payload.matchedDevice)
+            _uiState.update { it.copy(actionSheetCached = cached != null) }
+        }
+    }
+
+    fun onLongPressIndex(entry: IndexDeviceEntry) {
+        actionSheetJob?.cancel()
+        _uiState.update {
+            it.copy(
+                actionSheetVisible = true,
+                actionSheetPayload = null,
+                actionSheetEntry = entry,
+                actionSheetLoading = true,
+                actionSheetBusy = false,
+                actionSheetError = null,
+                actionSheetCached = false,
+            )
+        }
+        actionSheetJob = viewModelScope.launch {
+            val cached = specsRepository.findCachedByDevIdOrQuery(entry.devId, entry.name.ifBlank { entry.model })
+            if (cached != null) {
+                _uiState.update {
+                    it.copy(
+                        actionSheetPayload = cached,
+                        actionSheetLoading = false,
+                        actionSheetCached = true,
+                    )
+                }
+                return@launch
+            }
+            if (isSandboxedNow()) {
+                _uiState.update {
+                    it.copy(actionSheetLoading = false, actionSheetError = "Developer sandbox active.")
+                }
+                return@launch
+            }
+            val result = if (entry.devId.isNotBlank()) {
+                specsRepository.getById(entry.devId, persistCache = _uiState.value.autoCacheEnabled)
+            } else {
+                val query = entry.model.ifBlank { entry.name }
+                when (val lookup = specsRepository.lookupWithSuggestions(query, persistCache = _uiState.value.autoCacheEnabled)) {
+                    is SpecLookup.Found -> Result.success(lookup.payload)
+                    is SpecLookup.Suggestions -> Result.failure(IllegalStateException("No exact match found."))
+                    is SpecLookup.Failed -> Result.failure(IllegalStateException(lookup.message ?: "Lookup failed."))
+                }
+            }
+            result.onSuccess { payload ->
+                if (payload.cached == false) {
+                    noteFreshIndexedSheet(payload, bumpMatching = true)
+                }
+                if (entry.devId.isNotBlank()) {
+                    replaceIndexRow(entry.devId, payload)
+                }
+                _uiState.update {
+                    it.copy(
+                        actionSheetPayload = payload,
+                        actionSheetLoading = false,
+                        actionSheetError = null,
+                        actionSheetCached = it.autoCacheEnabled,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(actionSheetLoading = false, actionSheetError = errorMessage(err))
+                }
+            }
+        }
+    }
+
+    fun dismissActionSheet() {
+        actionSheetJob?.cancel()
+        _uiState.update {
+            it.copy(
+                actionSheetVisible = false,
+                actionSheetPayload = null,
+                actionSheetEntry = null,
+                actionSheetLoading = false,
+                actionSheetBusy = false,
+                actionSheetError = null,
+                actionSheetCached = false,
+            )
+        }
+    }
+
+    fun saveCurrentActionOffline() {
+        val payload = _uiState.value.actionSheetPayload ?: return
+        viewModelScope.launch {
+            specsRepository.saveOffline(payload)
+            _uiState.update {
+                it.copy(
+                    actionSheetCached = true,
+                    actionFeedback = "Saved for offline viewing.",
+                )
+            }
+        }
+    }
+
+    fun exportSpec(context: Context, payload: DeviceSpecResponse, format: SpecExportFormat) {
+        if (_uiState.value.actionSheetBusy) return
+        if (_uiState.value.exportQuota.isExhausted) {
+            _uiState.update { it.copy(actionSheetError = "Daily export limit reached.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionSheetBusy = true, actionSheetError = null) }
+            val result = DeviceSpecExporter.saveSpecDocument(context, payload, format)
+            result.onSuccess {
+                val quota = settingsRepository.consumeDeviceExportQuota() ?: _uiState.value.exportQuota
+                _uiState.update {
+                    it.copy(
+                        actionSheetBusy = false,
+                        exportQuota = quota,
+                        actionFeedback = "Saved .${format.extension} to Downloads/Toolz.",
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        actionSheetBusy = false,
+                        actionSheetError = err.message ?: "Export failed.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadDeviceImage(context: Context, payload: DeviceSpecResponse) {
+        if (_uiState.value.actionSheetBusy) return
+        if (_uiState.value.exportQuota.isExhausted) {
+            _uiState.update { it.copy(actionSheetError = "Daily export limit reached.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionSheetBusy = true, actionSheetError = null) }
+            val result = DeviceSpecExporter.saveDeviceImage(context, payload)
+            result.onSuccess {
+                val quota = settingsRepository.consumeDeviceExportQuota() ?: _uiState.value.exportQuota
+                _uiState.update {
+                    it.copy(
+                        actionSheetBusy = false,
+                        exportQuota = quota,
+                        actionFeedback = "Saved image to Pictures/Toolz.",
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        actionSheetBusy = false,
+                        actionSheetError = err.message ?: "Image download failed.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun shareDevice(context: Context, payload: DeviceSpecResponse) {
+        DeviceSpecExporter.shareDevice(context, payload)
+    }
+
+    fun openSharedDevice(devId: String?, query: String?) {
+        val cleanId = devId?.trim()?.takeIf { it.isNotBlank() }
+        val cleanQuery = query?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanId == null && cleanQuery == null) return
+        deepLinkJob?.cancel()
+        deepLinkJob = viewModelScope.launch {
+            val cached = specsRepository.findCachedByDevIdOrQuery(cleanId, cleanQuery)
+            if (cached != null) {
+                openDetail(cached)
+                return@launch
+            }
+            if (isSandboxedNow()) return@launch
+            val placeholder = IndexDeviceEntry(
+                devId = cleanId.orEmpty(),
+                name = cleanQuery ?: "Device ${cleanId.orEmpty()}",
+                model = cleanQuery ?: cleanId.orEmpty(),
+            )
+            _uiState.update {
+                it.copy(
+                    detailEntry = placeholder,
+                    detailPayload = null,
+                    detailSuggestions = emptyList(),
+                    detailError = null,
+                    highlightedSection = null,
+                )
+            }
+            if (cleanId != null && cleanId.matches(Regex("""^\d{1,10}$"""))) {
+                val res = specsRepository.getById(cleanId, persistCache = _uiState.value.autoCacheEnabled)
+                res.onSuccess { payload ->
+                    noteFreshIndexedSheet(payload, bumpMatching = false)
+                    openDetail(payload)
+                    return@launch
+                }.onFailure { err ->
+                    if (cleanQuery == null) {
+                        _uiState.update { it.copy(detailError = detailErrorCode(err)) }
+                        return@launch
+                    }
+                }
+            }
+            if (cleanQuery != null) {
+                suggestionFallback(cleanQuery, devId = null)
+            }
+        }
     }
 }

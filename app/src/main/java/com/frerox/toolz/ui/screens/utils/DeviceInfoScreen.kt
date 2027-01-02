@@ -83,12 +83,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Memory
@@ -96,8 +101,10 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sensors
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -105,12 +112,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -150,7 +162,9 @@ import com.frerox.toolz.data.device.CameraFacing
 import com.frerox.toolz.data.device.DeviceSpecMapper
 import com.frerox.toolz.data.device.LocalDeviceInfo
 import com.frerox.toolz.data.device.SPEC_BRANDS
+import com.frerox.toolz.data.device.SpecExportFormat
 import com.frerox.toolz.data.device.brandOf
+import com.frerox.toolz.data.settings.DeviceExportQuota
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ExpressiveContainedRefreshIndicator
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
@@ -162,6 +176,7 @@ import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.ToolzLoadingIndicator
+import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.fadingEdges
@@ -181,10 +196,25 @@ fun DeviceInfoScreen(
     viewModel: DeviceInfoViewModel = hiltViewModel(),
     onBack: () -> Unit,
     onOpenBatteryInfo: () -> Unit = {},
+    initialDeviceId: String? = null,
+    initialQuery: String? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val performanceMode = LocalPerformanceMode.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(initialDeviceId, initialQuery) {
+        if (!initialDeviceId.isNullOrBlank() || !initialQuery.isNullOrBlank()) {
+            viewModel.openSharedDevice(initialDeviceId, initialQuery)
+        }
+    }
+
+    LaunchedEffect(state.actionFeedback) {
+        val msg = state.actionFeedback ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearActionFeedback()
+    }
 
     val tabsBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val detailBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
@@ -219,7 +249,7 @@ fun DeviceInfoScreen(
         Dest.Detail -> {
             val payload = state.detailPayload
             if (payload != null) {
-                (brandOf(payload.matchedDevice) ?: payload.matchedDevice).ifBlank { defaultTitle }
+                payloadDisplayName(payload).ifBlank { defaultTitle }
             } else {
                 defaultTitle
             }
@@ -263,6 +293,22 @@ fun DeviceInfoScreen(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.st_DeviceInfoScreen_e5f6),
                         )
+                    }
+                },
+                actions = {
+                    if (dest == Dest.Tabs) {
+                        ToolzExpressiveIconButton(
+                            onClick = { viewModel.setShowDbInfoDialog(true) },
+                            modifier = Modifier.padding(end = 8.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            ),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Info,
+                                contentDescription = stringResource(R.string.st_Device2_InfoButtonDesc),
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -357,6 +403,7 @@ fun DeviceInfoScreen(
                                     payload = payload,
                                     highlightedSection = state.highlightedSection,
                                     onHighlightSection = viewModel::setHighlightedSection,
+                                    onLongPressHero = { viewModel.onLongPressPayload(payload) },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 val inCompare = state.compare.any {
@@ -418,6 +465,41 @@ fun DeviceInfoScreen(
             onCompare = { viewModel.setShowCompare(true) },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = if (trayActive || dest == Dest.Detail) 96.dp else 20.dp),
+        )
+
+        if (state.showDbInfoDialog) {
+            DatabaseContributionDialog(
+                contributedCount = state.contributedCount,
+                cachedCount = state.cachedCount,
+                onDismiss = { viewModel.setShowDbInfoDialog(false) },
+                onOpenUrl = { url ->
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (e: Exception) {
+                        Log.w("DeviceInfo", "No browser available for link: $url", e)
+                    }
+                },
+            )
+        }
+
+        if (state.actionSheetVisible) {
+            DeviceActionsBottomSheet(
+                state = state,
+                onDismiss = viewModel::dismissActionSheet,
+                onToggleAutoCache = viewModel::setAutoCacheEnabled,
+                onSaveOffline = viewModel::saveCurrentActionOffline,
+                onShare = { payload -> viewModel.shareDevice(context, payload) },
+                onDownloadMd = { payload -> viewModel.exportSpec(context, payload, SpecExportFormat.MARKDOWN) },
+                onDownloadTxt = { payload -> viewModel.exportSpec(context, payload, SpecExportFormat.PLAIN_TEXT) },
+                onDownloadImage = { payload -> viewModel.downloadDeviceImage(context, payload) },
+            )
+        }
       }
     }
 }
@@ -831,6 +913,8 @@ private fun MyDeviceHero(
     val ownSpec = state.ownSpec
     val local = state.local
     com.frerox.toolz.ui.components.ExpressiveCard(
+        onClick = {},
+        onLongClick = state.ownSpecResponse?.let { payload -> { viewModel.onLongPressPayload(payload) } },
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
@@ -1740,6 +1824,7 @@ private fun CatalogRowItem(
                     compareFull = state.compare.size >= 3 && !inCompare,
                     onClick = { viewModel.openDetail(row.payload) },
                     onToggleCompare = { viewModel.toggleCompare(row.payload) },
+                    onLongClick = { viewModel.onLongPressPayload(row.payload) },
                 )
             }
             is CatalogRow.Index -> IndexRowCard(
@@ -1747,6 +1832,7 @@ private fun CatalogRowItem(
                 enrichState = row.enrichState,
                 onClick = { viewModel.openIndexRow(row.entry) },
                 onEnrichRequest = viewModel::enrichRow,
+                onLongClick = { viewModel.onLongPressIndex(row.entry) },
             )
         }
     }
@@ -2134,3 +2220,500 @@ private fun formatCpuFreq(mhz: Int): String =
     } else {
         "$mhz MHz"
     }
+
+@Composable
+private fun DatabaseContributionDialog(
+    contributedCount: Int,
+    cachedCount: Int,
+    onDismiss: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.CloudDone,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        },
+        title = {
+            Text(
+                text = stringResource(R.string.st_Device2_DbInfoTitle),
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = stringResource(R.string.st_Device2_DbInfoBody),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    DbStatTile(
+                        value = contributedCount.toString(),
+                        label = stringResource(R.string.st_Device2_DbContributedLabel),
+                        modifier = Modifier.weight(1f),
+                    )
+                    DbStatTile(
+                        value = cachedCount.toString(),
+                        label = stringResource(R.string.st_Device2_DbCachedLabel),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.st_Device2_ActionsHint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DbLinkRow(
+                        label = stringResource(R.string.st_Device2_DbDocsSpecs),
+                        onClick = { onOpenUrl("https://toolz-app.vercel.app/docs/specs-system") },
+                    )
+                    DbLinkRow(
+                        label = stringResource(R.string.st_Device2_DbDocsApi),
+                        onClick = { onOpenUrl("https://toolz-app.vercel.app/docs/api-reference") },
+                    )
+                    DbLinkRow(
+                        label = stringResource(R.string.st_Device2_DbOpenWeb),
+                        onClick = { onOpenUrl("https://toolz-app.vercel.app/specs") },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            ToolzExpressiveTextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.st_Device2_Close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun DbStatTile(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DbLinkRow(
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .bouncyClick(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeviceActionsBottomSheet(
+    state: DeviceInfoUiState,
+    onDismiss: () -> Unit,
+    onToggleAutoCache: (Boolean) -> Unit,
+    onSaveOffline: () -> Unit,
+    onShare: (com.frerox.toolz.data.device.DeviceSpecResponse) -> Unit,
+    onDownloadMd: (com.frerox.toolz.data.device.DeviceSpecResponse) -> Unit,
+    onDownloadTxt: (com.frerox.toolz.data.device.DeviceSpecResponse) -> Unit,
+    onDownloadImage: (com.frerox.toolz.data.device.DeviceSpecResponse) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val payload = state.actionSheetPayload
+    val entry = state.actionSheetEntry
+    val quota = state.exportQuota
+    val resetText = remember(quota.windowStartMs, quota.used) {
+        val ms = quota.resetsInMs()
+        if (ms <= 0L) {
+            null
+        } else {
+            val hours = (ms / 3_600_000L).toInt()
+            val mins = ((ms % 3_600_000L) / 60_000L).toInt().let { if (hours == 0 && it == 0) 1 else it }
+            hours to mins
+        }
+    }
+    val progressTarget = (quota.percentUsed / 100f).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = progressTarget,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+        label = "exportQuotaProgress",
+    )
+    val displayName = payload?.let(::payloadDisplayName)
+        ?: entry?.let { it.name.ifBlank { it.model } }
+        ?: ""
+    val imageUrl = payload?.let(::payloadImageUrl)
+        ?: entry?.image?.let(DeviceSpecMapper::sanitizeImageUrl)
+        ?: ""
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DeviceImage(
+                    url = imageUrl,
+                    modifier = Modifier.size(56.dp),
+                    contentScale = ContentScale.Fit,
+                    shape = RoundedCornerShape(14.dp),
+                    crossfadeMs = 100,
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    brandOf(displayName)?.let { brand ->
+                        Text(
+                            text = brand,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (state.actionSheetCached) {
+                    ExpressiveStatePill(
+                        text = stringResource(R.string.st_Device2_ActionsSavedOffline),
+                        icon = Icons.Rounded.CloudDone,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            }
+
+            if (state.actionSheetLoading) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ToolzLoadingIndicator(modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.st_Device2_LoadingSpec),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            state.actionSheetError?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+
+            if (payload != null) {
+                val downloadsEnabled = !quota.isExhausted && !state.actionSheetBusy
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .bouncyClick(onClick = { onShare(payload) }),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.st_Device2_ActionsShare),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.st_Device2_ActionsShareSub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ToolzExpressiveButton(
+                        onClick = { onDownloadMd(payload) },
+                        enabled = downloadsEnabled,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Description,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.st_Device2_ActionsDownloadMd),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { onDownloadTxt(payload) },
+                        enabled = downloadsEnabled,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.st_Device2_ActionsDownloadTxt),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ToolzOutlinedExpressiveButton(
+                        onClick = { onDownloadImage(payload) },
+                        enabled = downloadsEnabled && imageUrl.isNotBlank(),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Image,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.st_Device2_ActionsDownloadImage),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    if (!state.actionSheetCached) {
+                        ToolzOutlinedExpressiveButton(
+                            onClick = onSaveOffline,
+                            enabled = !state.actionSheetBusy,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.st_Device2_ActionsSaveOffline),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.st_Device2_ActionsAutoCache),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.st_Device2_ActionsAutoCacheSub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = state.autoCacheEnabled,
+                        onCheckedChange = onToggleAutoCache,
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.st_Device2_ActionsUsageTitle),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.st_Device2_ActionsUsagePercent, quota.percentUsed),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (quota.isExhausted) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
+                    }
+                    ToolzWavyLinearProgressIndicator(
+                        progress = { animatedProgress },
+                        color = if (quota.isExhausted) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.st_Device2_ActionsUsageCount,
+                                quota.used,
+                                quota.limit,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = if (resetText != null) {
+                                stringResource(R.string.st_Device2_ActionsResetIn, resetText.first, resetText.second)
+                            } else {
+                                stringResource(R.string.st_Device2_ActionsResetReady)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (quota.isExhausted) {
+                        Text(
+                            text = stringResource(R.string.st_Device2_ActionsLimitReached),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

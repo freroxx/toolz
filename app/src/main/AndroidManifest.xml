@@ -121,6 +121,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="whisper-auth" android:host="login" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="toolz-app.vercel.app"
+                    android:pathPrefix="/specs" />
+            </intent-filter>
             <!-- Make Toolz available as a real browser target for http(s) links. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -21,11 +21,21 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DeviceSpecsDao {
     @Query("SELECT * FROM device_specs_cache WHERE `query` = :query")
     suspend fun getSpecsByQuery(query: String): DeviceSpecCacheEntity?
+
+    @Query("SELECT COUNT(*) FROM device_specs_cache")
+    fun countCachedSpecs(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM device_specs_cache")
+    suspend fun countCachedSpecsNow(): Int
+
+    @Query("SELECT * FROM device_specs_cache ORDER BY timestamp DESC")
+    suspend fun getAllCachedSpecs(): List<DeviceSpecCacheEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSpecs(specs: DeviceSpecCacheEntity)

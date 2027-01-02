@@ -20,6 +20,7 @@ package com.frerox.toolz.data.device
 import com.frerox.toolz.data.device.cache.DeviceSpecCacheEntity
 import com.frerox.toolz.data.device.cache.DeviceSpecsDao
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -35,7 +36,7 @@ class DeviceSpecsRepository @Inject constructor(
 ) {
     companion object {
         const val CACHE_FRESHNESS_MS: Long = 15L * 24 * 60 * 60 * 1000
-        private const val CACHE_RETENTION_MS: Long = 30L * 24 * 60 * 60 * 1000
+        private const val CACHE_RETENTION_MS: Long = 90L * 24 * 60 * 60 * 1000
 
         fun normalizeQuery(q: String): String =
             q.trim().lowercase().replace(Regex("\\s+"), " ")
@@ -43,9 +44,49 @@ class DeviceSpecsRepository @Inject constructor(
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    fun cachedCountFlow(): Flow<Int> = dao.countCachedSpecs()
+
+    suspend fun findCachedByDevIdOrQuery(devId: String?, query: String?): DeviceSpecResponse? {
+        val cleanId = devId?.trim()?.takeIf { it.matches(Regex("""^\d{1,10}$""")) }
+        val cleanQuery = query?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanQuery != null) {
+            val direct = lookupCache(normalizeQuery(cleanQuery), cleanQuery)
+            if (direct != null) return direct.specs
+        }
+        val all = try {
+            dao.getAllCachedSpecs()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (cleanId != null) {
+            all.firstOrNull {
+                it.specs.isCacheValid() && DeviceSpecExporter.extractDevId(it.specs.sourceUrl) == cleanId
+            }?.let { return it.specs }
+        }
+        if (cleanQuery != null) {
+            val norm = normalizeQuery(cleanQuery)
+            all.firstOrNull {
+                it.specs.isCacheValid() && normalizeQuery(it.specs.matchedDevice) == norm
+            }?.let { return it.specs }
+        }
+        return null
+    }
+
+    suspend fun saveOffline(payload: DeviceSpecResponse) {
+        if (!payload.isCacheValid()) return
+        runCatching {
+            dao.insertSpecs(DeviceSpecCacheEntity(normalizeQuery(payload.matchedDevice), payload))
+        }.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+        }
+    }
+
     suspend fun getDeviceSpecs(
         model: String,
         forceRefresh: Boolean = false,
+        persistCache: Boolean = true,
     ): Result<Pair<DeviceSpecResponse, Boolean>> {
         val key = normalizeQuery(model)
         val legacyKey = model.trim()
@@ -70,19 +111,21 @@ class DeviceSpecsRepository @Inject constructor(
             }
         }
 
-        try {
-            dao.insertSpecs(DeviceSpecCacheEntity(key, networkSpecs))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Cache write failure must not lose a successful network response.
+        if (persistCache) {
+            try {
+                dao.insertSpecs(DeviceSpecCacheEntity(key, networkSpecs))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Cache write failure must not lose a successful network response.
+            }
+            pruneOldCache()
         }
-        pruneOldCache()
 
         return Result.success(networkSpecs to false)
     }
 
-    suspend fun getById(devId: String): Result<DeviceSpecResponse> {
+    suspend fun getById(devId: String, persistCache: Boolean = true): Result<DeviceSpecResponse> {
         val response = try {
             api.getById(devId)
         } catch (e: CancellationException) {
@@ -91,7 +134,7 @@ class DeviceSpecsRepository @Inject constructor(
             return Result.failure(e)
         }
 
-        if (response.matchedDevice.isNotBlank()) {
+        if (persistCache && response.matchedDevice.isNotBlank()) {
             runCatching {
                 dao.insertSpecs(
                     DeviceSpecCacheEntity(normalizeQuery(response.matchedDevice), response),
@@ -99,8 +142,8 @@ class DeviceSpecsRepository @Inject constructor(
             }.exceptionOrNull()?.let { error ->
                 if (error is CancellationException) throw error
             }
+            pruneOldCache()
         }
-        pruneOldCache()
         return Result.success(response)
     }
 
@@ -111,6 +154,7 @@ class DeviceSpecsRepository @Inject constructor(
         limit: Int,
         indexOffset: Int?,
         indexLimit: Int?,
+        persistCache: Boolean = true,
     ): Result<CatalogResponse> {
         val normalizedBrand = brand?.takeIf { it.isNotBlank() && it != "All" }
         val page = try {
@@ -128,22 +172,24 @@ class DeviceSpecsRepository @Inject constructor(
             return Result.failure(e)
         }
 
-        for (payload in page.devices) {
-            if (payload.matchedDevice.isNotBlank()) {
-                runCatching {
-                    dao.insertSpecs(
-                        DeviceSpecCacheEntity(normalizeQuery(payload.matchedDevice), payload),
-                    )
-                }.exceptionOrNull()?.let { error ->
-                    if (error is CancellationException) throw error
+        if (persistCache) {
+            for (payload in page.devices) {
+                if (payload.matchedDevice.isNotBlank()) {
+                    runCatching {
+                        dao.insertSpecs(
+                            DeviceSpecCacheEntity(normalizeQuery(payload.matchedDevice), payload),
+                        )
+                    }.exceptionOrNull()?.let { error ->
+                        if (error is CancellationException) throw error
+                    }
                 }
             }
+            pruneOldCache()
         }
-        pruneOldCache()
         return Result.success(page)
     }
 
-    suspend fun lookupWithSuggestions(query: String): SpecLookup {
+    suspend fun lookupWithSuggestions(query: String, persistCache: Boolean = true): SpecLookup {
         val obj = try {
             api.getByQueryJson(query)
         } catch (e: CancellationException) {
@@ -162,13 +208,15 @@ class DeviceSpecsRepository @Inject constructor(
             } catch (e: Exception) {
                 return SpecLookup.Failed(e.message)
             }
-            val cacheKey = payload.matchedDevice.takeIf { it.isNotBlank() } ?: query
-            runCatching {
-                dao.insertSpecs(DeviceSpecCacheEntity(normalizeQuery(cacheKey), payload))
-            }.exceptionOrNull()?.let { error ->
-                if (error is CancellationException) throw error
+            if (persistCache) {
+                val cacheKey = payload.matchedDevice.takeIf { it.isNotBlank() } ?: query
+                runCatching {
+                    dao.insertSpecs(DeviceSpecCacheEntity(normalizeQuery(cacheKey), payload))
+                }.exceptionOrNull()?.let { error ->
+                    if (error is CancellationException) throw error
+                }
+                pruneOldCache()
             }
-            pruneOldCache()
             return SpecLookup.Found(payload)
         }
 

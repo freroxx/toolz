@@ -67,6 +67,27 @@ data class PurgeShotThemeSnapshot(
     val fontId: String = FontCatalog.DEFAULT_ID,
 )
 
+data class DeviceExportQuota(
+    val used: Int = 0,
+    val limit: Int = LIMIT,
+    val windowStartMs: Long = 0L,
+    val windowMs: Long = WINDOW_MS,
+) {
+    val remaining: Int get() = (limit - used).coerceAtLeast(0)
+    val percentUsed: Int get() = if (limit <= 0) 0 else ((used * 100f) / limit).toInt().coerceIn(0, 100)
+    val isExhausted: Boolean get() = used >= limit
+
+    fun resetsInMs(nowMs: Long = System.currentTimeMillis()): Long {
+        if (windowStartMs <= 0L || used <= 0) return 0L
+        return (windowStartMs + windowMs - nowMs).coerceAtLeast(0L)
+    }
+
+    companion object {
+        const val LIMIT = 20
+        const val WINDOW_MS = 24L * 60 * 60 * 1000
+    }
+}
+
 @Singleton
 class SettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>
@@ -570,6 +591,10 @@ class SettingsRepository @Inject constructor(
     private val DASHBOARD_SHOW_TOOL_LABELS = booleanPreferencesKey("dashboard_show_tool_labels")
     private val DASHBOARD_STATUS_VISIBLE = booleanPreferencesKey("dashboard_status_visible")
     private val DASHBOARD_CONTROL_BAR_ITEMS = stringPreferencesKey("dashboard_control_bar_items")
+    private val DEVICE_SPECS_AUTO_CACHE = booleanPreferencesKey("device_specs_auto_cache")
+    private val DEVICE_SPECS_CONTRIBUTED_COUNT = intPreferencesKey("device_specs_contributed_count")
+    private val DEVICE_SPECS_EXPORT_COUNT = intPreferencesKey("device_specs_export_count")
+    private val DEVICE_SPECS_EXPORT_WINDOW_START_MS = longPreferencesKey("device_specs_export_window_start_ms")
     private val PILL_PAGE_ORDER = stringPreferencesKey("pill_page_order")
     private val FEATURED_ENGINE_ENABLED = booleanPreferencesKey("featured_engine_enabled")
     private val FEATURED_SHOW_REASONS = booleanPreferencesKey("featured_show_reasons")
@@ -2756,5 +2781,52 @@ class SettingsRepository @Inject constructor(
 
     suspend fun resetDashboardControlBarItems() {
         dataStore.edit { it[DASHBOARD_CONTROL_BAR_ITEMS] = DEFAULT_CONTROL_BAR_IDS.joinToString(",") }
+    }
+
+    val deviceSpecsAutoCache: Flow<Boolean> =
+        dataStore.data.map { it[DEVICE_SPECS_AUTO_CACHE] ?: true }.distinctUntilChanged()
+
+    val deviceSpecsContributedCount: Flow<Int> =
+        dataStore.data.map { (it[DEVICE_SPECS_CONTRIBUTED_COUNT] ?: 0).coerceAtLeast(0) }.distinctUntilChanged()
+
+    val deviceExportQuota: Flow<DeviceExportQuota> = dataStore.data.map { prefs ->
+        val now = System.currentTimeMillis()
+        val windowStart = prefs[DEVICE_SPECS_EXPORT_WINDOW_START_MS] ?: 0L
+        val count = prefs[DEVICE_SPECS_EXPORT_COUNT] ?: 0
+        if (windowStart <= 0L || now - windowStart >= DeviceExportQuota.WINDOW_MS) {
+            DeviceExportQuota(used = 0, windowStartMs = 0L)
+        } else {
+            DeviceExportQuota(used = count.coerceIn(0, DeviceExportQuota.LIMIT), windowStartMs = windowStart)
+        }
+    }.distinctUntilChanged()
+
+    suspend fun setDeviceSpecsAutoCache(enabled: Boolean) {
+        dataStore.edit { it[DEVICE_SPECS_AUTO_CACHE] = enabled }
+    }
+
+    suspend fun recordDeviceSpecContribution() {
+        dataStore.edit { prefs ->
+            prefs[DEVICE_SPECS_CONTRIBUTED_COUNT] = (prefs[DEVICE_SPECS_CONTRIBUTED_COUNT] ?: 0) + 1
+        }
+    }
+
+    /** Atomically consumes 1 export slot if within the 24h limit; returns updated quota or null if exhausted. */
+    suspend fun consumeDeviceExportQuota(nowMs: Long = System.currentTimeMillis()): DeviceExportQuota? {
+        var result: DeviceExportQuota? = null
+        dataStore.edit { prefs ->
+            val windowStart = prefs[DEVICE_SPECS_EXPORT_WINDOW_START_MS] ?: 0L
+            val expired = windowStart <= 0L || nowMs - windowStart >= DeviceExportQuota.WINDOW_MS
+            val currentCount = if (expired) 0 else (prefs[DEVICE_SPECS_EXPORT_COUNT] ?: 0).coerceAtLeast(0)
+            if (currentCount >= DeviceExportQuota.LIMIT) {
+                result = null
+            } else {
+                val nextStart = if (expired) nowMs else windowStart
+                val nextCount = currentCount + 1
+                prefs[DEVICE_SPECS_EXPORT_WINDOW_START_MS] = nextStart
+                prefs[DEVICE_SPECS_EXPORT_COUNT] = nextCount
+                result = DeviceExportQuota(used = nextCount, windowStartMs = nextStart)
+            }
+        }
+        return result
     }
 }

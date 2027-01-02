@@ -4116,6 +4116,33 @@
     <string name="st_Device2_AddDeviceOneSlot">Add device, 1 slot left</string>
     <string name="st_Device2_ScrollDevicesLeft">Scroll devices left</string>
     <string name="st_Device2_ScrollDevicesRight">Scroll devices right</string>
+    <string name="st_Device2_AddedShort">In compare</string>
+    <string name="st_Device2_CompareFullShort">Full (3/3)</string>
+    <string name="st_Device2_GsmarenaShort">GSMArena</string>
+    <string name="st_Device2_InfoButtonDesc">Database contribution info</string>
+    <string name="st_Device2_DbInfoTitle">Community device database</string>
+    <string name="st_Device2_DbInfoBody">Every time you open or refresh a phone that is not cached yet, the Toolz backend stores its cleaned spec sheet so the next person gets it immediately. No account is needed.</string>
+    <string name="st_Device2_DbContributedLabel">Contributed</string>
+    <string name="st_Device2_DbCachedLabel">Saved offline</string>
+    <string name="st_Device2_DbDocsSpecs">Specs system docs</string>
+    <string name="st_Device2_DbDocsApi">API reference</string>
+    <string name="st_Device2_DbOpenWeb">Browse web catalog</string>
+    <string name="st_Device2_ActionsAutoCache">Auto-cache specs offline</string>
+    <string name="st_Device2_ActionsAutoCacheSub">Save viewed sheets on this device for offline access</string>
+    <string name="st_Device2_ActionsSavedOffline">Saved offline</string>
+    <string name="st_Device2_ActionsSaveOffline">Save offline</string>
+    <string name="st_Device2_ActionsShare">Share device</string>
+    <string name="st_Device2_ActionsShareSub">Opens Toolz or the web catalog straight to this device</string>
+    <string name="st_Device2_ActionsDownloadMd">Download .md</string>
+    <string name="st_Device2_ActionsDownloadTxt">Download .txt</string>
+    <string name="st_Device2_ActionsDownloadImage">Download image</string>
+    <string name="st_Device2_ActionsUsageTitle">Export limit</string>
+    <string name="st_Device2_ActionsUsagePercent">%1$d%% used</string>
+    <string name="st_Device2_ActionsUsageCount">%1$d / %2$d downloads used</string>
+    <string name="st_Device2_ActionsResetReady">Resets 24h after first download</string>
+    <string name="st_Device2_ActionsResetIn">Resets in %1$dh %2$dm</string>
+    <string name="st_Device2_ActionsLimitReached">Daily export limit reached. Share stays unlimited.</string>
+    <string name="st_Device2_ActionsHint">Long-press any device card to open offline tools.</string>
 
 
     <!-- FlipCoinScreen -->

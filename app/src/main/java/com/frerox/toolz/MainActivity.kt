@@ -2243,6 +2243,40 @@ fun ToolzNavHost(
                 },
             )
         }
+        composable(
+            route = Screen.DeviceInfo.DEEP_LINK_ROUTE,
+            arguments = listOf(
+                navArgument("deviceId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("query") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            val deviceId = backStackEntry.arguments?.getString("deviceId")?.let {
+                try {
+                    java.net.URLDecoder.decode(it, "UTF-8")
+                } catch (_: Exception) { it }
+            }
+            val query = backStackEntry.arguments?.getString("query")?.let {
+                try {
+                    java.net.URLDecoder.decode(it, "UTF-8")
+                } catch (_: Exception) { it }
+            }
+            DeviceInfoScreen(
+                onBack = { toolOnBack() },
+                onOpenBatteryInfo = {
+                    navController.navigate(Screen.BatteryInfo.route) { launchSingleTop = true }
+                },
+                initialDeviceId = deviceId,
+                initialQuery = query,
+            )
+        }
         composable(Screen.FlipCoin.route) {
             FlipCoinScreen(
                 onBack = { toolOnBack() },
@@ -2562,6 +2596,15 @@ private fun resolveExternalNavigationRoute(intent: Intent): String? {
             return Screen.BackupRestore.createRoute(uri.toString())
         }
         if (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) {
+            if (uri.host.equals("toolz-app.vercel.app", true) &&
+                uri.path?.startsWith("/specs") == true
+            ) {
+                val deviceId = uri.getQueryParameter("device")?.takeIf { it.isNotBlank() }
+                    ?: uri.getQueryParameter("id")?.takeIf { it.isNotBlank() }
+                val query = uri.getQueryParameter("name")?.takeIf { it.isNotBlank() }
+                    ?: uri.getQueryParameter("q")?.takeIf { it.isNotBlank() }
+                return Screen.DeviceInfo.createRoute(deviceId = deviceId, query = query)
+            }
             return Screen.Browser.createRoute(uri.toString())
         }
     }

@@ -103,7 +103,19 @@ sealed class Screen(val route: String) {
             return route
         }
     }
-    object DeviceInfo : Screen("device_info")
+    object DeviceInfo : Screen("device_info") {
+        const val DEEP_LINK_ROUTE = "device_info?deviceId={deviceId}&query={query}"
+        fun createRoute(deviceId: String? = null, query: String? = null): String {
+            val params = mutableListOf<String>()
+            if (!deviceId.isNullOrBlank()) {
+                params.add("deviceId=${java.net.URLEncoder.encode(deviceId.trim(), "UTF-8")}")
+            }
+            if (!query.isNullOrBlank()) {
+                params.add("query=${java.net.URLEncoder.encode(query.trim(), "UTF-8")}")
+            }
+            return if (params.isEmpty()) route else "$route?${params.joinToString("&")}"
+        }
+    }
     object PrivilegedAccess : Screen("privileged_access")
     object NetworkPowerSuite : Screen("network_power_suite")
     object WifiTweaks : Screen("wifi_tweaks")

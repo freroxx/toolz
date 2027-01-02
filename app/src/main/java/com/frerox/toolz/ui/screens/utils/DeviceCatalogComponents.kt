@@ -144,6 +144,7 @@ import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.bouncyClick
+import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
@@ -279,21 +280,39 @@ internal fun iconForSpec(name: String): ImageVector {
 internal fun HeroFactsStrip(facts: List<Pair<String, String>>, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         facts.forEach { (label, value) ->
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = iconForSpec(label),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = label.uppercase(Locale.getDefault()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -306,6 +325,7 @@ internal fun EnrichedRowCard(
     compareFull: Boolean,
     onClick: () -> Unit,
     onToggleCompare: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val name = payloadDisplayName(payload)
@@ -320,6 +340,7 @@ internal fun EnrichedRowCard(
     )
     ExpressiveCard(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -418,6 +439,7 @@ internal fun IndexRowCard(
     enrichState: EnrichState,
     onClick: () -> Unit,
     onEnrichRequest: (String) -> Unit,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(entry.devId) {
@@ -428,6 +450,7 @@ internal fun IndexRowCard(
     val displayName = entry.name.ifBlank { entry.model }
     ExpressiveCard(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -569,6 +592,7 @@ internal fun DetailView(
     payload: DeviceSpecResponse,
     highlightedSection: String?,
     onHighlightSection: (String?) -> Unit,
+    onLongPressHero: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val performanceMode = LocalPerformanceMode.current
@@ -594,10 +618,17 @@ internal fun DetailView(
             }
         }
     }
+    var entered by remember(payload) { mutableStateOf(performanceMode) }
+    LaunchedEffect(payload, performanceMode) {
+        if (!performanceMode) {
+            delay(20)
+            entered = true
+        }
+    }
 
     LaunchedEffect(currentSection) {
         if (categories.isNotEmpty()) {
-            chipsState.scrollToItem(currentSection)
+            chipsState.animateScrollToItem(currentSection)
         }
     }
     LaunchedEffect(highlightedSection) {
@@ -608,17 +639,19 @@ internal fun DetailView(
     }
 
     val name = payloadDisplayName(payload)
-    val heroFacts = remember(uiModel) {
-        val quickByName = uiModel.quickSpecs.associateBy { it.name }
-        listOfNotNull(
-            quickByName["Display"]?.let { it.name to it.value },
-            quickByName["Chipset"]?.let { it.name to it.value },
-            quickByName["Battery"]?.let { it.name to it.value },
-        )
+    val heroFacts = remember(payload) {
+        DeviceSpecMapper.keyFacts(payload.specifications).map { fact ->
+            val label = when (fact.kind) {
+                DeviceSpecMapper.KeyFactKind.DISPLAY -> "Display"
+                DeviceSpecMapper.KeyFactKind.CHIPSET -> "Chipset"
+                DeviceSpecMapper.KeyFactKind.BATTERY -> "Battery"
+            }
+            label to fact.value
+        }
     }
 
     val heroUrl = payloadImageUrl(payload)
-    val heroHeight = remember(payload) { if (payloadImageUrl(payload).isBlank()) 120.dp else 220.dp }
+    val heroHeight = remember(heroUrl) { if (heroUrl.isBlank()) 128.dp else 216.dp }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isLarge = maxWidth >= 600.dp
@@ -630,13 +663,13 @@ internal fun DetailView(
             LazyRow(
                 state = chipsState,
                 modifier = Modifier
-                    .padding(vertical = 12.dp)
+                    .padding(top = 6.dp, bottom = 10.dp)
                     .then(if (isLarge) Modifier.widthIn(max = 840.dp).fillMaxWidth() else Modifier)
                     .then(
                         if (performanceMode) {
                             Modifier
                         } else {
-                            Modifier.horizontalFadingEdges(chipsState, 14.dp, 14.dp)
+                            Modifier.horizontalFadingEdges(chipsState, 16.dp, 16.dp)
                         },
                     ),
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -658,7 +691,7 @@ internal fun DetailView(
                                 }
                             }
                         },
-                        label = { Text(category.name) },
+                        label = { Text(category.name, maxLines = 1) },
                     )
                 }
             }
@@ -666,110 +699,167 @@ internal fun DetailView(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f)
-                .then(if (isLarge) Modifier.widthIn(max = 840.dp).fillMaxWidth() else Modifier),
+            modifier = Modifier
+                .weight(1f)
+                .then(if (isLarge) Modifier.widthIn(max = 840.dp).fillMaxWidth() else Modifier)
+                .then(
+                    if (performanceMode) {
+                        Modifier
+                    } else {
+                        Modifier.fadingEdges(listState, top = 16.dp, bottom = 36.dp)
+                    },
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 12.dp,
-                bottom = if (fontScale > 1.15f) 148.dp else 96.dp,
+                top = 8.dp,
+                bottom = if (fontScale > 1.15f) 168.dp else 118.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "hero") {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (isLarge) {
-                        Row {
-                            Box(
-                                modifier = Modifier
-                                    .weight(0.42f)
-                                    .height(heroHeight)
-                                    .background(Color.White),
-                            ) {
-                                DeviceImage(
-                                    url = heroUrl,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit,
-                                    placeholderIconSize = 56.dp,
-                                    shape = RectangleShape,
-                                    showBorder = false,
-                                    crossfadeMs = 200,
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f).padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                DeviceSpecMapper.brandOf(name)
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { brand ->
-                                        Text(
-                                            text = brand,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (heroFacts.isNotEmpty()) {
-                                    Spacer(Modifier.height(12.dp))
-                                    HeroFactsStrip(heroFacts)
-                                }
-                            }
-                        }
+                AnimatedVisibility(
+                    visible = entered,
+                    enter = if (performanceMode) {
+                        fadeIn(tween(90))
                     } else {
-                    Column {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(heroHeight)
-                                .background(Color.White),
-                        ) {
-                            DeviceImage(
-                                url = heroUrl,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Fit,
-                                placeholderIconSize = 56.dp,
-                                shape = RectangleShape,
-                                showBorder = false,
-                                crossfadeMs = 200,
+                        fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                initialOffsetY = { it / 14 },
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            ) +
+                            scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
                             )
-                        }
-                        Column(
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            DeviceSpecMapper.brandOf(name)
-                                ?.takeIf { it.isNotBlank() }
-                                ?.let { brand ->
-                                    Text(
-                                        text = brand,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
+                    },
+                ) {
+                    ExpressiveCard(
+                        onClick = {},
+                        onLongClick = onLongPressHero,
+                        shape = RoundedCornerShape(28.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        compactGlass = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (isLarge) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(0.42f)
+                                        .height(heroHeight)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color.White)
+                                        .border(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                            RoundedCornerShape(20.dp),
+                                        )
+                                        .padding(14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    DeviceImage(
+                                        url = heroUrl,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Fit,
+                                        placeholderIconSize = 52.dp,
+                                        shape = RoundedCornerShape(14.dp),
+                                        wellColor = Color.Transparent,
+                                        showBorder = false,
+                                        crossfadeMs = 200,
                                     )
                                 }
-                            Text(
-                                text = name,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (heroFacts.isNotEmpty()) {
-                                Spacer(Modifier.height(12.dp))
-                                HeroFactsStrip(heroFacts)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    DeviceSpecMapper.brandOf(name)
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let { brand ->
+                                            Text(
+                                                text = brand,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (heroFacts.isNotEmpty()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        HeroFactsStrip(heroFacts)
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(heroHeight)
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(Color.White)
+                                        .border(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                            RoundedCornerShape(22.dp),
+                                        )
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    DeviceImage(
+                                        url = heroUrl,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Fit,
+                                        placeholderIconSize = 52.dp,
+                                        shape = RoundedCornerShape(14.dp),
+                                        wellColor = Color.Transparent,
+                                        showBorder = false,
+                                        crossfadeMs = 200,
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    DeviceSpecMapper.brandOf(name)
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let { brand ->
+                                            Text(
+                                                text = brand,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (heroFacts.isNotEmpty()) {
+                                        Spacer(Modifier.height(6.dp))
+                                        HeroFactsStrip(heroFacts)
+                                    }
+                                }
                             }
                         }
-                    }
                     }
                 }
             }
@@ -791,61 +881,117 @@ internal fun DetailView(
             itemsIndexed(
                 items = categories,
                 key = { _, category -> "section-" + category.name },
-            ) { _, category ->
+            ) { index, category ->
+                val isHighlighted = highlightedSection == category.name
                 val animatedBg by animateColorAsState(
-                    targetValue = if (highlightedSection == category.name) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    targetValue = if (isHighlighted) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLow
                     },
                     animationSpec = if (performanceMode) {
                         tween(90)
                     } else {
-                        tween(200, easing = FastOutSlowInEasing)
+                        tween(220, easing = FastOutSlowInEasing)
                     },
                     label = "detailSectionBg",
                 )
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = animatedBg,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = category.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                val borderColor by animateColorAsState(
+                    targetValue = if (isHighlighted) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = tween(220),
+                    label = "detailSectionBorder",
+                )
+                AnimatedVisibility(
+                    visible = entered,
+                    enter = if (performanceMode) {
+                        fadeIn(tween(90))
+                    } else {
+                        fadeIn(
+                            tween(
+                                durationMillis = 220,
+                                delayMillis = (index.coerceAtMost(5) * 35),
+                                easing = FastOutSlowInEasing,
+                            ),
+                        ) + slideInVertically(
+                            initialOffsetY = { it / 16 },
+                            animationSpec = tween(
+                                durationMillis = 260,
+                                delayMillis = (index.coerceAtMost(5) * 35),
+                                easing = FastOutSlowInEasing,
+                            ),
                         )
-                        Spacer(Modifier.height(8.dp))
-                        category.items.forEachIndexed { rowIndex, row ->
+                    },
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = animatedBg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, borderColor, RoundedCornerShape(24.dp)),
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = iconForCategory(category.name),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(17.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = row.name,
-                                    modifier = Modifier.weight(0.42f),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = localizedNotListed(row.value),
-                                    modifier = Modifier.weight(0.58f),
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
+                                    text = category.name,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
-                            if (rowIndex != category.items.lastIndex) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                )
+                            Spacer(Modifier.height(10.dp))
+                            category.items.forEachIndexed { rowIndex, row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = row.name,
+                                        modifier = Modifier.weight(0.38f),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = localizedNotListed(row.value),
+                                        modifier = Modifier.weight(0.62f),
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                if (rowIndex != category.items.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -865,92 +1011,120 @@ internal fun DetailFooterPill(
     onOpenGsmarena: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val performanceMode = LocalPerformanceMode.current
     val fontScale = LocalDensity.current.fontScale
     val pillShape = if (fontScale > 1.15f) MaterialTheme.shapes.extraLarge else CircleShape
-    Surface(
-        shape = pillShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
-        modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .navigationBarsPadding()
-            .liquidGlassEffect(shape = pillShape, refractionFactor = 0.7f)
-            .fillMaxWidth(),
+    var shown by remember { mutableStateOf(performanceMode) }
+    LaunchedEffect(performanceMode) {
+        if (!performanceMode) {
+            delay(60)
+            shown = true
+        }
+    }
+    AnimatedVisibility(
+        visible = shown,
+        modifier = modifier,
+        enter = if (performanceMode) {
+            fadeIn(tween(90))
+        } else {
+            slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
+            ) + fadeIn(tween(180))
+        },
     ) {
-        if (fontScale > 1.15f) {
-            Column(
-                modifier = Modifier.padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ToolzExpressiveButton(
-                    onClick = onToggleCompare,
-                    enabled = inCompare || !compareFull,
-                    modifier = Modifier.fillMaxWidth(),
+        Surface(
+            shape = pillShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .navigationBarsPadding()
+                .liquidGlassEffect(shape = pillShape, refractionFactor = 0.7f)
+                .fillMaxWidth(),
+        ) {
+            if (fontScale > 1.15f) {
+                Column(
+                    modifier = Modifier.padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(
-                            when {
-                                inCompare -> R.string.st_Device2_RemoveFromCompareShort
-                                compareFull -> R.string.st_Device2_CompareFullCount
-                                else -> R.string.st_Device2_AddToCompareShort
-                            },
-                        ),
-                        maxLines = 1,
-                    )
-                }
-                if (showGsmarena) {
-                    ToolzOutlinedExpressiveButton(
-                        onClick = onOpenGsmarena,
-                        modifier = Modifier.fillMaxWidth(),
+                    ToolzExpressiveButton(
+                        onClick = onToggleCompare,
+                        enabled = inCompare || !compareFull,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
                         Text(
-                            stringResource(R.string.st_Device2_ViewOnGsmarena),
+                            text = stringResource(
+                                when {
+                                    inCompare -> R.string.st_Device2_RemoveFromCompareShort
+                                    compareFull -> R.string.st_Device2_CompareFullCount
+                                    else -> R.string.st_Device2_AddToCompareShort
+                                },
+                            ),
                             maxLines = 1,
+                            softWrap = false,
                         )
                     }
+                    if (showGsmarena) {
+                        ToolzOutlinedExpressiveButton(
+                            onClick = onOpenGsmarena,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                stringResource(R.string.st_Device2_ViewOnGsmarena),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 }
-            }
-        } else {
-            Row(
-                modifier = Modifier.padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ToolzExpressiveButton(
-                    onClick = onToggleCompare,
-                    enabled = inCompare || !compareFull,
-                    modifier = Modifier.weight(1f),
+            } else {
+                Row(
+                    modifier = Modifier.padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(
-                            when {
-                                inCompare -> R.string.st_Device2_RemoveFromCompareShort
-                                compareFull -> R.string.st_Device2_CompareFullCount
-                                else -> R.string.st_Device2_AddToCompareShort
-                            },
-                        ),
-                        maxLines = 1,
-                    )
-                }
-                if (showGsmarena) {
-                    ToolzOutlinedExpressiveButton(onClick = onOpenGsmarena) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
+                    ToolzExpressiveButton(
+                        onClick = onToggleCompare,
+                        enabled = inCompare || !compareFull,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
                         Text(
-                            stringResource(R.string.st_Device2_ViewOnGsmarena),
+                            text = stringResource(
+                                when {
+                                    inCompare -> R.string.st_Device2_AddedShort
+                                    compareFull -> R.string.st_Device2_CompareFullShort
+                                    else -> R.string.st_Device2_Compare
+                                },
+                            ),
                             maxLines = 1,
+                            softWrap = false,
                         )
+                    }
+                    if (showGsmarena) {
+                        ToolzOutlinedExpressiveButton(
+                            onClick = onOpenGsmarena,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(R.string.st_Device2_GsmarenaShort),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }

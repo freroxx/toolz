@@ -20,6 +20,8 @@ package com.frerox.toolz.data.device
 import com.frerox.toolz.data.device.cache.DeviceSpecCacheEntity
 import com.frerox.toolz.data.device.cache.DeviceSpecsDao
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -37,6 +39,13 @@ class DeviceSpecsRepositoryTest {
 
         override suspend fun getSpecsByQuery(query: String): DeviceSpecCacheEntity? =
             byQuery[query]
+
+        override fun countCachedSpecs(): Flow<Int> = flowOf(byQuery.size)
+
+        override suspend fun countCachedSpecsNow(): Int = byQuery.size
+
+        override suspend fun getAllCachedSpecs(): List<DeviceSpecCacheEntity> =
+            byQuery.values.sortedByDescending { it.timestamp }
 
         override suspend fun insertSpecs(specs: DeviceSpecCacheEntity) {
             byQuery[specs.query] = specs
