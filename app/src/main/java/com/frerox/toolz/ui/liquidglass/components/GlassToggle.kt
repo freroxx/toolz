@@ -90,7 +90,7 @@ fun GlassScope.GlassToggle(
             strength = 72f,
             aberration = 18f,
             blurRadius = 1.dp,
-            rimStrength = 0.55f,
+            rimStrength = 0.90f,
         ),
     ).sizedFor(24.dp),
 ) {
@@ -250,7 +250,7 @@ fun GlassScope.GlassToggle(
                     corners = GlassCorners(thumbHeight / 2),
                     tint = thumbTint.copy(alpha = thumbAlpha),
                     scale = thumbScale,
-                    appearance = appearance.copy(rimStrength = if (active) 0.72f else 0.42f),
+                    appearance = appearance.copy(rimStrength = if (active) 1.0f else 0.85f),
                 ),
             contentAlignment = Alignment.Center,
         ) {

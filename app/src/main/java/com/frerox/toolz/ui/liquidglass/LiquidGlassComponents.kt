@@ -78,14 +78,16 @@ import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 
 /**
- * Computes a high-clarity glass tint scaled by the user's `tintAlpha` slider.
+ * Computes a true translucent MaterialGlass tint scaled by the user's
+ * `tintAlpha` slider (default `0.32f`), so the backdrop visibly shows and
+ * refracts through the glass instead of turning into opaque tinted plastic.
  */
 @Composable
 internal fun glassSurfaceTint(
     containerColor: Color,
-    minAlpha: Float = 0.42f,
-    maxAlpha: Float = 0.82f,
-    multiplier: Float = 1.65f,
+    minAlpha: Float = 0.22f,
+    maxAlpha: Float = 0.56f,
+    multiplier: Float = 1.10f,
 ): Color {
     val config = LocalLiquidGlassConfig.current
     val alpha = (config.tintAlpha * multiplier).coerceIn(minAlpha, maxAlpha)
@@ -94,9 +96,9 @@ internal fun glassSurfaceTint(
 
 private fun liquidGlassBaseSurface(isDark: Boolean, tintAlpha: Float): Color =
     if (isDark) {
-        Color(0xFF1A1D24).copy(alpha = (tintAlpha * 1.85f).coerceIn(0.54f, 0.78f))
+        Color(0xFF141822).copy(alpha = (tintAlpha * 1.15f).coerceIn(0.24f, 0.52f))
     } else {
-        Color.White.copy(alpha = (tintAlpha * 1.75f).coerceIn(0.56f, 0.82f))
+        Color.White.copy(alpha = (tintAlpha * 1.15f).coerceIn(0.24f, 0.52f))
     }
 
 private fun shapeToCornerDp(shape: Shape, fallback: Dp = 16.dp): Dp = when (shape) {
@@ -182,7 +184,7 @@ fun GlassCard(
     }
 
     val resolvedTint = if (tint.isSpecified && tint != Color.Transparent) {
-        tint.copy(alpha = (tint.alpha.coerceAtLeast(config.tintAlpha * 1.55f)).coerceIn(0.48f, 0.84f))
+        tint.copy(alpha = (tint.alpha.coerceAtLeast(config.tintAlpha)).coerceIn(0.22f, 0.58f))
     } else {
         liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha)
     }
@@ -209,8 +211,8 @@ fun GlassCard(
             .materialGlassSurface(
                 shape = shape,
                 tint = resolvedTint,
-                rimStrength = if (isDark) 0.30f else 0.38f,
-                bevelScale = 0.80f,
+                rimStrength = 0.88f,
+                bevelScale = 1.0f,
                 fallbackBackingColor = MaterialTheme.colorScheme.surface,
             )
             .clip(shape),
@@ -251,8 +253,8 @@ fun GlassSettingsRow(
             .materialGlassSurface(
                 shape = shape,
                 tint = liquidGlassBaseSurface(isDark = isDark, tintAlpha = config.tintAlpha),
-                rimStrength = if (isDark) 0.26f else 0.34f,
-                bevelScale = 0.72f,
+                rimStrength = 0.82f,
+                bevelScale = 1.0f,
                 fallbackBackingColor = MaterialTheme.colorScheme.surface,
                 fastMode = true,
             )
@@ -304,10 +306,10 @@ fun LiquidGlassDialogContainer(
         modifier = modifier
             .materialGlassSurface(
                 shape = shape,
-                tint = containerColor.copy(alpha = 0.94f),
+                tint = containerColor.copy(alpha = 0.82f),
                 backgroundSource = null,
-                rimStrength = if (isDark) 0.34f else 0.42f,
-                bevelScale = 0.75f,
+                rimStrength = 0.88f,
+                bevelScale = 1.0f,
                 fallbackBackingColor = containerColor,
             )
             .clip(shape),
@@ -364,11 +366,11 @@ fun LiquidGlassChip(
     }
 
     val targetChipTint = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = (config.tintAlpha * 2.1f).coerceIn(0.68f, 0.88f))
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = (config.tintAlpha * 1.55f).coerceIn(0.40f, 0.68f))
     } else if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = (config.tintAlpha * 1.6f).coerceIn(0.46f, 0.70f))
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = (config.tintAlpha * 1.05f).coerceIn(0.22f, 0.48f))
     } else {
-        Color.White.copy(alpha = (config.tintAlpha * 1.7f).coerceIn(0.50f, 0.76f))
+        Color.White.copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.24f, 0.50f))
     }
     val chipTint by animateColorAsState(
         targetValue = targetChipTint,
@@ -387,8 +389,8 @@ fun LiquidGlassChip(
         Modifier.materialGlassSurface(
             shape = CircleShape,
             tint = chipTint,
-            rimStrength = if (selected) 0.34f else if (isDark) 0.24f else 0.30f,
-            bevelScale = 0.68f,
+            rimStrength = if (selected) 0.92f else 0.78f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -461,12 +463,12 @@ fun Modifier.liquidGlassEffect(
 
     val appearance = config.copy(refractionDp = (config.refractionDp * refractionFactor).coerceIn(4f, 36f))
         .toGlassAppearance(lightAngleDeg = LocalLiquidGlassGravityAngle.current)
-        .copy(rimStrength = if (isDark) 0.30f else 0.38f)
+        .copy(rimStrength = 0.92f)
     return this.materialGlassSurface(
         shape = shape,
         tint = resolvedTint,
         appearance = appearance,
-        bevelScale = 0.78f,
+        bevelScale = 1.0f,
         fallbackBackingColor = MaterialTheme.colorScheme.surface,
     )
 }
@@ -483,12 +485,11 @@ fun Modifier.liquidGlassTile(
     val performanceMode = LocalPerformanceMode.current || config.performanceMode
     if (!LocalLiquidGlassEnabled.current) return this
     if (performanceMode || LocalInsideGlassSurface.current) return this.background(color = tint, shape = shape)
-    val isDark = LocalIsDarkTheme.current
     return this.materialGlassSurface(
         shape = shape,
         tint = tint,
-        rimStrength = if (isDark) 0.24f else 0.32f,
-        bevelScale = 0.68f,
+        rimStrength = 0.80f,
+        bevelScale = 1.0f,
         fallbackBackingColor = MaterialTheme.colorScheme.surface,
         fastMode = true,
     )
@@ -592,11 +593,11 @@ fun LiquidGlassIconButton(
     }
 
     val iconTint = if (containerColor.isSpecified && containerColor != Color.Transparent) {
-        glassSurfaceTint(containerColor, minAlpha = 0.56f, maxAlpha = 0.86f, multiplier = 1.85f)
+        glassSurfaceTint(containerColor, minAlpha = 0.26f, maxAlpha = 0.62f, multiplier = 1.25f)
     } else if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = (config.tintAlpha * 1.75f).coerceIn(0.48f, 0.74f))
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.24f, 0.52f))
     } else {
-        Color.White.copy(alpha = (config.tintAlpha * 1.75f).coerceIn(0.54f, 0.78f))
+        Color.White.copy(alpha = (config.tintAlpha * 1.15f).coerceIn(0.24f, 0.52f))
     }
 
     Box(
@@ -611,8 +612,8 @@ fun LiquidGlassIconButton(
             .materialGlassSurface(
                 shape = morphShape,
                 tint = iconTint,
-                rimStrength = if (isDark) 0.28f else 0.36f,
-                bevelScale = 0.70f,
+                rimStrength = 0.90f,
+                bevelScale = 1.0f,
                 fallbackBackingColor = MaterialTheme.colorScheme.surface,
                 fastMode = true,
             )

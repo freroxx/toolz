@@ -181,9 +181,9 @@ fun ExpressiveSurface(
         } else {
             glassSurfaceTint(
                 containerColor = animatedColor,
-                minAlpha = if (compactGlass) 0.56f else 0.62f,
-                maxAlpha = 0.86f,
-                multiplier = if (compactGlass) 1.75f else 1.95f,
+                minAlpha = if (compactGlass) 0.24f else 0.28f,
+                maxAlpha = 0.56f,
+                multiplier = if (compactGlass) 1.0f else 1.15f,
             )
         }
         Surface(
@@ -191,8 +191,8 @@ fun ExpressiveSurface(
                 .materialGlassSurface(
                     shape = shape,
                     tint = tint,
-                    rimStrength = if (compactGlass) 0.24f else 0.30f,
-                    bevelScale = if (compactGlass) 0.64f else 0.74f,
+                    rimStrength = if (compactGlass) 0.78f else 0.88f,
+                    bevelScale = if (compactGlass) 0.85f else 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 ),
@@ -267,16 +267,16 @@ fun ExpressiveSurface(
         } else {
             glassSurfaceTint(
                 containerColor = animatedColor,
-                minAlpha = if (compactGlass) 0.56f else 0.62f,
-                maxAlpha = 0.86f,
-                multiplier = if (compactGlass) 1.75f else 1.95f,
+                minAlpha = if (compactGlass) 0.24f else 0.28f,
+                maxAlpha = 0.56f,
+                multiplier = if (compactGlass) 1.0f else 1.15f,
             )
         }
         Modifier.materialGlassSurface(
             shape = shape,
             tint = tint,
-            rimStrength = if (compactGlass) 0.24f else 0.30f,
-            bevelScale = if (compactGlass) 0.64f else 0.74f,
+            rimStrength = if (compactGlass) 0.78f else 0.88f,
+            bevelScale = if (compactGlass) 0.85f else 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -350,16 +350,16 @@ fun ExpressiveSurface(
         } else {
             glassSurfaceTint(
                 containerColor = animatedColor,
-                minAlpha = if (selected) 0.72f else 0.56f,
-                maxAlpha = 0.88f,
-                multiplier = if (selected) 2.10f else 1.70f,
+                minAlpha = if (selected) 0.40f else 0.24f,
+                maxAlpha = 0.70f,
+                multiplier = if (selected) 1.55f else 1.05f,
             )
         }
         Modifier.materialGlassSurface(
             shape = shape,
             tint = tint,
-            rimStrength = if (selected) 0.34f else 0.24f,
-            bevelScale = if (compactGlass) 0.64f else 0.74f,
+            rimStrength = if (selected) 0.96f else 0.82f,
+            bevelScale = if (compactGlass) 0.85f else 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -423,13 +423,13 @@ fun ExpressiveSurface(
         val tint = if (animatedColor.alpha < 0.85f) {
             animatedColor
         } else {
-            glassSurfaceTint(animatedColor, minAlpha = if (checked) 0.72f else 0.56f, maxAlpha = 0.88f, multiplier = if (checked) 2.10f else 1.70f)
+            glassSurfaceTint(animatedColor, minAlpha = if (checked) 0.40f else 0.24f, maxAlpha = 0.70f, multiplier = if (checked) 1.55f else 1.05f)
         }
         Modifier.materialGlassSurface(
             shape = shape,
             tint = tint,
-            rimStrength = if (checked) 0.34f else 0.24f,
-            bevelScale = if (compactGlass) 0.64f else 0.74f,
+            rimStrength = if (checked) 0.96f else 0.82f,
+            bevelScale = if (compactGlass) 0.85f else 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -496,8 +496,8 @@ fun ExpressiveIconButton(
                     Modifier.materialGlassSurface(
                         shape = shape,
                         tint = colors.contentColor.copy(alpha = pressAlpha),
-                        rimStrength = 0.40f,
-                        bevelScale = 0.72f,
+                        rimStrength = 0.88f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = true,
                     )
@@ -693,7 +693,7 @@ fun ExpressiveModalBottomSheet(
 ) {
     val glassActive = isRawGlassEnabled()
     val effectiveBg = if (glassActive) {
-        containerColor.copy(alpha = 0.96f)
+        containerColor.copy(alpha = 0.86f)
     } else {
         containerColor
     }
@@ -710,11 +710,7 @@ fun ExpressiveModalBottomSheet(
         dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets,
         properties = properties,
-        content = {
-            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
-                content()
-            }
-        },
+        content = content,
     )
 }
 
@@ -748,15 +744,11 @@ fun ExpressiveDropdownMenu(
         scrollState = scrollState,
         properties = properties,
         shape = shape,
-        containerColor = if (glassActive) containerColor.copy(alpha = 0.96f) else containerColor,
+        containerColor = if (glassActive) containerColor.copy(alpha = 0.86f) else containerColor,
         tonalElevation = 0.dp,
         shadowElevation = if (glassActive) shadowElevation else 2.dp,
         border = border ?: ToolzSurfaceTokens.performanceCardBorder(),
-        content = {
-            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
-                content()
-            }
-        },
+        content = content,
     )
 }
 
@@ -946,9 +938,9 @@ fun ExpressiveAssistChip(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.52f, 0.78f, 1.65f),
-                        rimStrength = if (isDark) 0.24f else 0.32f,
-                        bevelScale = 0.65f,
+                        tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.24f, 0.52f, 1.05f),
+                        rimStrength = 0.82f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = true,
                     )
@@ -988,9 +980,9 @@ fun ExpressiveInputChip(
     val resolvedInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val tint by animateColorAsState(
         targetValue = if (selected) {
-            glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.72f, 0.88f, 2.15f)
+            glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.40f, 0.70f, 1.55f)
         } else {
-            glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.52f, 0.78f, 1.65f)
+            glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.24f, 0.52f, 1.05f)
         },
         animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
         label = "inputChipTint",
@@ -1014,8 +1006,8 @@ fun ExpressiveInputChip(
                     Modifier.materialGlassSurface(
                         shape = shape,
                         tint = tint,
-                        rimStrength = if (selected) 0.34f else if (isDark) 0.24f else 0.30f,
-                        bevelScale = 0.65f,
+                        rimStrength = if (selected) 0.96f else 0.82f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = true,
                     )
@@ -1063,9 +1055,9 @@ fun ExpressiveSuggestionChip(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.52f, 0.78f, 1.65f),
-                        rimStrength = if (isDark) 0.24f else 0.30f,
-                        bevelScale = 0.65f,
+                        tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.24f, 0.52f, 1.05f),
+                        rimStrength = 0.82f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = true,
                     )
@@ -1152,9 +1144,9 @@ fun ExpressiveRangeSlider(
                         if (glassActive) {
                             Modifier.materialGlassSurface(
                                 shape = CircleShape,
-                                tint = restBase.copy(alpha = if (interacting) 0.52f else 0.92f),
-                                rimStrength = if (interacting) 0.42f else if (isDark) 0.28f else 0.34f,
-                                bevelScale = 0.65f,
+                                tint = restBase.copy(alpha = if (interacting) 0.26f else 0.78f),
+                                rimStrength = if (interacting) 1.0f else 0.85f,
+                                bevelScale = 1.0f,
                                 fallbackBackingColor = restBase,
                                 fastMode = true,
                             )
@@ -1184,9 +1176,9 @@ fun ExpressiveRangeSlider(
                         if (glassActive) {
                             Modifier.materialGlassSurface(
                                 shape = CircleShape,
-                                tint = restBase.copy(alpha = if (interacting) 0.52f else 0.92f),
-                                rimStrength = if (interacting) 0.42f else if (isDark) 0.28f else 0.34f,
-                                bevelScale = 0.65f,
+                                tint = restBase.copy(alpha = if (interacting) 0.26f else 0.78f),
+                                rimStrength = if (interacting) 1.0f else 0.85f,
+                                bevelScale = 1.0f,
                                 fallbackBackingColor = restBase,
                                 fastMode = true,
                             )
@@ -1227,9 +1219,9 @@ fun ExpressiveSmallFab(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = glassSurfaceTint(containerColor, 0.78f, 0.92f, 2.2f),
-                        rimStrength = if (isDark) 0.30f else 0.36f,
-                        bevelScale = 0.70f,
+                        tint = glassSurfaceTint(containerColor, 0.34f, 0.66f, 1.45f),
+                        rimStrength = 0.95f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = containerColor,
                         fastMode = true,
                     )
@@ -1274,9 +1266,9 @@ fun ExpressivePrimaryTabRow(
             if (applyGlass) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(18.dp),
-                    tint = glassSurfaceTint(containerColor, 0.54f, 0.80f, 1.70f),
-                    rimStrength = if (isDark) 0.24f else 0.32f,
-                    bevelScale = 0.68f,
+                    tint = glassSurfaceTint(containerColor, 0.26f, 0.54f, 1.15f),
+                    rimStrength = 0.84f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 )
@@ -1338,13 +1330,9 @@ fun ExpressiveModalDrawerSheet(
     ModalDrawerSheet(
         modifier = modifier,
         drawerShape = drawerShape,
-        drawerContainerColor = if (glassActive) drawerContainerColor.copy(alpha = 0.96f) else drawerContainerColor,
+        drawerContainerColor = if (glassActive) drawerContainerColor.copy(alpha = 0.86f) else drawerContainerColor,
         drawerContentColor = drawerContentColor,
         drawerTonalElevation = 0.dp,
-        content = {
-            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
-                content()
-            }
-        },
+        content = content,
     )
 }

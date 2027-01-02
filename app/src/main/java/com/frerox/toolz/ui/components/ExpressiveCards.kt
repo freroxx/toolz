@@ -140,7 +140,7 @@ fun ExpressiveCard(
                     .then(clickModifier)
                     .then(if (border != null) Modifier.border(border, shape) else Modifier),
                 shape = shape,
-                tint = animatedContainerColor.copy(alpha = 0.72f),
+                tint = animatedContainerColor.copy(alpha = 0.36f),
                 floating = true,
                 content = nestedContent,
             )
@@ -149,17 +149,10 @@ fun ExpressiveCard(
         ToolzVisualTier.InlineGlass -> {
             val baseTint = glassSurfaceTint(
                 containerColor = animatedContainerColor,
-                minAlpha = if (compactGlass) 0.56f else 0.62f,
-                maxAlpha = 0.86f,
-                multiplier = if (compactGlass) 1.75f else 1.95f,
+                minAlpha = if (compactGlass) 0.24f else 0.28f,
+                maxAlpha = 0.56f,
+                multiplier = if (compactGlass) 1.00f else 1.15f,
             )
-            // Dark mode uses a calmer edge specular so cards read sleek, not foggy.
-            val edgeRim = when {
-                compactGlass && isDark -> 0.24f
-                compactGlass -> 0.30f
-                isDark -> 0.32f
-                else -> 0.40f
-            }
             Box(
                 modifier = modifier
                     .then(clickModifier)
@@ -167,8 +160,8 @@ fun ExpressiveCard(
                     .materialGlassSurface(
                         shape = shape,
                         tint = baseTint,
-                        rimStrength = edgeRim,
-                        bevelScale = if (compactGlass) 0.65f else 0.80f,
+                        rimStrength = if (compactGlass) 0.78f else 0.92f,
+                        bevelScale = if (compactGlass) 0.85f else 1.0f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = compactGlass,
                     )

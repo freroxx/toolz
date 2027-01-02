@@ -432,15 +432,15 @@ private fun ConnectedExpressiveSegment(
     val surfaceModifier = if (useInlineGlass) {
         val glassTint = glassSurfaceTint(
             containerColor = bgColor,
-            minAlpha = if (checked) 0.80f else 0.54f,
-            maxAlpha = 0.92f,
-            multiplier = if (checked) 2.25f else 1.55f,
+            minAlpha = if (checked) 0.42f else 0.24f,
+            maxAlpha = if (checked) 0.72f else 0.50f,
+            multiplier = if (checked) 1.65f else 1.05f,
         )
         Modifier.materialGlassSurface(
             shape = shape,
             tint = glassTint,
-            rimStrength = if (checked) 0.36f else if (isDark) 0.24f else 0.32f,
-            bevelScale = 0.70f,
+            rimStrength = if (checked) 1.0f else 0.86f,
+            bevelScale = 1.0f,
             fallbackBackingColor = scheme.surface,
             fastMode = true,
         )

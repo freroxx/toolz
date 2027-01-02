@@ -174,9 +174,9 @@ fun ExpressiveBottomAppBarWithFab(
             modifier = if (glassActive) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    tint = glassSurfaceTint(containerColor, minAlpha = 0.62f, maxAlpha = 0.86f, multiplier = 1.9f),
-                    rimStrength = 0.30f,
-                    bevelScale = 0.72f,
+                    tint = glassSurfaceTint(containerColor, minAlpha = 0.26f, maxAlpha = 0.56f, multiplier = 1.20f),
+                    rimStrength = 0.88f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 )
@@ -217,9 +217,9 @@ fun ExpressiveFlexibleBottomAppBarVariant(
             if (glassActive) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    tint = glassSurfaceTint(containerColor, minAlpha = 0.62f, maxAlpha = 0.86f, multiplier = 1.9f),
-                    rimStrength = 0.30f,
-                    bevelScale = 0.72f,
+                    tint = glassSurfaceTint(containerColor, minAlpha = 0.26f, maxAlpha = 0.56f, multiplier = 1.20f),
+                    rimStrength = 0.88f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 )
@@ -268,9 +268,9 @@ fun ToolzMediumFab(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = fabShape,
-                        tint = glassSurfaceTint(containerColor, 0.80f, 0.92f, 2.25f),
-                        rimStrength = 0.34f,
-                        bevelScale = 0.74f,
+                        tint = glassSurfaceTint(containerColor, 0.36f, 0.68f, 1.50f),
+                        rimStrength = 0.95f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = containerColor,
                         fastMode = true,
                     )
@@ -314,9 +314,9 @@ fun ToolzLargeFab(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = fabShape,
-                        tint = glassSurfaceTint(containerColor, 0.80f, 0.92f, 2.25f),
-                        rimStrength = 0.36f,
-                        bevelScale = 0.78f,
+                        tint = glassSurfaceTint(containerColor, 0.36f, 0.68f, 1.50f),
+                        rimStrength = 0.98f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = containerColor,
                         fastMode = true,
                     )
@@ -400,9 +400,9 @@ fun ToolzWideNavigationRail(
             if (glassActive) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-                    tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainer, minAlpha = 0.62f, maxAlpha = 0.86f, multiplier = 1.9f),
-                    rimStrength = 0.28f,
-                    bevelScale = 0.72f,
+                    tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainer, minAlpha = 0.26f, maxAlpha = 0.56f, multiplier = 1.20f),
+                    rimStrength = 0.86f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 )

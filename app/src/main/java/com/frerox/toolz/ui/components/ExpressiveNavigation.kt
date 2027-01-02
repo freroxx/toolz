@@ -1098,8 +1098,8 @@ fun ToolzNavigationRail(
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
                     tint = glassSurfaceTint(containerColor, minAlpha = 0.45f, maxAlpha = 0.78f, multiplier = 1.55f),
-                    rimStrength = 0.40f,
-                    bevelScale = 0.85f,
+                    rimStrength = 0.88f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                 )
             } else Modifier

@@ -661,7 +661,7 @@ fun MorphingStatusPill(
                 Modifier.materialGlassSurface(
                     shape = androidx.compose.foundation.shape.CircleShape,
                     tint = if (isFilled) color.copy(alpha = 0.72f) else color.copy(alpha = 0.18f),
-                    rimStrength = 0.42f,
+                    rimStrength = 0.90f,
                     bevelScale = 0.80f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                 )

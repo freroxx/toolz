@@ -491,9 +491,9 @@ fun ToolzExpressiveFab(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = containerColor.copy(alpha = 0.86f),
-                        rimStrength = 0.34f,
-                        bevelScale = 0.72f,
+                        tint = containerColor.copy(alpha = 0.48f),
+                        rimStrength = 0.95f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = containerColor,
                         fastMode = true,
                     )
@@ -552,9 +552,9 @@ fun ToolzExpressiveExtendedFab(
                 if (glassActive) {
                     Modifier.materialGlassSurface(
                         shape = shape,
-                        tint = containerColor.copy(alpha = 0.86f),
-                        rimStrength = 0.34f,
-                        bevelScale = 0.72f,
+                        tint = containerColor.copy(alpha = 0.48f),
+                        rimStrength = 0.95f,
+                        bevelScale = 1.0f,
                         fallbackBackingColor = containerColor,
                         fastMode = true,
                     )

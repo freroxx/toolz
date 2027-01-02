@@ -250,9 +250,9 @@ fun ToolzHorizontalFloatingToolbar(
         modifier
             .materialGlassSurface(
                 shape = toolbarShape,
-                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.68f, maxAlpha = 0.88f, multiplier = 2.0f),
-                rimStrength = if (isDark) 0.30f else 0.38f,
-                bevelScale = 0.72f,
+                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.28f, maxAlpha = 0.58f, multiplier = 1.25f),
+                rimStrength = 0.92f,
+                bevelScale = 1.0f,
                 fallbackBackingColor = resolvedGlassTint,
                 fastMode = true,
             )
@@ -323,9 +323,9 @@ fun ToolzVerticalFloatingToolbar(
         modifier
             .materialGlassSurface(
                 shape = toolbarShape,
-                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.68f, maxAlpha = 0.88f, multiplier = 2.0f),
-                rimStrength = if (isDark) 0.30f else 0.38f,
-                bevelScale = 0.72f,
+                tint = glassSurfaceTint(resolvedGlassTint, minAlpha = 0.28f, maxAlpha = 0.58f, multiplier = 1.25f),
+                rimStrength = 0.92f,
+                bevelScale = 1.0f,
                 fallbackBackingColor = resolvedGlassTint,
                 fastMode = true,
             )
@@ -386,9 +386,9 @@ fun ExpressiveFlexibleBottomAppBar(
             if (liquidGlass) {
                 Modifier.materialGlassSurface(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    tint = glassSurfaceTint(containerColor, minAlpha = 0.62f, maxAlpha = 0.86f, multiplier = 1.9f),
-                    rimStrength = if (isDark) 0.28f else 0.36f,
-                    bevelScale = 0.72f,
+                    tint = glassSurfaceTint(containerColor, minAlpha = 0.26f, maxAlpha = 0.56f, multiplier = 1.20f),
+                    rimStrength = 0.88f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 )

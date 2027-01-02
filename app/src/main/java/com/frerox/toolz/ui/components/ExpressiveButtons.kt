@@ -195,12 +195,12 @@ fun ToolzExpressiveButton(
         Modifier.materialGlassSurface(
             shape = resolvedShape,
             tint = if (enabled) {
-                glassSurfaceTint(colors.containerColor, minAlpha = 0.80f, maxAlpha = 0.92f, multiplier = 2.4f)
+                glassSurfaceTint(colors.containerColor, minAlpha = 0.36f, maxAlpha = 0.68f, multiplier = 1.55f)
             } else {
-                colors.disabledContainerColor.copy(alpha = 0.36f)
+                colors.disabledContainerColor.copy(alpha = 0.22f)
             },
-            rimStrength = if (isDark) 0.30f else 0.38f,
-            bevelScale = 0.68f,
+            rimStrength = 0.95f,
+            bevelScale = 1.0f,
             fallbackBackingColor = colors.containerColor,
             fastMode = true,
         )
@@ -277,9 +277,9 @@ fun ToolzOutlinedExpressiveButton(
     val glassMod = if (useInlineGlass) {
         Modifier.materialGlassSurface(
             shape = resolvedShape,
-            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.42f else 0.50f),
-            rimStrength = if (isDark) 0.24f else 0.30f,
-            bevelScale = 0.65f,
+            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.22f else 0.28f),
+            rimStrength = 0.86f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -356,9 +356,9 @@ fun ToolzElevatedExpressiveButton(
     val glassMod = if (useInlineGlass) {
         Modifier.materialGlassSurface(
             shape = resolvedShape,
-            tint = glassSurfaceTint(colors.containerColor, minAlpha = 0.62f, maxAlpha = 0.84f, multiplier = 1.9f),
-            rimStrength = if (isDark) 0.28f else 0.36f,
-            bevelScale = 0.68f,
+            tint = glassSurfaceTint(colors.containerColor, minAlpha = 0.28f, maxAlpha = 0.58f, multiplier = 1.2f),
+            rimStrength = 0.92f,
+            bevelScale = 1.0f,
             fallbackBackingColor = colors.containerColor,
             fastMode = true,
         )
@@ -434,12 +434,12 @@ fun ToolzTonalExpressiveButton(
         Modifier.materialGlassSurface(
             shape = resolvedShape,
             tint = if (enabled) {
-                glassSurfaceTint(colors.containerColor, minAlpha = 0.66f, maxAlpha = 0.86f, multiplier = 2.0f)
+                glassSurfaceTint(colors.containerColor, minAlpha = 0.30f, maxAlpha = 0.62f, multiplier = 1.3f)
             } else {
-                colors.disabledContainerColor.copy(alpha = 0.36f)
+                colors.disabledContainerColor.copy(alpha = 0.22f)
             },
-            rimStrength = if (isDark) 0.26f else 0.34f,
-            bevelScale = 0.68f,
+            rimStrength = 0.92f,
+            bevelScale = 1.0f,
             fallbackBackingColor = colors.containerColor,
             fastMode = true,
         )
@@ -579,9 +579,9 @@ fun ToolzElevatedExpressiveToggleButton(
     )
     val animTint by animateColorAsState(
         targetValue = if (checked) {
-            glassSurfaceTint(baseColors.checkedContainerColor, 0.80f, 0.92f, 2.35f)
+            glassSurfaceTint(baseColors.checkedContainerColor, 0.42f, 0.72f, 1.65f)
         } else {
-            glassSurfaceTint(baseColors.containerColor, 0.56f, 0.78f, 1.70f)
+            glassSurfaceTint(baseColors.containerColor, 0.24f, 0.50f, 1.05f)
         },
         animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "elevatedToggleTint",
@@ -597,8 +597,8 @@ fun ToolzElevatedExpressiveToggleButton(
         Modifier.materialGlassSurface(
             shape = resolvedShape,
             tint = animTint,
-            rimStrength = if (checked) 0.34f else if (isDark) 0.24f else 0.32f,
-            bevelScale = 0.68f,
+            rimStrength = if (checked) 1.0f else 0.86f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -644,9 +644,9 @@ fun ToolzExpressiveToggleButton(
 
     val animTint by animateColorAsState(
         targetValue = if (checked) {
-            glassSurfaceTint(colors.checkedContainerColor, 0.80f, 0.92f, 2.35f)
+            glassSurfaceTint(colors.checkedContainerColor, 0.42f, 0.72f, 1.65f)
         } else {
-            glassSurfaceTint(colors.containerColor, 0.54f, 0.76f, 1.65f)
+            glassSurfaceTint(colors.containerColor, 0.24f, 0.50f, 1.05f)
         },
         animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "toggleBtnTint",
@@ -658,8 +658,8 @@ fun ToolzExpressiveToggleButton(
         Modifier.materialGlassSurface(
             shape = morphedShape,
             tint = animTint,
-            rimStrength = if (checked) 0.34f else if (isDark) 0.24f else 0.32f,
-            bevelScale = 0.68f,
+            rimStrength = if (checked) 1.0f else 0.86f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -705,9 +705,9 @@ fun ToolzFilledTonalToggleButton(
 
     val animTint by animateColorAsState(
         targetValue = if (checked) {
-            glassSurfaceTint(colors.checkedContainerColor, 0.80f, 0.92f, 2.3f)
+            glassSurfaceTint(colors.checkedContainerColor, 0.42f, 0.72f, 1.65f)
         } else {
-            glassSurfaceTint(colors.containerColor, 0.56f, 0.78f, 1.7f)
+            glassSurfaceTint(colors.containerColor, 0.24f, 0.50f, 1.05f)
         },
         animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "tonalToggleTint",
@@ -719,8 +719,8 @@ fun ToolzFilledTonalToggleButton(
         Modifier.materialGlassSurface(
             shape = morphedShape,
             tint = animTint,
-            rimStrength = if (checked) 0.34f else if (isDark) 0.24f else 0.32f,
-            bevelScale = 0.68f,
+            rimStrength = if (checked) 1.0f else 0.86f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -767,9 +767,9 @@ fun ToolzOutlinedToggleButton(
 
     val animTint by animateColorAsState(
         targetValue = if (checked) {
-            glassSurfaceTint(colors.checkedContainerColor, 0.78f, 0.92f, 2.25f)
+            glassSurfaceTint(colors.checkedContainerColor, 0.42f, 0.72f, 1.65f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.36f else 0.46f)
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.22f else 0.28f)
         },
         animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "outlinedToggleTint",
@@ -781,8 +781,8 @@ fun ToolzOutlinedToggleButton(
         Modifier.materialGlassSurface(
             shape = morphedShape,
             tint = animTint,
-            rimStrength = if (checked) 0.32f else if (isDark) 0.22f else 0.28f,
-            bevelScale = 0.65f,
+            rimStrength = if (checked) 0.96f else 0.84f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -1008,9 +1008,9 @@ fun ToolzTonalExpressiveIconToggleButton(
 
     val animTint by animateColorAsState(
         targetValue = if (checked) {
-            glassSurfaceTint(colors.checkedContainerColor, 0.78f, 0.92f, 2.25f)
+            glassSurfaceTint(colors.checkedContainerColor, 0.40f, 0.70f, 1.55f)
         } else {
-            glassSurfaceTint(colors.containerColor, 0.50f, 0.72f, 1.55f)
+            glassSurfaceTint(colors.containerColor, 0.24f, 0.50f, 1.05f)
         },
         animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "tonalIconToggleTint",
@@ -1022,8 +1022,8 @@ fun ToolzTonalExpressiveIconToggleButton(
         Modifier.materialGlassSurface(
             shape = morphedShape,
             tint = animTint,
-            rimStrength = if (checked) 0.34f else if (isDark) 0.24f else 0.30f,
-            bevelScale = 0.66f,
+            rimStrength = if (checked) 1.0f else 0.86f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -1072,9 +1072,9 @@ fun ToolzExpressiveIconToggleButton(
 
     val animTint by animateColorAsState(
         targetValue = if (checked) {
-            glassSurfaceTint(colors.checkedContainerColor, 0.78f, 0.92f, 2.25f)
+            glassSurfaceTint(colors.checkedContainerColor, 0.40f, 0.70f, 1.55f)
         } else {
-            glassSurfaceTint(colors.containerColor, 0.50f, 0.72f, 1.55f)
+            glassSurfaceTint(colors.containerColor, 0.24f, 0.50f, 1.05f)
         },
         animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "filledIconToggleTint",
@@ -1086,8 +1086,8 @@ fun ToolzExpressiveIconToggleButton(
         Modifier.materialGlassSurface(
             shape = morphedShape,
             tint = animTint,
-            rimStrength = if (checked) 0.34f else if (isDark) 0.24f else 0.30f,
-            bevelScale = 0.66f,
+            rimStrength = if (checked) 1.0f else 0.86f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -1132,9 +1132,9 @@ fun ToolzOutlinedExpressiveIconToggleButton(
 
     val animTint by animateColorAsState(
         targetValue = if (checked) {
-            glassSurfaceTint(colors.checkedContainerColor, 0.78f, 0.92f, 2.25f)
+            glassSurfaceTint(colors.checkedContainerColor, 0.40f, 0.70f, 1.55f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.36f else 0.46f)
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.22f else 0.28f)
         },
         animationSpec = ToolzSurfaceTokens.colorSpec(),
         label = "outlinedIconToggleTint",
@@ -1146,8 +1146,8 @@ fun ToolzOutlinedExpressiveIconToggleButton(
         Modifier.materialGlassSurface(
             shape = morphedShape,
             tint = animTint,
-            rimStrength = if (checked) 0.32f else if (isDark) 0.22f else 0.28f,
-            bevelScale = 0.65f,
+            rimStrength = if (checked) 0.96f else 0.84f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
@@ -1328,10 +1328,10 @@ fun ExpressiveSplitButton(
             val leadingGlass = if (useInlineGlass) {
                 Modifier.materialGlassSurface(
                     shape = leadingShapes.shape,
-                    tint = if (enabled) glassSurfaceTint(baseButtonColors.containerColor, minAlpha = 0.78f, maxAlpha = 0.92f, multiplier = 2.3f)
-                    else baseButtonColors.disabledContainerColor.copy(alpha = 0.35f),
-                    rimStrength = if (isDark) 0.30f else 0.38f,
-                    bevelScale = 0.68f,
+                    tint = if (enabled) glassSurfaceTint(baseButtonColors.containerColor, minAlpha = 0.34f, maxAlpha = 0.66f, multiplier = 1.45f)
+                    else baseButtonColors.disabledContainerColor.copy(alpha = 0.22f),
+                    rimStrength = 0.95f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = baseButtonColors.containerColor,
                     fastMode = true,
                 )
@@ -1364,10 +1364,10 @@ fun ExpressiveSplitButton(
             val trailingGlass = if (useInlineGlass) {
                 Modifier.materialGlassSurface(
                     shape = trailingShape,
-                    tint = if (enabled) glassSurfaceTint(baseButtonColors.containerColor, minAlpha = 0.78f, maxAlpha = 0.92f, multiplier = 2.3f)
-                    else baseButtonColors.disabledContainerColor.copy(alpha = 0.35f),
-                    rimStrength = if (isDark) 0.30f else 0.38f,
-                    bevelScale = 0.68f,
+                    tint = if (enabled) glassSurfaceTint(baseButtonColors.containerColor, minAlpha = 0.34f, maxAlpha = 0.66f, multiplier = 1.45f)
+                    else baseButtonColors.disabledContainerColor.copy(alpha = 0.22f),
+                    rimStrength = 0.95f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = baseButtonColors.containerColor,
                     fastMode = true,
                 )

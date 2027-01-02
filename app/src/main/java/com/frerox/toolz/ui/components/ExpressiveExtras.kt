@@ -308,12 +308,12 @@ fun ExpressiveShapeMorphChip(
                 Modifier.materialGlassSurface(
                     shape = chipShape,
                     tint = if (selected) {
-                        glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.72f, 0.88f, 2.15f)
+                        glassSurfaceTint(MaterialTheme.colorScheme.secondaryContainer, 0.42f, 0.70f, 1.60f)
                     } else {
-                        glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.52f, 0.78f, 1.65f)
+                        glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, 0.24f, 0.50f, 1.05f)
                     },
-                    rimStrength = if (selected) 0.34f else 0.24f,
-                    bevelScale = 0.65f,
+                    rimStrength = if (selected) 0.95f else 0.80f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 )
@@ -368,9 +368,9 @@ fun ExpressiveStateSurface(
             if (glassActive) {
                 Modifier.materialGlassSurface(
                     shape = MaterialTheme.shapes.large,
-                    tint = glassSurfaceTint(containerColor, 0.58f, 0.84f, 1.85f),
-                    rimStrength = 0.28f,
-                    bevelScale = 0.72f,
+                    tint = glassSurfaceTint(containerColor, 0.26f, 0.56f, 1.15f),
+                    rimStrength = 0.86f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = true,
                 )

@@ -567,7 +567,7 @@ private class MaterialGlassSurfaceNode(
             agsl.setFloatUniform("rimSharpness", 4.0f)
             agsl.setFloatUniform("rimStrength", sizedAppearance.rimStrength)
             agsl.setFloatUniform("rimFloor", 0.15f)
-            val effectiveFastMode = fastMode || !canSampleBg || minOf(w, h) < 18.dp.toPx()
+            val effectiveFastMode = fastMode || !canSampleBg || minOf(w, h) < 16.dp.toPx()
         agsl.setFloatUniform("fastMode", if (effectiveFastMode) 1f else 0f)
 
             drawRect(brush = shaderBrush!!)

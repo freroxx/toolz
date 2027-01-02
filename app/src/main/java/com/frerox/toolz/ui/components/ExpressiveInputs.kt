@@ -185,9 +185,9 @@ private fun ExpressiveSwitchInternal(
 
     val useInlineGlass = liquidGlassEnabled && !performanceMode && !LocalInsideGlassSurface.current
     val trackTint = if (checked) {
-        containerColor.copy(alpha = if (enabled) 0.92f else 0.45f)
+        containerColor.copy(alpha = if (enabled) 0.72f else 0.36f)
     } else {
-        containerColor.copy(alpha = if (enabled) 0.78f else 0.42f)
+        containerColor.copy(alpha = if (enabled) 0.36f else 0.24f)
     }
     val trackBorder = if (!checked || !enabled) BorderStroke(1.dp, borderColor) else null
 
@@ -202,8 +202,8 @@ private fun ExpressiveSwitchInternal(
                 Modifier.materialGlassSurface(
                     shape = CircleShape,
                     tint = trackTint,
-                    rimStrength = if (checked) 0.32f else 0.24f,
-                    bevelScale = 0.64f,
+                    rimStrength = if (checked) 0.90f else 0.78f,
+                    bevelScale = 1.0f,
                     fallbackBackingColor = scheme.surface,
                     fastMode = true,
                 )
@@ -423,9 +423,9 @@ fun ExpressiveSlider(
                             Modifier
                                 .materialGlassSurface(
                                     shape = CircleShape,
-                                    tint = restThumbBase.copy(alpha = if (interacting) 0.50f else 0.92f),
-                                    rimStrength = if (interacting) 0.44f else if (isDark) 0.28f else 0.36f,
-                                    bevelScale = 0.65f,
+                                    tint = restThumbBase.copy(alpha = if (interacting) 0.26f else 0.78f),
+                                    rimStrength = if (interacting) 1.0f else 0.85f,
+                                    bevelScale = 1.0f,
                                     fallbackBackingColor = restThumbBase,
                                     fastMode = true,
                                 )
@@ -496,9 +496,9 @@ fun ExpressiveSearchField(
     val fieldModifier = if (useInlineGlass) {
         modifier.materialGlassSurface(
             shape = RoundedCornerShape(28.dp),
-            tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, minAlpha = 0.54f, maxAlpha = 0.80f, multiplier = 1.75f),
-            rimStrength = if (isFocused) 0.40f else 0.26f,
-            bevelScale = 0.70f,
+            tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, minAlpha = 0.26f, maxAlpha = 0.52f, multiplier = 1.15f),
+            rimStrength = if (isFocused) 1.0f else 0.80f,
+            bevelScale = 1.0f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
             fastMode = true,
         )
