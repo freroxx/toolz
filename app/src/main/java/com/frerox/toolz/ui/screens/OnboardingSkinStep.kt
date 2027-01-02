@@ -50,6 +50,7 @@ import com.frerox.toolz.ui.components.SmallExpressiveShape
 import com.frerox.toolz.ui.components.ToolzMarkThemed
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Onboarding App Skin step: pick an icon preset + optional skin.
@@ -109,7 +110,7 @@ fun StyleStep(
                     ) {
                         items(IconCatalog.BUILT_IN) { spec ->
                             val sel = spec.id == state.iconPresetId
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = { onIconPresetChange(spec.id) },
                                 shape = SmallExpressiveShape,
                                 color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -137,7 +138,7 @@ fun StyleStep(
                             "CIRCLE" to stringResource(R.string.st_AppSkin_shape_circle),
                         ).forEach { (s, label) ->
                             val sel = com.frerox.toolz.data.skin.IconShape.parse(state.iconShape) == com.frerox.toolz.data.skin.IconShape.parse(s)
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = { onIconShapeChange(s) },
                                 shape = SmallExpressiveShape,
                                 color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
@@ -184,7 +185,7 @@ fun StyleStep(
                                 animationSpec = tween(180),
                                 label = "obFontBorder",
                             )
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = { onFontChange(spec.id) },
                                 shape = SmallExpressiveShape,
                                 color = bg,
@@ -229,7 +230,7 @@ fun StyleStep(
                     CardEyebrow(stringResource(R.string.st_AppSkin_ob_skins_count, LegacySkins.ALL.take(4).size))
                     LegacySkins.ALL.take(4).forEach { skin ->
                         val sel = skin.id == state.activeSkinId
-                        Surface(
+                        ExpressiveSurface(
                             onClick = { onSkinApply(skin) },
                             shape = SmallExpressiveShape,
                             color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),

@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * A shimmer loading skeleton whose card dimensions match [SearchResultCard]
@@ -90,7 +91,7 @@ fun VideoListShimmer(modifier: Modifier = Modifier) {
 @Composable
 private fun ShimmerImageTile(delayMs: Int, modifier: Modifier = Modifier) {
     val brush = rememberShimmerBrush(delayMs)
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = androidx.compose.foundation.BorderStroke(
@@ -119,7 +120,7 @@ private fun ShimmerImageTile(delayMs: Int, modifier: Modifier = Modifier) {
 @Composable
 private fun ShimmerVideoCard(delayMs: Int) {
     val brush = rememberShimmerBrush(delayMs)
-    Surface(
+    ExpressiveSurface(
         shape = com.frerox.toolz.ui.components.LargeExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = androidx.compose.foundation.BorderStroke(
@@ -230,7 +231,7 @@ private fun ShimmerCard(delayMs: Int) {
         endX = progress * 900f + 500f,
     )
 
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             Box(
                 modifier = Modifier

@@ -93,6 +93,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private val SHELL_LABELS = listOf("K", "L", "M", "N", "O", "P", "Q")
 
@@ -190,7 +191,7 @@ fun BohrAtomCanvas(
                     animationSpec = PeriodicMotion.bouncySpatialSpring(),
                     label = "bohrPlayCorner",
                 )
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(playCorner),
                     color = playBg,
                     modifier = Modifier
@@ -336,7 +337,7 @@ fun BohrAtomCanvas(
                     label = "shellChipCorner",
                 )
                 val shellTextColor = if (selected) onAccent else MaterialTheme.colorScheme.onSurface
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(shellCorner),
                     color = shellBg,
                     modifier = Modifier
@@ -560,7 +561,7 @@ fun EmissionSpectrumBar(
         )
         Spacer(Modifier.height(8.dp))
         if (element.spectralLinesNm.isEmpty()) {
-            Surface(
+            ExpressiveSurface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),

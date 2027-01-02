@@ -75,6 +75,9 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import java.util.*
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -113,12 +116,12 @@ fun ColorPickerScreen(
             com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = { Text(stringResource(R.string.st_ColorPickerScreen_a1b2), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_ColorPickerScreen_c3d4))
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { showHelp = true },
                         modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
@@ -137,7 +140,7 @@ fun ColorPickerScreen(
             ) {
                 if (cameraPermissionState.status.isGranted) {
                     // Camera Preview Area
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -205,7 +208,7 @@ fun ColorPickerScreen(
                             }
 
                             // Zoom Indicator
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = 16.dp),
@@ -255,7 +258,7 @@ fun ColorPickerScreen(
                     }
 
                     // Color Info Card
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -268,7 +271,7 @@ fun ColorPickerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier
                                         .size(64.dp)
                                         .shadow(4.dp, CircleShape)
@@ -303,7 +306,7 @@ fun ColorPickerScreen(
                                     )
                                 }
                                 
-                                FilledTonalIconButton(
+                                ToolzTonalExpressiveIconButton(
                                     onClick = { 
                                         clipboardManager.setText(AnnotatedString(hexCode))
                                         vibrationManager?.vibrateClick()
@@ -337,7 +340,7 @@ fun ColorPickerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(colorHistory) { color ->
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .bouncyClick { viewModel.selectFromHistory(color) },
@@ -362,7 +365,7 @@ fun ColorPickerScreen(
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(40.dp)) {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.size(120.dp),
                                 shape = RoundedCornerShape(40.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
@@ -401,7 +404,7 @@ fun LoupeOverlay(
     bitmap: Bitmap?,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .shadow(12.dp, CircleShape)
             .border(3.dp, Color.White, CircleShape),

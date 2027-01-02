@@ -91,6 +91,12 @@ import com.frerox.toolz.ui.screens.pdf.components.PdfCover
 import com.frerox.toolz.ui.screens.pdf.components.formatPdfDate
 import com.frerox.toolz.ui.screens.pdf.components.formatPdfSize
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveListItem
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Document list: search field + plain rows. Nothing else.
@@ -164,7 +170,7 @@ fun PdfLibraryScreen(
                 }
             )
         }
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = query,
             onValueChange = { viewModel.setSearchQuery(it) },
             modifier = Modifier
@@ -174,7 +180,7 @@ fun PdfLibraryScreen(
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                    ExpressiveIconButton(onClick = { viewModel.setSearchQuery("") }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                     }
                 }
@@ -265,7 +271,7 @@ fun PdfLibraryScreen(
 
 @Composable
 private fun AccessBanner(onAllow: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
@@ -340,14 +346,14 @@ private fun PdfRow(
     var menu by remember { mutableStateOf(false) }
     val haptic = rememberToolzHapticFeedback()
 
-    Surface(
+    ExpressiveSurface(
         onClick = onOpen,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
-            ListItem(
+            ExpressiveListItem(
                 headlineContent = {
                     Text(
                         file.displayTitle,
@@ -373,7 +379,7 @@ private fun PdfRow(
                 },
                 trailingContent = {
                     Box {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 haptic.tick()
                                 menu = true
@@ -381,7 +387,7 @@ private fun PdfRow(
                         ) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = "Document options")
                         }
-                        DropdownMenu(
+                        ExpressiveDropdownMenu(
                             expanded = menu,
                             onDismissRequest = { menu = false }
                         ) {
@@ -402,7 +408,7 @@ private fun PdfRow(
                                     onClick = { menu = false; onAttach() }
                                 )
                             }
-                            HorizontalDivider()
+                            ExpressiveDivider()
                             DropdownMenuItem(
                                 text = {
                                     Text(

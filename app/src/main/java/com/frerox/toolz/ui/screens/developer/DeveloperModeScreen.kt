@@ -90,6 +90,8 @@ import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.screens.developer.components.DevInlineNotice
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 internal enum class DeveloperTab(val title: String) {
     OVERVIEW("Overview"),
@@ -164,7 +166,7 @@ fun DeveloperModeScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
@@ -173,7 +175,7 @@ fun DeveloperModeScreen(
                 },
                 actions = {
                     if (devOn == true) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 vibrationManager?.vibrateClick()
                                 paletteOpen = true
@@ -267,7 +269,7 @@ private fun DeveloperLockedPanel(onEnable: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

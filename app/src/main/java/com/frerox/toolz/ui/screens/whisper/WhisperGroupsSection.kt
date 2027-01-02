@@ -120,6 +120,10 @@ import com.frerox.toolz.ui.components.ToolzTonalExpressiveButton
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveInputChip
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private const val GROUP_SEARCH_THRESHOLD = 6
 
@@ -226,7 +230,7 @@ fun WhisperGroupsSection(
                 maxLines = 1,
             )
             // Primary action sits last (rightmost), the platform convention.
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier
@@ -329,7 +333,7 @@ private fun GroupInviteCard(
     onDecline: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(28.dp),
         color = scheme.secondaryContainer,
         contentColor = scheme.onSecondaryContainer,
@@ -552,7 +556,7 @@ private fun GroupRowCard(
                         modifier = Modifier.weight(1f),
                     )
                     if (preview?.mentionedMe == true) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = scheme.tertiaryContainer,
                             contentColor = scheme.onTertiaryContainer,
@@ -698,7 +702,7 @@ private fun CreateGroupSheet(
                 onDismiss = { pictureError = null },
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
             )
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = name,
                 onValueChange = { if (it.length <= 64) name = it },
                 label = { Text(stringResource(R.string.st_Whisper_Groups_NameHint)) },
@@ -720,7 +724,7 @@ private fun CreateGroupSheet(
                             modifier = Modifier.padding(bottom = 8.dp),
                         ) {
                             items(picked.toList(), key = { it }) { id ->
-                                InputChip(
+                                ExpressiveInputChip(
                                     selected = false,
                                     onClick = { picked.remove(id) },
                                     label = { Text(friendsById[id]?.effectiveName ?: "…", maxLines = 1) },
@@ -971,7 +975,7 @@ fun GroupImageViewer(bytes: ByteArray, onDismiss: () -> Unit, onMessage: (String
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (imageState is GroupBitmapState.Ready) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { showSaveConfirm = true },
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = Color.Black.copy(alpha = 0.5f),
@@ -981,7 +985,7 @@ fun GroupImageViewer(bytes: ByteArray, onDismiss: () -> Unit, onMessage: (String
                             Icon(Icons.Rounded.Download, contentDescription = GroupCd.save())
                         }
                     }
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onDismiss,
                         colors = IconButtonDefaults.iconButtonColors(
                             containerColor = Color.Black.copy(alpha = 0.5f),

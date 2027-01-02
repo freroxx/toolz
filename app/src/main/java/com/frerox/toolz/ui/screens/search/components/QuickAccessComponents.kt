@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /** A single icon+label tile in the quick-access grid (e.g. shortcuts to frequent sites). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -82,7 +83,7 @@ fun QuickAccessTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(52.dp),
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -111,7 +112,7 @@ fun AddQuickAccessTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(52.dp),
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -140,7 +141,7 @@ fun BookmarkChip(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(targetValue = if (isPressed) 0.94f else 1f, animationSpec = spring(Spring.DampingRatioMediumBouncy), label = "bmScale")
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .scale(scale)
             .combinedClickable(
@@ -195,7 +196,7 @@ fun BookmarkCard(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(if (isPressed) 0.96f else 1f, label = "bmCardScale")
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .width(160.dp)
             .height(110.dp)

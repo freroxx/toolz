@@ -278,7 +278,7 @@ private fun PillTabRow(
             rowContent()
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -728,7 +728,7 @@ fun MiniPlayer(
                         if (performanceMode) snap() else spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
                         label = "chevronF"
                     )
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = onExpand,
                         modifier = Modifier.size(42.dp).bouncyClick { onExpand() },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -821,7 +821,7 @@ fun MiniPlayer(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         // Thin separator
-                        HorizontalDivider(
+                        ExpressiveDivider(
                             modifier = Modifier.fillMaxWidth(0.35f).alpha(if (performanceMode) 0.2f else 0.12f)
                         )
                         Spacer(Modifier.height(14.dp))

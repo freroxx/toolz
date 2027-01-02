@@ -54,6 +54,7 @@ import com.frerox.toolz.data.browser.BrowserPermissionType
 import com.frerox.toolz.data.browser.BrowserSitePermission
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.LargeExpressiveShape
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun SitePermissionsScreen(
@@ -76,7 +77,7 @@ fun SitePermissionsScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         // ── Top chrome (matches search home screen style) ────────────────────
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -136,7 +137,7 @@ fun SitePermissionsScreen(
                 }
 
                 // Search pill (matches search screen's rounded pill)
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
@@ -210,7 +211,7 @@ private fun EmptyPermissionsState(hasAny: Boolean, isFiltering: Boolean) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(horizontal = 32.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.size(76.dp),
@@ -263,7 +264,7 @@ private fun SitePermissionCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(42.dp),
@@ -337,7 +338,7 @@ private fun PermissionRow(
         MaterialTheme.colorScheme.onErrorContainer
     }
 
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
@@ -360,7 +361,7 @@ private fun PermissionRow(
                 modifier = Modifier.weight(1f),
             )
             // Toggle pill — simple two-state allow/block switch
-            Surface(
+            ExpressiveSurface(
                 onClick = { onToggle(if (isAllowed) BrowserSitePermission.DENY else BrowserSitePermission.ALLOW) },
                 shape = RoundedCornerShape(50),
                 color = containerColor,

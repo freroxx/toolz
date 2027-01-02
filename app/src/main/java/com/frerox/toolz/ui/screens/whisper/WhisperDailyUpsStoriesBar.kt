@@ -53,6 +53,7 @@ import com.frerox.toolz.data.whisper.WhisperDailyUpsConfig
 import com.frerox.toolz.data.whisper.WhisperProfile
 import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Instagram-stories-style circles ABOVE the groups list (v1.1.7 round): my
@@ -102,7 +103,7 @@ internal fun DailyUpsStoriesBar(
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
             )
-            Surface(
+            ExpressiveSurface(
                 onClick = {
                     haptic.click()
                     onOpenHub()
@@ -324,7 +325,7 @@ private fun StoryBubble(
             }
         }
         if (plusBadge) {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -354,7 +355,7 @@ private fun StoryBubble(
             }
         }
         if (badgeCount >= 2) {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,

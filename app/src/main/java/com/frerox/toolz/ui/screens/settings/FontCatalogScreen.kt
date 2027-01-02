@@ -113,6 +113,11 @@ import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveBasicAlertDialog
 
 /**
  * Full-screen Fonts catalog: live interactive specimen, custom .ttf/.otf importer
@@ -229,7 +234,7 @@ fun FontCatalogScreen(
                 title = stringResource(R.string.st_Fonts_title),
                 subtitle = stringResource(R.string.st_Fonts_subtitle, FontCatalog.BUILT_IN.size, activeName),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -246,7 +251,7 @@ fun FontCatalogScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             showInfoDialog = true
@@ -378,7 +383,7 @@ fun FontCatalogScreen(
 
             // 3. Search input
             item(key = "search") {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(stringResource(R.string.st_Fonts_search_hint)) },
@@ -394,7 +399,7 @@ fun FontCatalogScreen(
                     },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
+                            ExpressiveIconButton(onClick = { query = "" }) {
                                 Icon(
                                     Icons.Rounded.Close,
                                     contentDescription = stringResource(R.string.st_Fonts_clear_search_cd),
@@ -788,7 +793,7 @@ private fun FontCatalogCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Left specimen monogram rendered in the font itself
-            Surface(
+            ExpressiveSurface(
                 shape = SettingsShape.Inner,
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
@@ -856,7 +861,7 @@ private fun FontCatalogCard(
             ) { state ->
                 when (state) {
                     1 -> ToolzWavyCircularProgressIndicator(modifier = Modifier.size(22.dp))
-                    2 -> Surface(
+                    2 -> ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp),
@@ -923,7 +928,7 @@ private fun CustomFontCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = SettingsShape.Inner,
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
@@ -963,7 +968,7 @@ private fun CustomFontCard(
             }
 
             if (selected) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp),
@@ -979,7 +984,7 @@ private fun CustomFontCard(
                 }
             }
 
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onDelete,
                 modifier = Modifier.size(48.dp),
             ) {
@@ -1000,7 +1005,7 @@ private fun ErrorBannerCard(
     onRetry: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = SettingsShape.Item,
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -1069,7 +1074,7 @@ private fun FontFileInfoDialog(onDismiss: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(44.dp),
@@ -1094,22 +1099,22 @@ private fun FontFileInfoDialog(onDismiss: () -> Unit) {
                 title = stringResource(R.string.st_Fonts_info_what_title),
                 body = stringResource(R.string.st_Fonts_info_what_body),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             InfoPoint(
                 title = stringResource(R.string.st_Fonts_info_formats_title),
                 body = stringResource(R.string.st_Fonts_info_formats_body),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             InfoPoint(
                 title = stringResource(R.string.st_Fonts_info_var_title),
                 body = stringResource(R.string.st_Fonts_info_var_body),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             InfoPoint(
                 title = stringResource(R.string.st_Fonts_info_privacy_title),
                 body = stringResource(R.string.st_Fonts_info_privacy_body),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             InfoPoint(
                 title = stringResource(R.string.st_Fonts_info_where_title),
                 body = stringResource(R.string.st_Fonts_info_where_body),
@@ -1127,7 +1132,7 @@ private fun FontFileInfoDialog(onDismiss: () -> Unit) {
         }
     }
 
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    ExpressiveBasicAlertDialog(onDismissRequest = onDismiss) {
         if (liquidGlass) {
             LiquidGlassDialogContainer(
                 backdrop = backdrop,
@@ -1135,7 +1140,7 @@ private fun FontFileInfoDialog(onDismiss: () -> Unit) {
                 content = body,
             )
         } else {
-            Surface(
+            ExpressiveSurface(
                 shape = SettingsShape.Section,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = { Column(content = body) },
@@ -1202,7 +1207,7 @@ private fun DeleteCustomFontDialog(
         }
     }
 
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    ExpressiveBasicAlertDialog(onDismissRequest = onDismiss) {
         if (liquidGlass) {
             LiquidGlassDialogContainer(
                 backdrop = backdrop,
@@ -1210,7 +1215,7 @@ private fun DeleteCustomFontDialog(
                 content = body,
             )
         } else {
-            Surface(
+            ExpressiveSurface(
                 shape = SettingsShape.Section,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = { Column(content = body) },
@@ -1238,7 +1243,7 @@ private fun NoInternetFontDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.size(44.dp),
@@ -1282,7 +1287,7 @@ private fun NoInternetFontDialog(
         }
     }
 
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    ExpressiveBasicAlertDialog(onDismissRequest = onDismiss) {
         if (liquidGlass) {
             LiquidGlassDialogContainer(
                 backdrop = backdrop,
@@ -1290,7 +1295,7 @@ private fun NoInternetFontDialog(
                 content = body,
             )
         } else {
-            Surface(
+            ExpressiveSurface(
                 shape = SettingsShape.Section,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = { Column(content = body) },

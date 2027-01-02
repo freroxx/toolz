@@ -90,6 +90,12 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
 import kotlin.random.Random
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Phase
@@ -964,7 +970,7 @@ private fun KaraokeSplash(trackTitle: String, @Suppress("UNUSED_PARAMETER") trac
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(68.dp),
                 shape    = RoundedCornerShape(22.dp),
                 color    = MaterialTheme.colorScheme.primaryContainer
@@ -1105,7 +1111,7 @@ private fun KaraokeHeader(
 
 @Composable
 private fun HeaderButton(icon: ImageVector, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
@@ -1437,7 +1443,7 @@ private fun KaraokeBottomBar(
             )
         }
 
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
         ) {
@@ -1489,7 +1495,7 @@ private fun RecordingStatusPill(
         else -> stringResource(R.string.st_KaraokeScreen_nr39)
     }
 
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(16.dp),
         color = pillColor.copy(alpha = 0.12f),
         border = BorderStroke(1.dp, pillColor.copy(alpha = 0.4f))
@@ -1540,7 +1546,7 @@ private fun LiveScoreChip(
         label = "animatedScore"
     )
 
-    Surface(
+    ExpressiveSurface(
         shape  = RoundedCornerShape(16.dp),
         color  = tint.copy(alpha = 0.12f),
         border = BorderStroke(1.5.dp, tint.copy(alpha = 0.25f))
@@ -1551,7 +1557,7 @@ private fun LiveScoreChip(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Live tier badge
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(6.dp),
                 color = tint.copy(alpha = 0.18f)
             ) {
@@ -1727,7 +1733,7 @@ private fun MicToggleButton(
         else                    -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Surface(
+    ExpressiveSurface(
         // Disabled when Speech Correction is active — it owns the mic exclusively.
         onClick  = { if (!speechCorrectionEnabled) onClick() },
         enabled  = !speechCorrectionEnabled,
@@ -1769,7 +1775,7 @@ private fun PlayPauseMasterButton(
     onStart: () -> Unit,
     performanceMode: Boolean
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = { if (isPlaying) onPause() else onStart() },
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primary,
@@ -1789,7 +1795,7 @@ private fun PlayPauseMasterButton(
 
 @Composable
 private fun SkipNextButton(onClick: () -> Unit) {
-    IconButton(
+    ExpressiveIconButton(
         onClick = onClick,
         modifier = Modifier
             .size(56.dp)
@@ -1801,7 +1807,7 @@ private fun SkipNextButton(onClick: () -> Unit) {
 
 @Composable
 private fun FinishSessionButton(onClick: () -> Unit) {
-    IconButton(
+    ExpressiveIconButton(
         onClick = onClick,
         modifier = Modifier
             .size(56.dp)
@@ -1945,7 +1951,7 @@ private fun KaraokeEvaluation(
                             Brush.radialGradient(listOf(gradeColor.copy(alpha = 0.35f), Color.Transparent)), CircleShape
                         )
                     )
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(220.dp),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2012,7 +2018,7 @@ private fun KaraokeEvaluation(
                         }
 
                         if (totalLines > 0 || maxStreak > 0) {
-                            HorizontalDivider(modifier = Modifier.alpha(0.08f))
+                            ExpressiveDivider(modifier = Modifier.alpha(0.08f))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -2036,7 +2042,7 @@ private fun KaraokeEvaluation(
                             }
                         }
 
-                        HorizontalDivider(modifier = Modifier.alpha(0.08f))
+                        ExpressiveDivider(modifier = Modifier.alpha(0.08f))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2065,7 +2071,7 @@ private fun KaraokeEvaluation(
                         }
 
                         if (mostAccurateLine != null) {
-                            HorizontalDivider(modifier = Modifier.alpha(0.08f))
+                            ExpressiveDivider(modifier = Modifier.alpha(0.08f))
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Rounded.Star, null, tint = gradeColor, modifier = Modifier.size(16.dp))
@@ -2220,7 +2226,7 @@ fun SingConfidentlyBottomSheet(
     onSwitch: () -> Unit,
     onKeep: () -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onKeep,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -2281,7 +2287,7 @@ fun SingConfidentlyBottomSheet(
                 textAlign = TextAlign.Center
             )
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -2321,7 +2327,7 @@ fun SingConfidentlyBottomSheet(
                     if (isResolving) {
                         com.frerox.toolz.ui.components.ExpressiveLoadingWheel(modifier = Modifier.size(32.dp), color = MaterialTheme.colorScheme.primary)
                     } else {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.height(40.dp)
@@ -2377,7 +2383,7 @@ fun ManualPickSheet(
     // Show search results if available, fall back to the pre-fetched top results
     val displayList = searchResults.ifEmpty { initialTopResults }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -2407,7 +2413,7 @@ fun ManualPickSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
@@ -2419,7 +2425,7 @@ fun ManualPickSheet(
                     if (isSearching) {
                         com.frerox.toolz.ui.components.ExpressiveLoadingWheel(modifier = Modifier.size(20.dp))
                     } else if (query.isNotBlank()) {
-                        IconButton(onClick = { onSearch(query) }) {
+                        ExpressiveIconButton(onClick = { onSearch(query) }) {
                             Icon(Icons.Rounded.ArrowForward, contentDescription = "Search")
                         }
                     }
@@ -2432,7 +2438,7 @@ fun ManualPickSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(displayList) { item ->
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { onPick(item) },
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow
@@ -2466,7 +2472,7 @@ fun ManualPickSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
@@ -2516,7 +2522,7 @@ fun KaraokeSettingsModal(
     onSetLrcOffset          : (Long) -> Unit = {},
     onDismiss               : () -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor   = MaterialTheme.colorScheme.surface,
@@ -2545,7 +2551,7 @@ fun KaraokeSettingsModal(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier              = Modifier.padding(top = 6.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape   = RoundedCornerShape(14.dp),
                     color   = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(46.dp)
@@ -2566,7 +2572,7 @@ fun KaraokeSettingsModal(
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.alpha(0.08f))
+            ExpressiveDivider(modifier = Modifier.alpha(0.08f))
 
             SettingsToggleRow(
                 icon           = Icons.Rounded.RecordVoiceOver,
@@ -2660,7 +2666,7 @@ fun KaraokeSettingsModal(
             )
 
             // Quick lyric sync offset nudge (fixes instrumental intro timing differences)
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
@@ -2678,7 +2684,7 @@ fun KaraokeSettingsModal(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = { onSetLrcOffset((lrcOffsetMs - 250L).coerceIn(-5_000L, 5_000L)) },
                             modifier = Modifier.size(34.dp)
                         ) {
@@ -2689,7 +2695,7 @@ fun KaraokeSettingsModal(
                                 Text("Reset", style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = { onSetLrcOffset((lrcOffsetMs + 250L).coerceIn(-5_000L, 5_000L)) },
                             modifier = Modifier.size(34.dp)
                         ) {
@@ -2733,7 +2739,7 @@ private fun SettingsToggleRow(
         animationSpec = tween(300),
         label         = "toggleSurface"
     )
-    Surface(
+    ExpressiveSurface(
         shape   = RoundedCornerShape(20.dp),
         color   = surfaceColor,
         border  = BorderStroke(
@@ -2761,7 +2767,7 @@ private fun SettingsToggleRow(
                     animationSpec = tween(300),
                     label         = "iconBg"
                 )
-                Surface(shape = CircleShape, color = iconBg, modifier = Modifier.size(42.dp)) {
+                ExpressiveSurface(shape = CircleShape, color = iconBg, modifier = Modifier.size(42.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             icon, null,
@@ -2937,7 +2943,7 @@ fun BreathingDotsIndicator(
             } else {
                 remember { mutableFloatStateOf(0f) }
             }
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .size(dotSize)
                     .graphicsLayer { translationY = dy }

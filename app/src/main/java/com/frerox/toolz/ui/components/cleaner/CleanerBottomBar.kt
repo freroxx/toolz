@@ -11,10 +11,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable fun CleanerBottomBar(selectedBytes:Long, cleanableBytes:Long, itemCount:Int, onClean:()->Unit, modifier:Modifier=Modifier){
     val context=LocalContext.current
-    Surface(modifier=modifier.fillMaxWidth().navigationBarsPadding(), shape=RoundedCornerShape(20.dp), color=MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation=2.dp){
+    ExpressiveSurface(modifier=modifier.fillMaxWidth().navigationBarsPadding(), shape=RoundedCornerShape(20.dp), color=MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation=2.dp){
         Row(modifier=Modifier.padding(horizontal=14.dp, vertical=10.dp), verticalAlignment=Alignment.CenterVertically){
             Column(modifier=Modifier.weight(1f)){
                 Text(if(selectedBytes==0L) "Nothing selected yet" else Formatter.formatFileSize(context,selectedBytes)+" selected", style=MaterialTheme.typography.titleSmall.copy(fontWeight=FontWeight.Medium, fontSize=13.sp))

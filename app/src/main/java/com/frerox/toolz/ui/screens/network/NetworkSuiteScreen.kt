@@ -122,6 +122,8 @@ import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /** Six user-facing sections; Console lives behind the terminal FAB (dev-only). */
 private enum class SuiteSection(val labelRes: Int, val inNav: Boolean = true) {
@@ -284,7 +286,7 @@ fun NetworkSuiteScreen(
             ExpressiveTopAppBar(
                 title = stringResource(R.string.st_NetworkPowerSuiteScreen_f1a2),
                 navigationIcon = {
-                    IconButton(onClick = {
+                    ExpressiveIconButton(onClick = {
                         vibrationManager?.vibrateClick()
                         onBack()
                     }) {
@@ -292,7 +294,7 @@ fun NetworkSuiteScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
+                    ExpressiveIconButton(onClick = {
                         vibrationManager?.vibrateClick()
                         tweaksVm.refreshEnvironment()
                         powerVm.refreshSuite()
@@ -624,7 +626,7 @@ private fun PermissionOnboardingDialog(
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(56.dp)) {
+            ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(56.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Rounded.Wifi,

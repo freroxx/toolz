@@ -96,6 +96,8 @@ import com.frerox.toolz.ui.screens.media.MusicUiState
 import com.frerox.toolz.ui.screens.media.SortOrder
 import com.frerox.toolz.ui.screens.media.catalog.LayoutMode
 import com.frerox.toolz.ui.theme.LocalShowTopAppBarDescriptions
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Adaptive top bar
@@ -402,7 +404,7 @@ fun ScreenTopBar(
                                         contentDescription = "Sort songs",
                                     )
                                 }
-                                DropdownMenu(
+                                ExpressiveDropdownMenu(
                                     expanded = showSortMenu,
                                     onDismissRequest = { onShowSortMenu(false) },
                                     shape = RoundedCornerShape(24.dp),
@@ -415,7 +417,7 @@ fun ScreenTopBar(
                                     ) {
                                         onSort(SortOrder.AUTOMATIC); onShowSortMenu(false)
                                     }
-                                    HorizontalDivider()
+                                    ExpressiveDivider()
                                     SortDropdownItem("Title", Icons.Rounded.Title, state.sortOrder == SortOrder.TITLE) {
                                         onSort(SortOrder.TITLE); onShowSortMenu(false)
                                     }
@@ -433,7 +435,7 @@ fun ScreenTopBar(
                                     ) {
                                         onSort(SortOrder.ALBUM); onShowSortMenu(false)
                                     }
-                                    HorizontalDivider()
+                                    ExpressiveDivider()
                                     SortDropdownItem("Recently played", Icons.Rounded.History, state.sortOrder == SortOrder.RECENT) {
                                         onSort(SortOrder.RECENT); onShowSortMenu(false)
                                     }
@@ -446,14 +448,14 @@ fun ScreenTopBar(
                                     SortDropdownItem("Listening time", Icons.Rounded.Timer, state.sortOrder == SortOrder.LISTENING_TIME) {
                                         onSort(SortOrder.LISTENING_TIME); onShowSortMenu(false)
                                     }
-                                    HorizontalDivider()
+                                    ExpressiveDivider()
                                     SortDropdownItem("Longest first", Icons.Rounded.KeyboardArrowUp, state.sortOrder == SortOrder.LONGEST) {
                                         onSort(SortOrder.LONGEST); onShowSortMenu(false)
                                     }
                                     SortDropdownItem("Shortest first", Icons.Rounded.KeyboardArrowDown, state.sortOrder == SortOrder.SHORTEST) {
                                         onSort(SortOrder.SHORTEST); onShowSortMenu(false)
                                     }
-                                    HorizontalDivider()
+                                    ExpressiveDivider()
                                     SortDropdownItem(
                                         label = if (state.hiddenOtherAudioCount > 0 && state.hideNonMusicAudio) {
                                             "Show ${state.hiddenOtherAudioCount} other audio"
@@ -533,7 +535,7 @@ fun ScreenTopBar(
             }
         }
 
-        HorizontalDivider(
+        ExpressiveDivider(
             thickness = 0.5.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
             modifier = Modifier.padding(top = 4.dp),

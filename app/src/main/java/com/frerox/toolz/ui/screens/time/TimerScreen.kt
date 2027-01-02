@@ -137,6 +137,8 @@ import com.frerox.toolz.ui.screens.time.components.TimeSettingsBottomSheet
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun TimerScreen(
@@ -453,7 +455,7 @@ private fun TimerDial(state: TimerState, accent: Color) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val dialSize = maxWidth.coerceAtMost(330.dp)
         Box(modifier = Modifier.size(dialSize), contentAlignment = Alignment.Center) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(22.dp),
@@ -773,7 +775,7 @@ private fun TimerMetricCard(
         elevation = 0.dp,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(shape = SmallExpressiveShape, color = accent.copy(alpha = 0.14f), contentColor = accent) {
+            ExpressiveSurface(shape = SmallExpressiveShape, color = accent.copy(alpha = 0.14f), contentColor = accent) {
                 Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
                     icon()
                 }
@@ -949,7 +951,7 @@ private fun CustomDurationDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = hoursText,
                     onValueChange = {
                         if (it.isEmpty() || (it.all { char -> char.isDigit() } && it.length <= 2)) {
@@ -968,7 +970,7 @@ private fun CustomDurationDialog(
                         cursorColor = accent
                     )
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = minsText,
                     onValueChange = {
                         if (it.isEmpty() || (it.all { char -> char.isDigit() } && it.length <= 2)) {
@@ -987,7 +989,7 @@ private fun CustomDurationDialog(
                         cursorColor = accent
                     )
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = secsText,
                     onValueChange = {
                         if (it.isEmpty() || (it.all { char -> char.isDigit() } && it.length <= 2)) {

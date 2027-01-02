@@ -180,7 +180,7 @@ private fun NoteCardOptionsSheet(
         Triple(NOTE_CARD_SIZE_LARGE,  stringResource(R.string.st_NotepadScreen_l6),       stringResource(R.string.st_NotepadScreen_ewfrm7)),
     )
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor   = noteColor,
         contentColor     = onColor,
@@ -232,7 +232,7 @@ private fun NoteCardOptionsSheet(
                     animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
                     label         = "optionScale",
                 )
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -282,7 +282,7 @@ private fun NoteCardOptionsSheet(
                             enter   = scaleIn(spring(0.5f, Spring.StiffnessMediumLow)) + fadeIn(),
                             exit    = scaleOut() + fadeOut(),
                         ) {
-                            Surface(color = onColor.copy(0.18f), shape = CircleShape) {
+                            ExpressiveSurface(color = onColor.copy(0.18f), shape = CircleShape) {
                                 Icon(
                                     Icons.Rounded.Check, null,
                                     Modifier.padding(4.dp).size(16.dp),
@@ -313,7 +313,7 @@ private fun NoteCardOptionsSheet(
                 }
             }
 
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = onColor.copy(0.1f))
+            ExpressiveDivider(Modifier.padding(vertical = 4.dp), color = onColor.copy(0.1f))
 
             // Action row
             Row(
@@ -324,7 +324,7 @@ private fun NoteCardOptionsSheet(
                     Triple(Icons.Rounded.SelectAll, stringResource(R.string.st_NotepadScreen_sel8),    onSelect),
                     Triple(Icons.Rounded.ContentCopy, stringResource(R.string.st_NotepadScreen_dup9), onDuplicate),
                 ).forEach { (icon, text, action) ->
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier
                             .weight(1f)
                             .bouncyClick { haptic.click(); action() },
@@ -925,7 +925,7 @@ fun NotepadScreen(
                                             Modifier.size(20.dp)
                                         )
                                     }
-                                    DropdownMenu(
+                                    ExpressiveDropdownMenu(
                                         expanded = showSortMenu,
                                         onDismissRequest = { showSortMenu = false },
                                         shape = LargeExpressiveShape,
@@ -961,7 +961,7 @@ fun NotepadScreen(
                                     }
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = { haptic.click(); showTrashSheet = true },
                                     modifier = Modifier
                                         .size(42.dp)
@@ -1056,7 +1056,7 @@ fun NotepadScreen(
                                                     },
                                                     label = "categoryCount",
                                                 ) { targetCount ->
-                                                    Surface(
+                                                    ExpressiveSurface(
                                                         color = if (selected)
                                                             MaterialTheme.colorScheme.onSecondaryContainer.copy(
                                                                 0.18f
@@ -1278,7 +1278,7 @@ fun NotepadScreen(
                         ).value
                         val onColor = noteContentColor(noteColor)
                         
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .align(Alignment.Center)
                 .offset(y = viewerNoteOffset)
@@ -1332,7 +1332,7 @@ fun NotepadScreen(
                                                 modifier   = Modifier.weight(1f),
                                             )
                                             if (note.isPinned) {
-                                                Surface(
+                                                ExpressiveSurface(
                                                     color = onColor.copy(0.12f),
                                                     shape = SmallExpressiveShape,
                                                     modifier = Modifier.size(30.dp),
@@ -1559,7 +1559,7 @@ private fun NotesEmptyState(isSearching: Boolean, selectedCategory: String) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier            = Modifier.padding(40.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .size(128.dp)
                     .graphicsLayer {
@@ -1719,7 +1719,7 @@ private fun NoteCard(
         note.color == 0
     val resolvedNoteSurfaceColor = if (noteGlassActive) Color.Transparent else deleteColor
 
-    Surface(
+    ExpressiveSurface(
         modifier    = modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -1804,7 +1804,7 @@ private fun NoteCard(
                                 overflow   = TextOverflow.Ellipsis,
                             )
                         if (note.isPinned) {
-                            Surface(
+                            ExpressiveSurface(
                                 color    = onColor.copy(0.12f),
                                 shape    = SmallExpressiveShape,
                                 modifier = Modifier.size(26.dp),
@@ -1924,7 +1924,7 @@ private fun NoteCard(
                         bottom = if (compact) 12.dp else 16.dp,
                     )
                 ) {
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         color     = onColor.copy(0.07f),
                         thickness = 0.5.dp,
                         modifier  = Modifier.padding(bottom = 10.dp),
@@ -2089,7 +2089,7 @@ private fun NoteCard(
                 enter    = scaleIn(spring(0.5f, Spring.StiffnessMediumLow)) + fadeIn(tween(160)),
                 exit     = scaleOut() + fadeOut(tween(100)),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape  = CircleShape,
                     color  = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(0.2f),
                     border = BorderStroke(2.dp, Color.White.copy(0.9f)),
@@ -2149,7 +2149,7 @@ private fun VerticalColorPickerBanner(
         0xFF8BC34A.toInt() to R.string.st_NotepadScreen_clm124,
     )
 
-    Surface(
+    ExpressiveSurface(
         color = onColor.copy(0.08f),
         shape = LargeExpressiveShape,
         border = BorderStroke(1.dp, onColor.copy(0.12f)),
@@ -2184,7 +2184,7 @@ private fun VerticalColorPickerBanner(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
+                    ExpressiveSurface(
                         onClick = onCustomColor,
                         color = onColor.copy(0.12f),
                         shape = CircleShape
@@ -2198,7 +2198,7 @@ private fun VerticalColorPickerBanner(
                             tint = onColor
                         )
                     }
-                    Surface(
+                    ExpressiveSurface(
                         onClick = onDismiss,
                         color = Color.Transparent,
                         shape = CircleShape
@@ -2224,7 +2224,7 @@ private fun VerticalColorPickerBanner(
                 lazyItems(colors) { colorInt ->
                     val isSelected = selectedColor == colorInt
                     val color = if (colorInt == 0) MaterialTheme.colorScheme.surfaceVariant else Color(colorInt)
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
@@ -2292,7 +2292,7 @@ private fun AiStyleBanner(style: AiNoteStyle, onColor: Color, onAccept: () -> Un
         catch (_: Exception) { Color(0xFFFFF9C4) }
     }
 
-    Surface(
+    ExpressiveSurface(
         color    = onColor.copy(0.08f),
         shape    = LargeExpressiveShape,
         border   = BorderStroke(1.dp, onColor.copy(0.1f)),
@@ -2319,12 +2319,12 @@ private fun AiStyleBanner(style: AiNoteStyle, onColor: Color, onAccept: () -> Un
                             .border(1.dp, onColor.copy(0.2f), CircleShape)
                     )
                     if (style.isBold) {
-                        Surface(color = onColor.copy(0.1f), shape = CircleShape) {
+                        ExpressiveSurface(color = onColor.copy(0.1f), shape = CircleShape) {
                             Icon(Icons.Rounded.FormatBold, null, Modifier.size(16.dp).padding(2.dp), tint = onColor)
                         }
                     }
                     if (style.isItalic) {
-                        Surface(color = onColor.copy(0.1f), shape = CircleShape) {
+                        ExpressiveSurface(color = onColor.copy(0.1f), shape = CircleShape) {
                             Icon(Icons.Rounded.FormatItalic, null, Modifier.size(16.dp).padding(2.dp), tint = onColor)
                         }
                     }
@@ -2334,10 +2334,10 @@ private fun AiStyleBanner(style: AiNoteStyle, onColor: Color, onAccept: () -> Un
             Text(style.reasoning, style = MaterialTheme.typography.bodySmall, color = onColor.copy(0.65f))
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(onClick = onAccept, color = onColor.copy(0.18f), shape = MediumExpressiveShape) {
+                ExpressiveSurface(onClick = onAccept, color = onColor.copy(0.18f), shape = MediumExpressiveShape) {
                     Text(stringResource(R.string.st_NotepadScreen_a34), Modifier.padding(horizontal = 14.dp, vertical = 7.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = onColor, letterSpacing = 1.sp)
                 }
-                Surface(onClick = onDismiss, color = Color.Transparent, shape = MediumExpressiveShape, border = BorderStroke(1.dp, onColor.copy(0.15f))) {
+                ExpressiveSurface(onClick = onDismiss, color = Color.Transparent, shape = MediumExpressiveShape, border = BorderStroke(1.dp, onColor.copy(0.15f))) {
                     Text(stringResource(R.string.st_NotepadScreen_dis36), Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = onColor.copy(0.6f))
                 }
             }
@@ -2357,7 +2357,7 @@ private fun AttachmentMenuSheet(
     onPickPdf  : () -> Unit,
     onPickImage: () -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape            = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -2416,7 +2416,7 @@ fun AttachmentPickerDialog(
         onDismissRequest = onDismiss,
         properties       = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier  = Modifier.padding(28.dp).fillMaxWidth().heightIn(max = 620.dp),
             shape     = BouncyShape,
             color     = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2437,7 +2437,7 @@ fun AttachmentPickerDialog(
                         letterSpacing = 1.5.sp,
                     )
                     
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             if (isAudio) {
                                 viewModel.refreshTracks()
@@ -2473,7 +2473,7 @@ fun AttachmentPickerDialog(
                         },
                         trailingIcon = if (searchQuery.isNotEmpty()) {
                             {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = { searchQuery = "" },
                                     modifier = Modifier.size(32.dp),
                                 ) {
@@ -2525,7 +2525,7 @@ fun AttachmentPickerDialog(
                         )
                         val rotation = if (isPlaying) rotationRaw else 0f
 
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.fillMaxWidth().bouncyClick { haptic.click(); onSelect(name, uri) },
                             shape    = LargeExpressiveShape,
                             color    = if (track?.thumbnailUri != null) MaterialTheme.colorScheme.primaryContainer.copy(0.12f)
@@ -2544,7 +2544,7 @@ fun AttachmentPickerDialog(
                                 verticalAlignment     = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier.size(44.dp).graphicsLayer { rotationZ = rotation },
                                     shape    = CircleShape,
                                     color    = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -2713,7 +2713,7 @@ fun MusicPill(
     // Plain Surface: the ONLY click target is the row below. The play icon is a
     // static indicator and the seek bar is a non-nested sibling, so a tap can
     // never double-fire or leak into a parent card.
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(if (compact) 16.dp else 24.dp),
         color = containerColor.copy(0.15f),
         contentColor = contentColor,
@@ -2757,7 +2757,7 @@ fun MusicPill(
                     )
 
                     if (isPlaying) {
-                        Surface(
+                        ExpressiveSurface(
                             Modifier
                                 .size(if (compact) 8.dp else 12.dp)
                                 .align(Alignment.Center),
@@ -2984,7 +2984,7 @@ fun PdfPreview(uri: String, onClick: () -> Unit = {}, modifier: Modifier = Modif
                         Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit
                     )
-                    Surface(
+                    ExpressiveSurface(
                         Modifier
                             .align(Alignment.BottomEnd)
                             .padding(12.dp),
@@ -3073,7 +3073,7 @@ fun NotePdfAttachmentStrip(
     if (noteId == 0 || items.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { att ->
-            androidx.compose.material3.Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
@@ -3128,7 +3128,7 @@ fun NotePdfAttachmentStrip(
 @Composable
 fun AttachmentTypeItem(title: String, desc: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
     val haptic = rememberToolzHapticFeedback()
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth().bouncyClick { haptic.click(); onClick() },
         color    = MaterialTheme.colorScheme.surfaceContainerHighest,
         shape    = LargeExpressiveShape,
@@ -3152,7 +3152,7 @@ fun AttachmentTypeItem(title: String, desc: String, icon: ImageVector, color: Co
 
 @Composable
 fun AttachmentIndicator(icon: ImageVector, color: Color, contentDescription: String? = null) {
-    Surface(color = color.copy(0.1f), shape = RoundedCornerShape(8.dp), modifier = Modifier.size(24.dp)) {
+    ExpressiveSurface(color = color.copy(0.1f), shape = RoundedCornerShape(8.dp), modifier = Modifier.size(24.dp)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription, Modifier.size(12.dp), tint = color.copy(0.75f))
         }
@@ -3176,7 +3176,7 @@ private fun FontSizeControl(size: Float, tint: Color, onChange: (Float) -> Unit)
         modifier              = Modifier.widthIn(min = 120.dp),
     ) {
         Icon(Icons.Rounded.TextFields, null, Modifier.size(15.dp), tint = tint.copy(0.6f))
-        Surface(
+        ExpressiveSurface(
             onClick = { haptic.tick(); onChange((size - 1f).coerceAtLeast(12f)) },
             shape   = SmallExpressiveShape,
             color   = tint.copy(0.08f),
@@ -3192,7 +3192,7 @@ private fun FontSizeControl(size: Float, tint: Color, onChange: (Float) -> Unit)
             modifier   = Modifier.width(26.dp),
             textAlign  = TextAlign.Center,
         )
-        Surface(
+        ExpressiveSurface(
             onClick = { haptic.tick(); onChange((size + 1f).coerceAtMost(28f)) },
             shape   = SmallExpressiveShape,
             color   = tint.copy(0.08f),
@@ -3205,7 +3205,7 @@ private fun FontSizeControl(size: Float, tint: Color, onChange: (Float) -> Unit)
 
 @Composable
 private fun EditorStatPill(label: String, color: Color) {
-    Surface(
+    ExpressiveSurface(
         color  = color.copy(0.07f),
         shape  = CircleShape,
         border = BorderStroke(1.dp, color.copy(0.07f)),
@@ -3277,13 +3277,13 @@ fun CustomColorDialog(
                 val preview = remember(hex) {
                     try { Color(android.graphics.Color.parseColor("#$hex")) } catch (_: Exception) { Color.Gray }
                 }
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(80.dp),
                     shape    = LargeExpressiveShape,
                     color    = preview,
                     border   = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {}
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value         = hex,
                     onValueChange = { if (it.length <= 6) hex = it.uppercase(java.util.Locale.ROOT).filter { c -> c in "0123456789ABCDEF" } },
                     label         = { Text(stringResource(R.string.st_NotepadScreen_hc33)) },
@@ -3559,7 +3559,7 @@ private fun NotepadActionComponent(
                         containerColor = Color.Transparent,
                         content = {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Surface(
+                                ExpressiveSurface(
                                     color = MaterialTheme.colorScheme.primary.copy(0.15f),
                                     shape = CircleShape,
                                 ) {
@@ -3989,7 +3989,7 @@ private fun FullExpressiveEditor(
                     }
                 },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { onMinimize(currentNote) },
                         modifier = Modifier.padding(start = 8.dp)
                     ) {
@@ -4122,7 +4122,7 @@ private fun FullExpressiveEditor(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = onColor.copy(0.1f),
                             modifier = Modifier.height(32.dp).weight(1f, fill = false)
@@ -4168,7 +4168,7 @@ private fun FullExpressiveEditor(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { showAttachmentMenu = true },
                                 modifier = Modifier.size(32.dp).background(onColor.copy(0.1f), CircleShape)
                             ) {
@@ -4276,7 +4276,7 @@ private fun FullExpressiveEditor(
                 }
             } else {
                 StaggeredEntrance(index = 0) {
-                    TextField(
+                    ExpressiveTextField(
                         value = currentNote.title,
                         onValueChange = { currentNote = currentNote.copy(title = it) },
                         placeholder = { Text(stringResource(R.string.st_NotepadScreen_phtitle87), style = MaterialTheme.typography.headlineMedium, color = onColor.copy(0.5f)) },
@@ -4289,7 +4289,7 @@ private fun FullExpressiveEditor(
                 Spacer(Modifier.height(8.dp))
 
                 StaggeredEntrance(index = 1) {
-                    TextField(
+                    ExpressiveTextField(
                         value = currentNote.content,
                         onValueChange = { currentNote = currentNote.copy(content = it) },
                         placeholder = { Text(stringResource(R.string.st_NotepadScreen_phbody88), style = MaterialTheme.typography.bodyLarge, color = onColor.copy(0.5f)) },
@@ -4591,7 +4591,7 @@ private fun QuickEditor(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
+                ExpressiveSurface(
                     color = MaterialTheme.colorScheme.primary.copy(0.12f),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.size(36.dp)
@@ -4654,7 +4654,7 @@ private fun QuickEditor(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextField(
+            ExpressiveTextField(
                 value = draft.title,
                 onValueChange = { onDraftUpdate(draft.copy(title = it)) },
                 placeholder = {
@@ -4673,7 +4673,7 @@ private fun QuickEditor(
                 singleLine = true
             )
 
-            TextField(
+            ExpressiveTextField(
                 value = draft.content,
                 onValueChange = { onDraftUpdate(draft.copy(content = it)) },
                 placeholder = {
@@ -4729,7 +4729,7 @@ private fun NoApiKeyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.errorContainer.copy(0.35f),
         ) {
@@ -5055,7 +5055,7 @@ private fun AiToolsPopup(
                                 }
                             }
                             aiSummary?.let { summary ->
-                                Surface(
+                                ExpressiveSurface(
                                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     shape = MediumExpressiveShape,
                                     modifier = Modifier.fillMaxWidth()
@@ -5106,7 +5106,7 @@ private fun ModelSettingsView(
         }
         LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
             lazyItems(models) { model ->
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.fillMaxWidth().clickable { onSelect(model) },
                     color = if (model == selectedModel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                 ) {
@@ -5141,7 +5141,7 @@ private fun AiMenu(
 
 @Composable
 private fun AiMenuItem(title: String, desc: String, icon: ImageVector, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MediumExpressiveShape,
@@ -5180,7 +5180,7 @@ private fun NotePicker(
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             lazyItems(notes) { note ->
-                Surface(
+                ExpressiveSurface(
                     onClick = { onSelect(note) },
                     modifier = Modifier.size(100.dp),
                     shape = SmallExpressiveShape,
@@ -5218,7 +5218,7 @@ private fun PromptInput(
             Spacer(Modifier.width(8.dp))
             Text(if (isGenerate) stringResource(R.string.st_NotepadScreen_aigenq151) else stringResource(R.string.st_NotepadScreen_aiedq152), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
-        TextField(
+        ExpressiveTextField(
             value = prompt,
             onValueChange = onPromptChange,
             placeholder = { Text(stringResource(R.string.st_NotepadScreen_aihint153)) },
@@ -5248,7 +5248,7 @@ private fun TrashBottomSheet(
     var confirmDeleteId by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
     val trashDateFmt = androidx.compose.runtime.remember { java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()) }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -5315,7 +5315,7 @@ private fun TrashBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     lazyItems(deletedNotes, key = { it.id }) { note ->
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.fillMaxWidth(),
                             color = noteSurfaceColor(note.color, MaterialTheme.colorScheme.surfaceContainerHighest).copy(0.1f).compositeOver(MaterialTheme.colorScheme.surfaceContainerHighest),
                             shape = LargeExpressiveShape,
@@ -5345,11 +5345,11 @@ private fun TrashBottomSheet(
                                     )
                                 }
                                 
-                                    IconButton(onClick = { haptic.click(); onRestore(note) }) {
+                                    ExpressiveIconButton(onClick = { haptic.click(); onRestore(note) }) {
                                     Icon(Icons.Rounded.Restore, stringResource(R.string.st_NotepadScreen_cdrestore156), tint = MaterialTheme.colorScheme.primary)
                                 }
                                 
-                                IconButton(onClick = { haptic.click(); confirmDeleteId = note.id }) {
+                                ExpressiveIconButton(onClick = { haptic.click(); confirmDeleteId = note.id }) {
                                     Icon(Icons.Rounded.DeleteForever, stringResource(R.string.st_NotepadScreen_d44), tint = MaterialTheme.colorScheme.error)
                                 }
                             }

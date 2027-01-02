@@ -284,7 +284,7 @@ fun TrackList(
             }
             if (state.hiddenOtherAudioCount > 0 && state.hideNonMusicAudio) {
                 item(key = "filtered_audio_footer", contentType = "filtered_footer") {
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { viewModel.toggleHideNonMusicAudio() },
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -366,7 +366,7 @@ fun TrackSectionHeader(
     onTween: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = color.copy(alpha = 0.10f)
@@ -392,7 +392,7 @@ fun TrackSectionHeader(
             )
             if (showTweenArrow) {
                 Spacer(Modifier.width(8.dp))
-                Surface(
+                ExpressiveSurface(
                     onClick = onTween,
                     modifier = Modifier.size(28.dp),
                     shape = CircleShape,
@@ -604,7 +604,7 @@ fun TrackItem(
 
                 // Cloud badge for online (not-yet-downloaded) tracks
                 if (track.path == null && track.sourceUrl != null) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(3.dp)
@@ -685,7 +685,7 @@ fun TrackItem(
             }
 
             if (isSelectionMode) {
-                Checkbox(
+                ExpressiveCheckbox(
                     checked = isSelected,
                     onCheckedChange = { onClick() },
                     colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
@@ -696,7 +696,7 @@ fun TrackItem(
                     // affordance; everything else is one tap into the overflow,
                     // instead of stacking a third permanent circular button.
                     if (track.path == null && track.sourceUrl != null) {
-                        IconButton(onClick = onDownload, modifier = Modifier.size(38.dp)) {
+                        ExpressiveIconButton(onClick = onDownload, modifier = Modifier.size(38.dp)) {
                             Icon(
                                 Icons.Rounded.Download,
                                 contentDescription = stringResource(R.string.st_MusicPlayerScreen_d19),
@@ -706,7 +706,7 @@ fun TrackItem(
                         }
                     }
 
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             haptics.longClick()
                             onToggleFavorite()
@@ -724,7 +724,7 @@ fun TrackItem(
                     }
 
                     Box {
-                        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(38.dp)) {
+                        ExpressiveIconButton(onClick = { showMenu = true }, modifier = Modifier.size(38.dp)) {
                             Icon(
                                 Icons.Rounded.MoreVert,
                                 contentDescription = stringResource(R.string.st_MusicPlayerScreen_mo22),
@@ -732,7 +732,7 @@ fun TrackItem(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        DropdownMenu(
+                        ExpressiveDropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                             shape = RoundedCornerShape(16.dp)

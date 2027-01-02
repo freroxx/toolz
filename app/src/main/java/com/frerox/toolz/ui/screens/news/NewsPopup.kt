@@ -86,6 +86,9 @@ import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 internal data class NewsPriorityStyle(
     val labelRes: Int,
@@ -110,7 +113,7 @@ internal fun newsPriorityStyle(priority: String): NewsPriorityStyle {
 @Composable
 internal fun NewsPriorityChip(priority: String, modifier: Modifier = Modifier, small: Boolean = false) {
     val style = newsPriorityStyle(priority)
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = style.container
@@ -307,7 +310,7 @@ fun ToolzNewsPopup(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.size(52.dp),
                             shape = RoundedCornerShape(18.dp),
                             color = style.container
@@ -348,7 +351,7 @@ fun ToolzNewsPopup(
                             )
                         }
                         if (canSoftClose) {
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.size(32.dp)
                             ) {
@@ -369,7 +372,7 @@ fun ToolzNewsPopup(
                     )
 
                     if (hasImage) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier
@@ -397,7 +400,7 @@ fun ToolzNewsPopup(
 
                     // Critical bypass, explained inline — no hidden dialog.
                     if (item.priority == "critical" && !masterNewsEnabled) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
@@ -469,7 +472,7 @@ fun ToolzNewsPopup(
                         }
                     }
 
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         thickness = 1.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                     )
@@ -489,7 +492,7 @@ fun ToolzNewsPopup(
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { NewsLinks.share(context, item) },
                             modifier = Modifier.size(36.dp)
                         ) {

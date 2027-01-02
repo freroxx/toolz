@@ -33,6 +33,7 @@ import coil3.request.ImageRequest
 import coil3.size.Size
 import coil3.video.VideoFrameDecoder
 import com.frerox.toolz.data.cleaner.FileEntry
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private val IMAGE_EXT = setOf("jpg","jpeg","png","gif","webp","bmp","heic","heif")
 private val VIDEO_EXT = setOf("mp4","mkv","avi","mov","webm","flv")
@@ -52,7 +53,7 @@ fun CleanerThumb(
     corner: Dp = 14.dp
 ) {
     val e = ext.lowercase()
-    Surface(modifier = modifier, shape = RoundedCornerShape(corner), color = MaterialTheme.colorScheme.surfaceContainer) {
+    ExpressiveSurface(modifier = modifier, shape = RoundedCornerShape(corner), color = MaterialTheme.colorScheme.surfaceContainer) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             if (data != null && isPreviewable(e)) {
                 val context = LocalContext.current
@@ -88,7 +89,7 @@ private fun TypeTile(ext: String) {
         "pdf","doc","docx","xls","xlsx","ppt","pptx","txt" -> Icons.Rounded.Description to cs.secondary
         else -> Icons.Rounded.InsertDriveFile to cs.onSurfaceVariant.copy(alpha = 0.55f)
     }
-    Surface(shape = RoundedCornerShape(10.dp), color = tint.copy(alpha = 0.13f), modifier = Modifier.size(30.dp)) {
+    ExpressiveSurface(shape = RoundedCornerShape(10.dp), color = tint.copy(alpha = 0.13f), modifier = Modifier.size(30.dp)) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(17.dp), tint = tint) }
     }
 }
@@ -100,12 +101,12 @@ fun AppIconThumb(packageName: String, modifier: Modifier = Modifier, corner: Dp 
     val drawable: Drawable? = remember(packageName) {
         try { context.packageManager.getApplicationIcon(packageName) } catch (_: Exception) { null }
     }
-    Surface(modifier = modifier, shape = RoundedCornerShape(corner), color = MaterialTheme.colorScheme.surfaceContainer) {
+    ExpressiveSurface(modifier = modifier, shape = RoundedCornerShape(corner), color = MaterialTheme.colorScheme.surfaceContainer) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             if (drawable != null) {
                 AsyncImage(model = drawable, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             } else {
-                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f), modifier = Modifier.size(30.dp)) {
+                ExpressiveSurface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f), modifier = Modifier.size(30.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Android, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary) }
                 }
             }
@@ -115,9 +116,9 @@ fun AppIconThumb(packageName: String, modifier: Modifier = Modifier, corner: Dp 
 
 @Composable
 fun FolderThumb(modifier: Modifier = Modifier, corner: Dp = 14.dp) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(corner), color = MaterialTheme.colorScheme.surfaceContainer) {
+    ExpressiveSurface(modifier = modifier, shape = RoundedCornerShape(corner), color = MaterialTheme.colorScheme.surfaceContainer) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.13f), modifier = Modifier.size(30.dp)) {
+            ExpressiveSurface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.13f), modifier = Modifier.size(30.dp)) {
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Folder, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.tertiary) }
             }
         }

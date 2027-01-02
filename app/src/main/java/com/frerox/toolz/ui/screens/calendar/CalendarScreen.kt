@@ -264,6 +264,14 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import com.frerox.toolz.ui.components.ExpressiveCheckbox
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveBasicAlertDialog
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SECTION 1 ─ Design tokens & helpers
@@ -701,7 +709,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = hiltViewModel()) {
         // AI sheet
         if (showAiSheet) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
+            ExpressiveModalBottomSheet(
                 onDismissRequest = { showAiSheet = false },
                 sheetState       = sheetState,
                 containerColor   = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -866,7 +874,7 @@ private fun CalendarTopBar(
                 label = "pillScale"
             )
 
-            Surface(
+            ExpressiveSurface(
                 onClick = onMonthPickerClick,
                 shape   = SmallExpressiveShape,
                 color   = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = 0.7f),
@@ -1072,7 +1080,7 @@ private fun ExpressiveNavIconButton(icon: ImageVector, desc: String, onClick: ()
     val vibrationManager = LocalVibrationManager.current
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    Surface(
+    ExpressiveSurface(
         onClick = {
             scope.launch {
                 scale.animateTo(0.85f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMedium))
@@ -1152,7 +1160,7 @@ fun LoadingOverlay() {
             },
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        ExpressiveSurface(
             shape           = SquircleShape,
             color           = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 12.dp,
@@ -1379,7 +1387,7 @@ private fun MonthGrid(
             }
         }
 
-        HorizontalDivider(
+        ExpressiveDivider(
             modifier  = Modifier.padding(horizontal = 2.dp),
             thickness = 0.5.dp,
             color     = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
@@ -1630,7 +1638,7 @@ private fun DayPreviewPanel(
                         }
                         val total = events.size + tasks.size
                         if (total > 0) {
-                            Surface(
+                            ExpressiveSurface(
                                 color  = MaterialTheme.colorScheme.primaryContainer,
                                 shape  = SmallExpressiveShape
                             ) {
@@ -1645,7 +1653,7 @@ private fun DayPreviewPanel(
                         }
                     }
 
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         modifier  = Modifier.padding(horizontal = 20.dp),
                         thickness = 0.5.dp,
                         color     = MaterialTheme.colorScheme.outlineVariant.copy(0.4f)
@@ -1797,7 +1805,7 @@ private fun CompactEventItem(
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = !isSelectionMode
     ) {
-        Surface(
+        ExpressiveSurface(
             color   = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
                       else MaterialTheme.colorScheme.surfaceContainer,
             shape   = SmallExpressiveShape,
@@ -1867,7 +1875,7 @@ private fun CompactEventItem(
                                     .size(3.dp)
                                     .background(MaterialTheme.colorScheme.outlineVariant, CircleShape)
                             )
-                            Surface(
+                            ExpressiveSurface(
                                 color = resolved.copy(alpha = 0.08f * completedAlpha),
                                 shape = RoundedCornerShape(4.dp)
                             ) {
@@ -1904,7 +1912,7 @@ private fun CompactEventItem(
                     } else {
                         // Toggle button
                         // CAL-P2-04: explicit toggle control — card tap edits (onTap), never toggles.
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = {
                                 vibrationManager?.vibrateTick()
                                 onToggle()
@@ -1926,14 +1934,14 @@ private fun CompactEventItem(
                         }
                         // More menu
                         Box {
-                            IconButton(onClick = { showMenu = true }, Modifier.size(48.dp)) {
+                            ExpressiveIconButton(onClick = { showMenu = true }, Modifier.size(48.dp)) {
                                 Icon(
                                     Icons.Rounded.MoreVert, null,
                                     modifier = Modifier.size(14.dp),
                                     tint     = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.4f)
                                 )
                             }
-                            DropdownMenu(
+                            ExpressiveDropdownMenu(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false },
                                 shape = SmallExpressiveShape
@@ -1943,7 +1951,7 @@ private fun CompactEventItem(
                                     onClick = { onTap(); showMenu = false },
                                     leadingIcon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(16.dp)) }
                                 )
-                                HorizontalDivider()
+                                ExpressiveDivider()
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.st_CalendarScreen_a1b2), color = MaterialTheme.colorScheme.error) },
                                     onClick = { onDelete(); showMenu = false },
@@ -2013,7 +2021,7 @@ private fun CompactTaskItem(
                     )
                 }
                 // CAL-P2-11: tasks are toggleable (was read-only).
-                Checkbox(
+                ExpressiveCheckbox(
                     checked = task.isCompleted,
                     onCheckedChange = { onToggle(task) },
                     modifier = Modifier.semantics {
@@ -2190,7 +2198,7 @@ private fun AgendaDayHeader(dayMs: Long, isToday: Boolean, count: Int) {
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (isToday || isYesterday) {
-            Surface(
+            ExpressiveSurface(
                 color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                 shape = SmallExpressiveShape
             ) {
@@ -2217,12 +2225,12 @@ private fun AgendaDayHeader(dayMs: Long, isToday: Boolean, count: Int) {
                 color      = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        HorizontalDivider(
+        ExpressiveDivider(
             Modifier.weight(1f),
             thickness = 0.5.dp,
             color     = MaterialTheme.colorScheme.outlineVariant.copy(0.35f)
         )
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = CircleShape) {
+        ExpressiveSurface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = CircleShape) {
             Text(
                 count.toString(),
                 style    = MaterialTheme.typography.labelSmall,
@@ -2325,7 +2333,7 @@ fun AgendaEventCard(
                                 fontWeight = FontWeight.Medium
                             )
                             Box(Modifier.size(3.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
-                            Surface(color = resolved.copy(alpha = 0.09f), shape = RoundedCornerShape(4.dp)) {
+                            ExpressiveSurface(color = resolved.copy(alpha = 0.09f), shape = RoundedCornerShape(4.dp)) {
                                 Text(
                                     event.eventType,
                                     style      = MaterialTheme.typography.labelSmall,
@@ -2376,7 +2384,7 @@ fun AgendaEventCard(
                             )
                         }
                     } else {
-                        Checkbox(
+                        ExpressiveCheckbox(
                             checked = event.isCompleted,
                             onCheckedChange = {
                                 vibrationManager?.vibrateTick()
@@ -2390,14 +2398,14 @@ fun AgendaEventCard(
                     }
                     if (!selectionMode) {
                         Box {
-                            IconButton(onClick = { showMenu = true }, Modifier.size(36.dp)) {
+                            ExpressiveIconButton(onClick = { showMenu = true }, Modifier.size(36.dp)) {
                                 Icon(
                                     Icons.Rounded.MoreVert, null,
                                     modifier = Modifier.size(17.dp),
                                     tint     = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.35f)
                                 )
                             }
-                            DropdownMenu(
+                            ExpressiveDropdownMenu(
                                 expanded         = showMenu,
                                 onDismissRequest = { showMenu = false },
                                 shape            = SmallExpressiveShape
@@ -2421,7 +2429,7 @@ fun AgendaEventCard(
                                     onClick = { onEdit(); showMenu = false },
                                     leadingIcon = { Icon(Icons.Rounded.Edit, null) }
                                 )
-                                HorizontalDivider()
+                                ExpressiveDivider()
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.st_CalendarScreen_a1b2), color = MaterialTheme.colorScheme.error) },
                                     onClick = {
@@ -2437,7 +2445,7 @@ fun AgendaEventCard(
             }
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             // CAL-P2-04: agenda tap EDITS (accidental toggles had no undo); toggle via checkbox/menu.
             // Selection mode reroutes taps to selection and exposes a long-press entry point.
             color    = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
@@ -2505,7 +2513,7 @@ fun AgendaEventCard(
                                 fontWeight = FontWeight.Medium
                             )
                             Box(Modifier.size(3.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
-                            Surface(color = resolved.copy(alpha = 0.09f), shape = RoundedCornerShape(4.dp)) {
+                            ExpressiveSurface(color = resolved.copy(alpha = 0.09f), shape = RoundedCornerShape(4.dp)) {
                                 Text(
                                     event.eventType,
                                     style      = MaterialTheme.typography.labelSmall,
@@ -2556,7 +2564,7 @@ fun AgendaEventCard(
                             )
                         }
                     } else {
-                        Checkbox(
+                        ExpressiveCheckbox(
                             checked = event.isCompleted,
                             onCheckedChange = {
                                 vibrationManager?.vibrateTick()
@@ -2570,14 +2578,14 @@ fun AgendaEventCard(
                     }
                     if (!selectionMode) {
                         Box {
-                            IconButton(onClick = { showMenu = true }, Modifier.size(36.dp)) {
+                            ExpressiveIconButton(onClick = { showMenu = true }, Modifier.size(36.dp)) {
                                 Icon(
                                     Icons.Rounded.MoreVert, null,
                                     modifier = Modifier.size(17.dp),
                                     tint     = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.35f)
                                 )
                             }
-                            DropdownMenu(
+                            ExpressiveDropdownMenu(
                                 expanded         = showMenu,
                                 onDismissRequest = { showMenu = false },
                                 shape            = SmallExpressiveShape
@@ -2601,7 +2609,7 @@ fun AgendaEventCard(
                                     onClick = { onEdit(); showMenu = false },
                                     leadingIcon = { Icon(Icons.Rounded.Edit, null) }
                                 )
-                                HorizontalDivider()
+                                ExpressiveDivider()
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.st_CalendarScreen_a1b2), color = MaterialTheme.colorScheme.error) },
                                     onClick = {
@@ -2665,7 +2673,7 @@ fun AgendaTaskCard(
                             textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null
                         )
                         Spacer(Modifier.height(2.dp))
-                        Surface(color = TaskGreen.copy(0.12f), shape = RoundedCornerShape(4.dp)) {
+                        ExpressiveSurface(color = TaskGreen.copy(0.12f), shape = RoundedCornerShape(4.dp)) {
                             Text(
                                 "Task · ${task.category}",
                                 style    = MaterialTheme.typography.labelSmall,
@@ -2676,7 +2684,7 @@ fun AgendaTaskCard(
                         }
                     }
                     // CAL-P2-11: tasks are toggleable (was read-only).
-                    Checkbox(
+                    ExpressiveCheckbox(
                         checked = task.isCompleted,
                         onCheckedChange = { onToggle(task) },
                         modifier = Modifier.semantics {
@@ -2688,7 +2696,7 @@ fun AgendaTaskCard(
             }
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             color    = MaterialTheme.colorScheme.surfaceContainerLow,
             shape    = SquircleShape,
             modifier = Modifier
@@ -2724,7 +2732,7 @@ fun AgendaTaskCard(
                             textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null
                         )
                         Spacer(Modifier.height(2.dp))
-                        Surface(color = TaskGreen.copy(0.12f), shape = RoundedCornerShape(4.dp)) {
+                        ExpressiveSurface(color = TaskGreen.copy(0.12f), shape = RoundedCornerShape(4.dp)) {
                             Text(
                                 "Task · ${task.category}",
                                 style    = MaterialTheme.typography.labelSmall,
@@ -2735,7 +2743,7 @@ fun AgendaTaskCard(
                         }
                     }
                     // CAL-P2-11: tasks are toggleable (was read-only).
-                    Checkbox(
+                    ExpressiveCheckbox(
                         checked = task.isCompleted,
                         onCheckedChange = { onToggle(task) },
                         modifier = Modifier.semantics {
@@ -2764,7 +2772,7 @@ fun SyncConfirmationOverlay(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    ExpressiveSurface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -2778,7 +2786,7 @@ fun SyncConfirmationOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = MediumExpressiveShape,
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     modifier = Modifier.size(52.dp)
@@ -2808,7 +2816,7 @@ fun SyncConfirmationOverlay(
             Spacer(Modifier.height(16.dp))
 
             // Reminder preference
-            Surface(
+            ExpressiveSurface(
                 color  = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape  = SquircleShape,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(0.35f))
@@ -2956,7 +2964,7 @@ fun SyncResultCard(result: SyncResult, onClick: () -> Unit) {
                     )
                     if (isReschedule) {
                         Spacer(Modifier.height(4.dp))
-                        Surface(
+                        ExpressiveSurface(
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             shape = RoundedCornerShape(4.dp)
                         ) {
@@ -2974,7 +2982,7 @@ fun SyncResultCard(result: SyncResult, onClick: () -> Unit) {
             }
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             onClick = {
                 vibrationManager?.vibrateTick()
                 onClick()
@@ -3006,7 +3014,7 @@ fun SyncResultCard(result: SyncResult, onClick: () -> Unit) {
                     )
                     if (isReschedule) {
                         Spacer(Modifier.height(4.dp))
-                        Surface(
+                        ExpressiveSurface(
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             shape = RoundedCornerShape(4.dp)
                         ) {
@@ -3042,7 +3050,7 @@ fun DayDetailSheet(
     onTaskToggle: (TaskEntry) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState       = sheetState,
         containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -3088,7 +3096,7 @@ fun DayDetailSheet(
                 }
                 val total = events.size + tasks.size
                 if (total > 0) {
-                    Surface(
+                    ExpressiveSurface(
                         color  = MaterialTheme.colorScheme.primaryContainer,
                         shape  = SmallExpressiveShape
                     ) {
@@ -3149,7 +3157,7 @@ fun SmallEventItem(
     val color = remember(event.subjectColor) { eventColor(event.subjectColor) } ?: MaterialTheme.colorScheme.primary
     val timeText = rememberTimeText(event.timestamp)
 
-    Surface(
+    ExpressiveSurface(
         // CAL-P2-04: tap edits; toggle lives in the overflow/menu, never on the row.
         onClick  = onEdit,
         color    = color.copy(alpha = 0.06f),
@@ -3183,7 +3191,7 @@ fun SmallEventItem(
                 )
             }
             Row {
-                IconButton(onClick = {
+                ExpressiveIconButton(onClick = {
                     vibrationManager?.vibrateTick()
                     onToggle()
                 }, Modifier.size(36.dp)) {
@@ -3194,10 +3202,10 @@ fun SmallEventItem(
                         tint = if (event.isCompleted) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(0.5f)
                     )
                 }
-                IconButton(onClick = onEdit, Modifier.size(36.dp)) {
+                ExpressiveIconButton(onClick = onEdit, Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.5f))
                 }
-                IconButton(onClick = {
+                ExpressiveIconButton(onClick = {
                     vibrationManager?.vibrateTick()
                     onDelete()
                 }, Modifier.size(36.dp)) {
@@ -3243,7 +3251,7 @@ fun AiVisionSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = MediumExpressiveShape,
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     modifier = Modifier.size(46.dp)
@@ -3267,7 +3275,7 @@ fun AiVisionSheetContent(
             }
             // Model selector pill
             Box {
-                Surface(
+                ExpressiveSurface(
                     onClick = { modelExpanded = true },
                     color   = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape   = SmallExpressiveShape
@@ -3285,7 +3293,7 @@ fun AiVisionSheetContent(
                         Icon(Icons.Default.ArrowDropDown, null, modifier = Modifier.size(16.dp))
                     }
                 }
-                DropdownMenu(
+                ExpressiveDropdownMenu(
                     expanded         = modelExpanded,
                     onDismissRequest = { modelExpanded = false },
                     modifier         = Modifier.widthIn(min = 220.dp),
@@ -3348,7 +3356,7 @@ fun AiVisionSheetContent(
                     ) {
                         Icon(Icons.Default.Close, null, modifier = Modifier.size(14.dp))
                     }
-                    Surface(
+                    ExpressiveSurface(
                         Modifier.align(Alignment.BottomStart).padding(10.dp),
                         color = Color.Black.copy(0.5f),
                         shape = SmallExpressiveShape
@@ -3365,7 +3373,7 @@ fun AiVisionSheetContent(
         }
 
         // Prompt field
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value         = aiPrompt,
             onValueChange = onPromptChange,
             modifier      = Modifier.fillMaxWidth(),
@@ -3391,7 +3399,7 @@ fun AiVisionSheetContent(
         )
 
         // Tip banner
-        Surface(
+        ExpressiveSurface(
             color  = MaterialTheme.colorScheme.primaryContainer.copy(0.25f),
             shape  = SmallExpressiveShape
         ) {
@@ -3454,7 +3462,7 @@ private fun PickerRow(
     onClick: () -> Unit,
 ) {
     val vibrationManager = LocalVibrationManager.current
-    Surface(
+    ExpressiveSurface(
         onClick = {
             vibrationManager?.vibrateTick()
             onClick()
@@ -3760,11 +3768,11 @@ private fun EventFormDialog(
     onConfirm: () -> Unit,
 ) {
     val vibrationManager = LocalVibrationManager.current
-    BasicAlertDialog(
+    ExpressiveBasicAlertDialog(
         onDismissRequest = onDismiss,
         properties       = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier       = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
@@ -3787,7 +3795,7 @@ private fun EventFormDialog(
                 )
 
                 // Title field
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value         = title,
                     onValueChange = onTitleChange,
                     label         = { Text(stringResource(R.string.st_CalendarScreen_u7v8)) },
@@ -3799,7 +3807,7 @@ private fun EventFormDialog(
                 )
 
                 // Description field
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value         = description,
                     onValueChange = onDescChange,
                     label         = { Text(stringResource(R.string.st_CalendarScreen_a1b3)) },
@@ -3815,7 +3823,7 @@ private fun EventFormDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         onClick = {
                             vibrationManager?.vibrateTick()
                             onDateClick()
@@ -3831,7 +3839,7 @@ private fun EventFormDialog(
                             Text(dateLbl, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    Surface(
+                    ExpressiveSurface(
                         onClick = {
                             vibrationManager?.vibrateTick()
                             onTimeClick()
@@ -3850,7 +3858,7 @@ private fun EventFormDialog(
                 }
 
                 // Reminders toggle
-                Surface(
+                ExpressiveSurface(
                     color    = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
                     shape    = SmallExpressiveShape,
                     modifier = Modifier.fillMaxWidth()
@@ -3930,8 +3938,8 @@ fun TimePickerDialog(
     onConfirm: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
+    ExpressiveBasicAlertDialog(onDismissRequest = onDismiss) {
+        ExpressiveSurface(
             shape          = SquircleShape,
             color          = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 4.dp
@@ -3979,8 +3987,8 @@ fun MonthPickerDialog(
     val maxYear = nowYear + 5
     val months = remember { java.text.DateFormatSymbols.getInstance(Locale.getDefault()).shortMonths.toList() }
 
-    BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
+    ExpressiveBasicAlertDialog(onDismissRequest = onDismiss) {
+        ExpressiveSurface(
             modifier       = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             shape          = SquircleShape,
             color          = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -3999,7 +4007,7 @@ fun MonthPickerDialog(
                 )
 
                 // Year selector
-                Surface(
+                ExpressiveSurface(
                     color    = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
                     shape    = SmallExpressiveShape,
                     modifier = Modifier.fillMaxWidth()

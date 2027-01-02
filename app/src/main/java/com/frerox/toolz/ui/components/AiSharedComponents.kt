@@ -126,7 +126,7 @@ fun SharedChatBubble(
             ) {
                 if (!isUser) {
                     if (isCoach) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.size(34.dp),
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer
@@ -150,7 +150,7 @@ fun SharedChatBubble(
                     RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
                 }
 
-                Surface(
+                ExpressiveSurface(
                     shape  = bubbleShape,
                     color  = if (isUser) MaterialTheme.colorScheme.primary else AiDesign.glassColor(),
                     border = if (isUser) null else BorderStroke(1.dp, AiDesign.glassBorder()),
@@ -174,7 +174,7 @@ fun SharedChatBubble(
                         }
 
                         if (sources.isNotEmpty() && onShowSources != null) {
-                            HorizontalDivider(
+                            ExpressiveDivider(
                                 Modifier.padding(vertical = 10.dp), 0.5.dp,
                                 (if (isUser) MaterialTheme.colorScheme.onPrimary else AiDesign.textColor()).copy(alpha = 0.12f),
                             )
@@ -231,7 +231,7 @@ fun SharedChatBubble(
                     modifier = Modifier.padding(start = 58.dp, end = 14.dp, top = 6.dp),
                 ) { ddState ->
                     when (ddState) {
-                        DeepDiveState.PENDING -> Surface(
+                        DeepDiveState.PENDING -> ExpressiveSurface(
                             onClick = { onDeepDive(message) },
                             shape = MediumExpressiveShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
@@ -242,7 +242,7 @@ fun SharedChatBubble(
                                 Text("Deep Dive — search all sources", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                             }
                         }
-                        DeepDiveState.IN_PROGRESS -> Surface(
+                        DeepDiveState.IN_PROGRESS -> ExpressiveSurface(
                             shape = MediumExpressiveShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
@@ -323,7 +323,7 @@ fun SharedAiInputBar(
                     model = selectedImage, contentDescription = null,
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                 )
-                Surface(
+                ExpressiveSurface(
                     onClick = onRemoveImage ?: {},
                     modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp),
                     shape = CircleShape,
@@ -350,7 +350,7 @@ fun SharedAiInputBar(
             )
         }
 
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
             shape = BouncyShape,
             color = AiDesign.glassColor(),
@@ -383,7 +383,7 @@ fun SharedAiInputBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showAttach) {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { onAttach?.invoke() },
                         modifier = Modifier.size(42.dp),
                     ) {
@@ -433,7 +433,7 @@ fun SharedAiInputBar(
                         animationSpec = spring(Spring.DampingRatioMediumBouncy),
                         label = "searchScale",
                     )
-                    Surface(
+                    ExpressiveSurface(
                         onClick = onToggleAiSearch,
                         shape = MediumExpressiveShape,
                         color = searchBg,
@@ -490,7 +490,7 @@ fun SharedAiInputBar(
                         label = "sendStop",
                     ) { loading ->
                         if (loading) {
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = onCancel,
                                 modifier = Modifier.size(42.dp),
                                 shape = MediumExpressiveShape,
@@ -505,7 +505,7 @@ fun SharedAiInputBar(
                                 targetValue = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
                                 label = "sendColor",
                             )
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = onSend,
                                 modifier = Modifier.size(42.dp).graphicsLayer { scaleX = sendScale; scaleY = sendScale },
                                 shape = MediumExpressiveShape,
@@ -531,7 +531,7 @@ fun SharedAiInputBar(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SourcesPill(sources: List<SearchResult>, isUser: Boolean, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick, shape = MediumExpressiveShape,
         modifier = Modifier.defaultMinSize(minHeight = 40.dp),
         color   = if (isUser) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
@@ -565,7 +565,7 @@ fun SourceFavicon(url: String, size: Dp) {
     // Local/direct favicon loading (same component the Search tab uses).
     // The previous Google s2 favicons URL leaked every source domain to
     // Google on each render.
-    Surface(modifier = Modifier.size(size), shape = CircleShape, color = Color.White, border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f))) {
+    ExpressiveSurface(modifier = Modifier.size(size), shape = CircleShape, color = Color.White, border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f))) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             com.frerox.toolz.ui.screens.search.components.PrivacyFaviconImage(url = url, size = size * 0.75f)
         }
@@ -574,7 +574,7 @@ fun SourceFavicon(url: String, size: Dp) {
 
 @Composable
 fun AiAvatar(config: AiConfig?, size: Dp, modifier: Modifier = Modifier, performanceMode: Boolean = false) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.size(size),
         shape = CircleShape,
         color = config?.let { AiDesign.providerColor(it.provider) } ?: MaterialTheme.colorScheme.primary,

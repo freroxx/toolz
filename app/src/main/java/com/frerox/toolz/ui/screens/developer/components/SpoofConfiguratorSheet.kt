@@ -66,6 +66,9 @@ import com.frerox.toolz.ui.screens.developer.icon
 import com.frerox.toolz.ui.screens.developer.openRoute
 import com.frerox.toolz.ui.screens.developer.spoofFixtureSummary
 import kotlinx.coroutines.delay
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,7 +88,7 @@ fun SpoofConfiguratorSheet(
     val specs = tool.fieldSpecs
     val route = tool.openRoute
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -147,7 +150,7 @@ fun SpoofConfiguratorSheet(
                 }
 
                 item {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 }
 
                 if (specs.isNotEmpty()) {
@@ -245,7 +248,7 @@ fun SpoofConfiguratorSheet(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -325,7 +328,7 @@ private fun FixtureTextField(
         }
     }
 
-    OutlinedTextField(
+    ExpressiveOutlinedTextField(
         value = text,
         onValueChange = { value ->
             val next = value.take(spec.maxLength)

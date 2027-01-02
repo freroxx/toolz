@@ -176,6 +176,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.frerox.toolz.ui.components.ExpressiveAssistChip
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveListItem
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Layout engine (public API unchanged)
@@ -1370,7 +1379,7 @@ private fun EmptyDashboardWidgetGhost(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     height: Dp,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth().height(height),
         shape = DashShape.Tile,
         color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
@@ -1540,7 +1549,7 @@ fun DashboardSectionHeader(
                     ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onMoveUp != null) {
-                    IconButton(onClick = onMoveUp, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = onMoveUp, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = stringResource(R.string.st_Grid_MoveSectionUp),
@@ -1550,7 +1559,7 @@ fun DashboardSectionHeader(
                     }
                 }
                 if (onMoveDown != null) {
-                    IconButton(onClick = onMoveDown, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = onMoveDown, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
                             contentDescription = stringResource(R.string.st_Grid_MoveSectionDown),
@@ -1560,7 +1569,7 @@ fun DashboardSectionHeader(
                     }
                 }
                 if (onToggleEnabled != null) {
-                    IconButton(onClick = onToggleEnabled, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = onToggleEnabled, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = if (isEnabled) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                             contentDescription = stringResource(if (isEnabled) R.string.st_Grid_HideSection else R.string.st_Grid_ShowSection),
@@ -1570,7 +1579,7 @@ fun DashboardSectionHeader(
                     }
                 }
                 if (onRename != null) {
-                    IconButton(onClick = onRename, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = onRename, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = stringResource(R.string.st_Grid_RenameSection),
@@ -1580,7 +1589,7 @@ fun DashboardSectionHeader(
                     }
                 }
                 if (onDelete != null) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = stringResource(R.string.st_Grid_DeleteSection),
@@ -1619,7 +1628,7 @@ private fun RemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -1687,7 +1696,7 @@ private fun TileSurface(
             Box(modifier = Modifier.fillMaxSize()) { content() }
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
@@ -1767,13 +1776,13 @@ fun HomeEditTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            FilledTonalIconButton(onClick = onAddClick, enabled = visible) {
+            ToolzTonalExpressiveIconButton(onClick = onAddClick, enabled = visible) {
                 Icon(Icons.Rounded.Add, stringResource(R.string.st_Grid_AddToHome), modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onManageHomesClick, enabled = visible) {
+            ExpressiveIconButton(onClick = onManageHomesClick, enabled = visible) {
                 Icon(Icons.Rounded.ViewCarousel, stringResource(R.string.st_Grid_ManageHomes), modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onActionsClick, enabled = visible) {
+            ExpressiveIconButton(onClick = onActionsClick, enabled = visible) {
                 Icon(Icons.Rounded.Tune, stringResource(R.string.st_Grid_CustomizeControlBar), modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(4.dp))
@@ -1825,7 +1834,7 @@ fun HomeEditTopBar(
                 if (glassEnabled) {
                     GlassCard(modifier = Modifier.fillMaxWidth(), shape = DashShape.Card) { content() }
                 } else {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = DashShape.Card,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2289,7 +2298,7 @@ fun HomeGridPage(
                             ) + fadeOut(tween(160, easing = FastOutSlowInEasing)),
                         ) {
                         if (visibleSecItems.isEmpty() && isEditMode && section != null) {
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = { onAddItem(section.id) },
                                 shape = DashShape.Tile,
                                 color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
@@ -2446,7 +2455,7 @@ fun HomeGridPage(
                 onDismissRequest = { renamingSection = null },
                 title = { Text(stringResource(R.string.st_Grid_RenameSection)) },
                 text = {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = renameInput,
                         onValueChange = { renameInput = it },
                         singleLine = true,
@@ -2494,7 +2503,7 @@ fun HomeGridPage(
                 onDismissRequest = { creatingSection = false },
                 title = { Text(stringResource(R.string.st_Grid_NewSection)) },
                 text = {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = newSectionTitle,
                         onValueChange = { newSectionTitle = it },
                         singleLine = true,
@@ -2551,7 +2560,7 @@ private fun CustomHomeHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = DashShape.Tile,
                 color = accent.copy(alpha = 0.16f),
                 modifier = Modifier.size(38.dp),
@@ -2582,7 +2591,7 @@ private fun CustomHomeHeader(
             enter = scaleIn(fastSpatialSpring()) + fadeIn(tween(280)),
             exit = scaleOut(fastSpatialSpring()) + fadeOut(tween(220)),
         ) {
-            IconButton(onClick = onCustomize) {
+            ExpressiveIconButton(onClick = onCustomize) {
                 Icon(Icons.Rounded.Tune, stringResource(R.string.st_Grid_CustomizeHome))
             }
         }
@@ -2604,7 +2613,7 @@ private fun EmptyHomeCard(onClick: () -> Unit) {
         )
         value
     }
-    Surface(
+    ExpressiveSurface(
         shape = DashShape.Card,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
@@ -3678,7 +3687,7 @@ private fun BoxScope.GridCell(
                     .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), TileShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -3867,7 +3876,7 @@ private fun BoxScope.GridCell(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shadowElevation = 3.dp,
@@ -3895,7 +3904,7 @@ private fun BoxScope.GridCell(
             val shortcutDef = remember(tool?.route) {
                 tool?.route?.let { ToolShortcutDefinitions.findByRoute(it) }
             }
-            DropdownMenu(
+            ExpressiveDropdownMenu(
                 expanded = showContextMenu,
                 onDismissRequest = { showContextMenu = false },
                 shape = DashShape.Card,
@@ -4126,7 +4135,7 @@ private fun GridTileContent(
                     // visible placeholder instead of a dead blank cell, and
                     // let a tap open the options sheet so it can be removed.
                     val missingActionCd = stringResource(R.string.st_Grid_MissingActionCd)
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(cornerDp.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
@@ -4320,7 +4329,7 @@ private fun ResizableToolTile(
                     ) {
                         ToolIconWell(icon = tool.icon, wellSize = wellSize, tint = iconTint)
                         if (isLive) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = liveInk.copy(alpha = 0.18f),
                             ) {
@@ -4507,7 +4516,7 @@ private fun ResizableActionTile(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(icon, null, tint = ink, modifier = Modifier.size(36.dp))
-                                Surface(
+                                ExpressiveSurface(
                                     shape = CircleShape,
                                     color = ink.copy(alpha = 0.22f),
                                     modifier = Modifier.size(28.dp),
@@ -4679,7 +4688,7 @@ fun GridItemOptionsSheet(
         else -> cs.primary
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = DashShape.Sheet,
@@ -4771,7 +4780,7 @@ fun GridItemOptionsSheet(
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurfaceVariant,
                     )
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = cs.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
@@ -4782,7 +4791,7 @@ fun GridItemOptionsSheet(
                         ) {
                             (1..4).forEach { rows ->
                                 val selected = recentToolsRows == rows
-                                Surface(
+                                ExpressiveSurface(
                                     onClick = {
                                         vibrationManager?.vibrateClick()
                                         onRecentToolsRowsChange(rows)
@@ -4807,11 +4816,11 @@ fun GridItemOptionsSheet(
             }
 
             if (isFeatured && onToggleFeaturedReasons != null) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = cs.surfaceContainer,
                 ) {
-                    ListItem(
+                    ExpressiveListItem(
                         headlineContent = { Text(stringResource(R.string.st_Grid_ShowPickReasons), fontWeight = FontWeight.SemiBold) },
                         supportingContent = { Text(stringResource(R.string.st_Grid_ShowPickReasonsDesc)) },
                         trailingContent = {
@@ -4867,11 +4876,11 @@ fun GridItemOptionsSheet(
             }
 
             if (isAction && matchedAction != null && onEditAction != null) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = cs.surfaceContainer,
                 ) {
-                    ListItem(
+                    ExpressiveListItem(
                         headlineContent = { Text(stringResource(R.string.st_Grid_EditInActionsStudio), fontWeight = FontWeight.SemiBold) },
                         supportingContent = { Text(stringResource(R.string.st_Grid_EditInActionsStudioDesc)) },
                         leadingContent = { Icon(Icons.Rounded.Tune, null, tint = accentColor) },
@@ -4887,11 +4896,11 @@ fun GridItemOptionsSheet(
             }
 
             if (isAction && matchedAction != null && onPinActionToHome != null) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = cs.surfaceContainer,
                 ) {
-                    ListItem(
+                    ExpressiveListItem(
                         headlineContent = { Text(stringResource(R.string.lw_add_to_home), fontWeight = FontWeight.SemiBold) },
                         leadingContent = { Icon(Icons.Rounded.AddToHomeScreen, null, tint = accentColor) },
                         trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant) },
@@ -4906,11 +4915,11 @@ fun GridItemOptionsSheet(
             }
 
             if (isTool && onCreateActionFromTool != null) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = cs.surfaceContainer,
                 ) {
-                    ListItem(
+                    ExpressiveListItem(
                         headlineContent = { Text(stringResource(R.string.st_Grid_CreateAction), fontWeight = FontWeight.SemiBold) },
                         leadingContent = { Icon(Icons.Rounded.Bolt, null, tint = accentColor) },
                         trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant) },
@@ -4932,7 +4941,7 @@ fun GridItemOptionsSheet(
                 validSizePresetsFor(item, maxCols)
             }
             if (capabilities.canResize && !isRecentTools && sizePresets.size > 1) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = cs.surfaceContainer,
                 ) {
@@ -4964,7 +4973,7 @@ fun GridItemOptionsSheet(
 
             // ── Placement (Order, Section, Home) ────────────────────────────
             if (capabilities.canMove || homeSections.size > 1 || homes.size > 1) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = cs.surfaceContainer,
                 ) {
@@ -4984,7 +4993,7 @@ fun GridItemOptionsSheet(
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FilledTonalIconButton(
+                                    ToolzTonalExpressiveIconButton(
                                         onClick = {
                                             vibrationManager?.vibrateTick()
                                             onMoveStep(-1)
@@ -4993,7 +5002,7 @@ fun GridItemOptionsSheet(
                                     ) {
                                         Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.st_Grid_MoveEarlier), modifier = Modifier.size(18.dp))
                                     }
-                                    FilledTonalIconButton(
+                                    ToolzTonalExpressiveIconButton(
                                         onClick = {
                                             vibrationManager?.vibrateTick()
                                             onMoveStep(1)
@@ -5007,7 +5016,7 @@ fun GridItemOptionsSheet(
                         }
 
                         if (homeSections.size > 1) {
-                            if (capabilities.canMove) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.2f))
+                            if (capabilities.canMove) ExpressiveDivider(color = cs.outlineVariant.copy(alpha = 0.2f))
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = stringResource(R.string.st_Grid_Section),
@@ -5036,7 +5045,7 @@ fun GridItemOptionsSheet(
 
                         if (homes.size > 1) {
                             if (capabilities.canMove || homeSections.size > 1) {
-                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.2f))
+                                ExpressiveDivider(color = cs.outlineVariant.copy(alpha = 0.2f))
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
@@ -5050,7 +5059,7 @@ fun GridItemOptionsSheet(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     homes.filter { it.id != item.homeId }.forEach { home ->
-                                        AssistChip(
+                                        ExpressiveAssistChip(
                                             onClick = {
                                                 vibrationManager?.vibrateClick()
                                                 onMoveToHome(home.id)
@@ -5146,7 +5155,7 @@ private fun AddedBadge(count: Int, color: Color, modifier: Modifier = Modifier) 
         else scaleOut(fastSpatialSpring()) + fadeOut(tween(200)),
         modifier = modifier,
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = color,
             contentColor = Color.White,
@@ -5186,7 +5195,7 @@ private fun PickerTile(
             .fillMaxWidth()
             .height(92.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = DashShape.Tile,
             color = container,
             border = BorderStroke(
@@ -5318,7 +5327,7 @@ fun AddToHomeSheet(
     }
     val tabs = remember { listOf("TOOLS" to R.string.st_Grid_TabTools, "WIDGETS" to R.string.st_Grid_TabWidgets, "ACTIONS" to R.string.st_Grid_TabActions) }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = DashShape.Sheet,
@@ -5424,14 +5433,14 @@ fun AddToHomeSheet(
             ) {
                 Column {
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
                         placeholder = { Text(stringResource(if (tab == "ACTIONS") R.string.st_Grid_SearchActions else R.string.st_Grid_SearchTools)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                         trailingIcon = {
                             if (search.isNotEmpty()) {
-                                IconButton(onClick = { search = "" }) {
+                                ExpressiveIconButton(onClick = { search = "" }) {
                                     Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch))
                                 }
                             }
@@ -5505,7 +5514,7 @@ fun AddToHomeSheet(
                             val key = "widget:${option.ref}"
                             val count = added[key] ?: 0
                             Box(modifier = Modifier.fillMaxWidth()) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = DashShape.Card,
                                     color = cs.surfaceContainerHigh,
                                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.2f)),

@@ -118,6 +118,9 @@ import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import kotlinx.coroutines.delay
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Resolves engine copy at the UI layer. Literals (user data) render as-is;
@@ -279,7 +282,7 @@ fun DashboardStatusHero(
             label = "statusHeroHiddenPlaceholder",
         ) { showPlaceholder ->
             if (showPlaceholder) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = DashShape.Tile,
                     color = cs.surfaceContainerLow,
@@ -407,7 +410,7 @@ fun DashboardStatusHero(
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateTick()
                             onHideStatus()
@@ -431,7 +434,7 @@ fun DashboardStatusHero(
             }
         }
 
-        DropdownMenu(
+        ExpressiveDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
@@ -613,7 +616,7 @@ private fun StatusHeroUnitContent(
                     // the text column never reflows when the candidate changes
                     // or edit mode toggles; the greeting's sun/moon icon now
                     // shows (quietly, ambient) instead of being discarded.
-                    Surface(
+                    ExpressiveSurface(
                         shape = DashShape.Tile,
                         color = badgeContainer,
                         contentColor = badgeContentColor,

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import kotlinx.coroutines.delay
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun PomodoroQuoteMarquee(
@@ -67,7 +68,7 @@ fun PomodoroQuoteMarquee(
         }
     }
 
-    Surface(
+    ExpressiveSurface(
         color = activeColor.copy(alpha = 0.1f),
         shape = MaterialTheme.shapes.medium,
         modifier = modifier

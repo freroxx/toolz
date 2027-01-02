@@ -77,6 +77,8 @@ import com.frerox.toolz.ui.liquidglass.engine.GlassScope
 import com.frerox.toolz.ui.liquidglass.engine.toGlassAppearance
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalVibrationManager
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Liquid Glass settings card in [AppSkinScreen].
@@ -272,7 +274,7 @@ private fun LiquidGlassCardInner(
                         fontWeight = FontWeight.Black,
                         color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant,
                     )
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = if (enabled) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.5f),
                         border = BorderStroke(
@@ -337,7 +339,7 @@ private fun LiquidGlassCardInner(
                     .padding(bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                HorizontalDivider(
+                ExpressiveDivider(
                     color = scheme.outlineVariant.copy(alpha = 0.45f),
                     thickness = 0.5.dp,
                 )
@@ -390,7 +392,7 @@ private fun LiquidGlassCardInner(
                     }
                 }
 
-                HorizontalDivider(
+                ExpressiveDivider(
                     color = scheme.outlineVariant.copy(alpha = 0.30f),
                     thickness = 0.5.dp,
                 )

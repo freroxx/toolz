@@ -137,6 +137,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 /**
  * Dashboard-inspired reorder engine for the music queue.
@@ -387,7 +391,7 @@ fun QueueSheet(
         label = "queueDragTint"
     )
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -464,7 +468,7 @@ fun QueueSheet(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (onShuffleRemaining != null && localUpcoming.size >= 2) {
-                                FilledTonalIconButton(
+                                ToolzTonalExpressiveIconButton(
                                     onClick = {
                                         haptic.tick()
                                         onShuffleRemaining()
@@ -484,7 +488,7 @@ fun QueueSheet(
                                 enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.85f),
                                 exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f)
                             ) {
-                                FilledTonalIconButton(
+                                ToolzTonalExpressiveIconButton(
                                     onClick = {
                                         haptic.longClick()
                                         showClearQueueDialog = true
@@ -707,7 +711,7 @@ private fun NowPlayingHeroCard(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(54.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant
@@ -751,7 +755,7 @@ private fun QueueEmptyState(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(60.dp),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -804,7 +808,7 @@ private fun QueueItemRow(
     }
 
     if (isPendingDelete) {
-        Surface(
+        ExpressiveSurface(
             modifier = modifier
                 .fillMaxWidth()
                 .height(66.dp)
@@ -861,7 +865,7 @@ private fun QueueItemRow(
     )
     val borderColor = if (isBeingDragged) dynamicColors.primary.copy(alpha = 0.45f) else Color.Transparent
 
-    Surface(
+    ExpressiveSurface(
         onClick = onTrackSelect,
         modifier = modifier
             .fillMaxWidth()
@@ -881,7 +885,7 @@ private fun QueueItemRow(
             modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(46.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
@@ -912,7 +916,7 @@ private fun QueueItemRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
+            ExpressiveIconButton(
                 onClick = { isPendingDelete = true },
                 modifier = Modifier.size(36.dp)
             ) {

@@ -131,6 +131,11 @@ import com.frerox.toolz.ui.screens.utils.QuizSessionState
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,7 +156,7 @@ fun PeriodicToolsHubSheet(
     val performanceMode = LocalPerformanceMode.current
     val scrollState = rememberScrollState()
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -313,7 +318,7 @@ private fun ToolHubTile(
     val liquidGlass = LocalLiquidGlassEnabled.current
     val isDark = LocalIsDarkTheme.current
 
-    Surface(
+    ExpressiveSurface(
         shape = shape,
         color = if (liquidGlass) Color.Transparent else containerColor,
         modifier = modifier
@@ -348,7 +353,7 @@ private fun ToolHubTile(
                 .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = contentColor.copy(alpha = 0.12f),
                 modifier = Modifier.size(40.dp),
@@ -429,7 +434,7 @@ fun ElementComparisonSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -472,14 +477,14 @@ fun ElementComparisonSheet(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = pickerQuery,
                         onValueChange = { pickerQuery = it },
                         label = { Text(stringResource(R.string.ps_search_elements)) },
                         placeholder = { Text(stringResource(R.string.ps_search_hint)) },
                         trailingIcon = if (pickerQuery.isNotEmpty()) {
                             {
-                                IconButton(onClick = { pickerQuery = "" }) {
+                                ExpressiveIconButton(onClick = { pickerQuery = "" }) {
                                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.periodic_clear_search))
                                 }
                             }
@@ -511,7 +516,7 @@ fun ElementComparisonSheet(
                                     el.name,
                                     el.atomicNumber,
                                 )
-                                Surface(
+                                ExpressiveSurface(
                                     shape = RoundedCornerShape(18.dp),
                                     color = if (isOther) MaterialTheme.colorScheme.surfaceContainerLow else colors.container.copy(alpha = 0.65f),
                                     modifier = Modifier
@@ -533,7 +538,7 @@ fun ElementComparisonSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        Surface(shape = RoundedCornerShape(12.dp), color = colors.container, modifier = Modifier.size(42.dp)) {
+                                        ExpressiveSurface(shape = RoundedCornerShape(12.dp), color = colors.container, modifier = Modifier.size(42.dp)) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Text(el.symbol, fontWeight = FontWeight.Black, color = colors.content)
                                             }
@@ -635,7 +640,7 @@ fun ElementComparisonSheet(
                         },
                         label = "bondHint",
                     ) { (lbl, dsc, dChi) ->
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(22.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f),
                             modifier = Modifier.fillMaxWidth(),
@@ -702,7 +707,7 @@ private fun CompareHeaderCard(
     val bg by animateColorAsState(container, if (noMotion) tween(0) else PeriodicMotion.fastColorTween(), label = "cmpHeadBg")
     val fg by animateColorAsState(content, if (noMotion) tween(0) else PeriodicMotion.fastColorTween(), label = "cmpHeadFg")
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .clip(RoundedCornerShape(26.dp))
             .bouncyClick(scaleDown = 0.95f, onClick = onOpen),
@@ -714,7 +719,7 @@ private fun CompareHeaderCard(
             Text(element.symbol, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = fg)
             Text(element.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = fg.copy(alpha = 0.14f),
                 modifier = Modifier
@@ -815,7 +820,7 @@ private fun CompareBarRow(
             )
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+    ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 }
 
 @Composable
@@ -833,7 +838,7 @@ private fun CompareTextRow(label: String, t1: String, t2: String, showDivider: B
         }
     }
     if (showDivider) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+        ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
     }
 }
 
@@ -855,7 +860,7 @@ fun MolarMassSheet(
     val presets = listOf("H2O", "NaCl", "CO2", "C6H12O6", "Ca(OH)2", "H2SO4", "CuSO4·5H2O", "K4[Fe(CN)6]")
     val locale = Locale.US
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -886,14 +891,14 @@ fun MolarMassSheet(
                 Text(stringResource(R.string.periodic_molar_calc), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
             }
 
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = formulaInput,
                 onValueChange = onFormulaChange,
                 label = { Text(stringResource(R.string.ps_chemical_formula)) },
                 placeholder = { Text(stringResource(R.string.ps_formula_example)) },
                 trailingIcon = if (formulaInput.isNotEmpty()) {
                     {
-                        IconButton(onClick = { onFormulaChange("") }) {
+                        ExpressiveIconButton(onClick = { onFormulaChange("") }) {
                             Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.periodic_clear_search))
                         }
                     }
@@ -939,7 +944,7 @@ fun MolarMassSheet(
                 ) {
                     when (current) {
                         FormulaParseOutcome.Empty -> {
-                            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = stringResource(R.string.ps_enter_formula_hint),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -949,7 +954,7 @@ fun MolarMassSheet(
                             }
                         }
                         is FormulaParseOutcome.Error -> {
-                            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                            ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                                     Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                                     Text(
@@ -962,7 +967,7 @@ fun MolarMassSheet(
                         }
                         is FormulaParseOutcome.Success -> {
                             val res = current.result
-                            Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                            ExpressiveSurface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(20.dp)) {
                                     Text(
                                         stringResource(R.string.ps_total_molar_mass),
@@ -1013,7 +1018,7 @@ fun MolarMassSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Surface(shape = RoundedCornerShape(14.dp), color = colors.container, modifier = Modifier.size(44.dp)) {
+                                    ExpressiveSurface(shape = RoundedCornerShape(14.dp), color = colors.container, modifier = Modifier.size(44.dp)) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(comp.element.symbol, fontWeight = FontWeight.Black, color = colors.content)
                                         }
@@ -1033,7 +1038,7 @@ fun MolarMassSheet(
                                     )
                                 }
                                 if (idx < res.components.lastIndex) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                                    ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
                                 }
                             }
                         }
@@ -1100,7 +1105,7 @@ fun QuizAndFlashcardsSheet(
         else -> 3
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -1143,7 +1148,7 @@ fun QuizAndFlashcardsSheet(
                 val statBg = MaterialTheme.colorScheme.surfaceContainerLow
                 val glassOn = LocalLiquidGlassEnabled.current
                 val statRim = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.58f)
-                Surface(
+                ExpressiveSurface(
                     shape = statShape,
                     color = if (glassOn) Color.Transparent else statBg,
                     modifier = Modifier
@@ -1166,7 +1171,7 @@ fun QuizAndFlashcardsSheet(
                         }
                     }
                 }
-                Surface(
+                ExpressiveSurface(
                     shape = statShape,
                     color = if (glassOn) Color.Transparent else statBg,
                     modifier = Modifier
@@ -1220,7 +1225,7 @@ fun QuizAndFlashcardsSheet(
                                 }
                             }
                             if (poolElements.isEmpty()) {
-                                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                                     Text(
                                         text = stringResource(R.string.ps_empty_saved_pool),
                                         style = MaterialTheme.typography.bodyMedium,
@@ -1267,7 +1272,7 @@ fun QuizAndFlashcardsSheet(
 
                                     val flashGlass = LocalLiquidGlassEnabled.current
                                     val flashShape = RoundedCornerShape(30.dp)
-                                    Surface(
+                                    ExpressiveSurface(
                                         shape = flashShape,
                                         color = if (flashGlass) Color.Transparent else cardColors.container,
                                         border = if (flashGlass) null else BorderStroke(1.5.dp, cardColors.border),
@@ -1440,7 +1445,7 @@ fun QuizAndFlashcardsSheet(
                                 }
                             }
                             if (poolElements.size < PeriodicQuizEngine.MIN_POOL_SIZE) {
-                                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                                ExpressiveSurface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                                     Text(
                                         text = stringResource(R.string.ps_saved_pool_warning),
                                         style = MaterialTheme.typography.bodySmall,
@@ -1449,7 +1454,7 @@ fun QuizAndFlashcardsSheet(
                                     )
                                 }
                             } else if (quizState.error != null) {
-                                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                                ExpressiveSurface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                                     Text(quizState.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(14.dp))
                                 }
                             }
@@ -1483,7 +1488,7 @@ fun QuizAndFlashcardsSheet(
                 val cardShape = RoundedCornerShape(30.dp)
                 val cardBg = MaterialTheme.colorScheme.primaryContainer
                 val cardGlass = LocalLiquidGlassEnabled.current
-                Surface(
+                ExpressiveSurface(
                     shape = cardShape,
                     color = if (cardGlass) Color.Transparent else cardBg,
                     modifier = Modifier
@@ -1547,7 +1552,7 @@ fun QuizAndFlashcardsSheet(
                                 quizState.missedQuestions.forEach { missed ->
                                     val el = missed.targetElement
                                     val colors = PeriodicElementPalette.categoryTileColors(el.category, isDark)
-                                    Surface(
+                                    ExpressiveSurface(
                                         shape = RoundedCornerShape(18.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -1561,7 +1566,7 @@ fun QuizAndFlashcardsSheet(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            Surface(
+                                            ExpressiveSurface(
                                                 shape = RoundedCornerShape(12.dp),
                                                 color = colors.container,
                                                 modifier = Modifier.size(44.dp),
@@ -1625,9 +1630,9 @@ fun QuizAndFlashcardsSheet(
                                 label = "quizQuestionCard",
                             ) { _ ->
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                    ExpressiveSurface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                            ExpressiveSurface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                                                 Text(
                                                     text = q.badgeText,
                                                     style = MaterialTheme.typography.labelSmall,
@@ -1662,7 +1667,7 @@ fun QuizAndFlashcardsSheet(
                                             label = "optScale",
                                         )
                                         val shakeX = if (answered && isSelected && !isCorrect) wrongShake.value else 0f
-                                        Surface(
+                                        ExpressiveSurface(
                                             shape = RoundedCornerShape(if (answered && isCorrect) 24.dp else 18.dp),
                                             color = bg,
                                             border = if (isSelected || (answered && isCorrect)) BorderStroke(1.5.dp, fg.copy(alpha = 0.45f)) else null,
@@ -1696,7 +1701,7 @@ fun QuizAndFlashcardsSheet(
                                 exit = if (noMotion) fadeOut(tween(0)) else fadeOut() + shrinkVertically(),
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                    ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                                         Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
                                     }
                                     ToolzExpressiveButton(onClick = onNextQuestion, modifier = Modifier.fillMaxWidth()) {
@@ -1723,7 +1728,7 @@ fun LegendAndBeyond118Sheet(
     val isDark = LocalIsDarkTheme.current
     val performanceMode = LocalPerformanceMode.current
     val scrollState = rememberScrollState()
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -1816,7 +1821,7 @@ fun LegendAndBeyond118Sheet(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.ps_dataset_notes_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -1827,10 +1832,10 @@ fun LegendAndBeyond118Sheet(
             }
 
             if (dataset.beyond118.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                 Text(stringResource(R.string.ps_beyond118_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 dataset.beyond118.forEach { ext ->
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)),
@@ -1839,7 +1844,7 @@ fun LegendAndBeyond118Sheet(
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${ext.atomicNumber} ${ext.temporaryName} (${ext.temporarySymbol})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                ExpressiveSurface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                                     Text(stringResource(R.string.ps_undiscovered), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
                             }
@@ -1876,7 +1881,7 @@ fun DisplaySettingsSheet(
     val sampleTemp = PeriodicTableRepository.formatTemperature(currentTempK, tempUnit)
     val sampleMelt = PeriodicTableRepository.formatTemperature(1811.0, tempUnit)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -1904,7 +1909,7 @@ fun DisplaySettingsSheet(
 
             Text(stringResource(R.string.ps_display_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -1959,7 +1964,7 @@ fun DisplaySettingsSheet(
                 }
             }
 
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+            ExpressiveSurface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(R.string.ps_settings_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -1987,7 +1992,7 @@ fun FilterSheet(
 ) {
     val performanceMode = LocalPerformanceMode.current
     val scrollState = rememberScrollState()
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -2029,7 +2034,7 @@ fun FilterSheet(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
 
             SettingGroup(stringResource(R.string.ps_category_group)) {
                 PeriodicElementPalette.ALL_CATEGORIES.forEach { cat ->
@@ -2142,7 +2147,7 @@ private fun SettingGroup(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun LegendPill(label: String, container: Color, content: Color) {
-    Surface(shape = RoundedCornerShape(12.dp), color = container) {
+    ExpressiveSurface(shape = RoundedCornerShape(12.dp), color = container) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

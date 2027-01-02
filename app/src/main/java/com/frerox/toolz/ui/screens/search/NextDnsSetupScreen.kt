@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,7 +72,7 @@ fun NextDnsSetupScreen(
                 title = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_nextdns_title)) },
                 titleHorizontalAlignment = androidx.compose.ui.Alignment.Start,
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_nextdns_back))
                     }
                 }

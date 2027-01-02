@@ -74,6 +74,9 @@ import com.frerox.toolz.data.developer.filterLogcatLines
 import com.frerox.toolz.data.developer.formatLogcatClock
 import com.frerox.toolz.data.developer.logLineLevel
 import com.frerox.toolz.data.developer.prettyLogcatLine
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -130,22 +133,22 @@ fun LogcatViewer(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            FilledTonalIconButton(onClick = onToggleTail) {
+            ToolzTonalExpressiveIconButton(onClick = onToggleTail) {
                 Icon(
                     imageVector = if (tail) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (tail) "Pause live log" else "Resume live log",
                 )
             }
-            IconButton(onClick = onRefresh) {
+            ExpressiveIconButton(onClick = onRefresh) {
                 Icon(Icons.Rounded.Refresh, contentDescription = "Refresh logcat")
             }
-            IconButton(onClick = onCopyAll, enabled = lines.isNotEmpty()) {
+            ExpressiveIconButton(onClick = onCopyAll, enabled = lines.isNotEmpty()) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy all log lines")
             }
-            IconButton(onClick = onCopyWarnings, enabled = lines.isNotEmpty()) {
+            ExpressiveIconButton(onClick = onCopyWarnings, enabled = lines.isNotEmpty()) {
                 Icon(Icons.Rounded.WarningAmber, contentDescription = "Copy warnings and errors")
             }
-            IconButton(onClick = onClear, enabled = lines.isNotEmpty()) {
+            ExpressiveIconButton(onClick = onClear, enabled = lines.isNotEmpty()) {
                 Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear the log stream")
             }
             com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = onSendTestLog) {
@@ -164,7 +167,7 @@ fun LogcatViewer(
             }
         }
 
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
@@ -175,7 +178,7 @@ fun LogcatViewer(
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
+                    ExpressiveIconButton(onClick = { query = "" }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear filter")
                     }
                 }

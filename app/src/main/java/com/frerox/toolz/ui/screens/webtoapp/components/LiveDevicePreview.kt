@@ -113,6 +113,10 @@ import com.frerox.toolz.data.webtoapp.WebViewBehaviorConfig
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
 import java.io.File
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private val previewJson = Json { ignoreUnknownKeys = true }
 
@@ -155,7 +159,7 @@ fun LiveDevicePreview(
         project.entryFile.ifBlank { "index.html" }
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -232,7 +236,7 @@ fun LiveDevicePreview(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             Row(
                 modifier = Modifier
@@ -371,7 +375,7 @@ fun FullscreenLivePreviewDialog(
             }
         }
 
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth(0.96f)
                 .fillMaxHeight(0.90f),
@@ -387,10 +391,10 @@ fun FullscreenLivePreviewDialog(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { webViewRef?.goBack() }) {
+                    ExpressiveIconButton(onClick = { webViewRef?.goBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.w2a_back), tint = barInk)
                     }
-                    IconButton(onClick = { webViewRef?.goForward() }) {
+                    ExpressiveIconButton(onClick = { webViewRef?.goForward() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.w2a_forward), tint = barInk)
                     }
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -410,17 +414,17 @@ fun FullscreenLivePreviewDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = { showConsole = !showConsole }) {
+                    ExpressiveIconButton(onClick = { showConsole = !showConsole }) {
                         Icon(
                             Icons.Rounded.Terminal,
                             contentDescription = stringResource(R.string.w2a_js_console),
                             tint = if (showConsole) Color(0xFF38BDF8) else barInk,
                         )
                     }
-                    IconButton(onClick = { webViewRef?.reload() }) {
+                    ExpressiveIconButton(onClick = { webViewRef?.reload() }) {
                         Icon(Icons.Rounded.Refresh, stringResource(R.string.w2a_reload), tint = barInk)
                     }
-                    IconButton(onClick = onDismiss) {
+                    ExpressiveIconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, stringResource(R.string.w2a_close), tint = barInk)
                     }
                 }
@@ -596,7 +600,7 @@ fun FullscreenLivePreviewDialog(
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         color = Color(0xFF0F172A),
                         contentColor = Color(0xFFE2E8F0),
                         modifier = Modifier.fillMaxWidth().height(210.dp),
@@ -621,7 +625,7 @@ fun FullscreenLivePreviewDialog(
                                     )
                                 }
                                 Spacer(Modifier.weight(1f))
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = { consoleLogs.clear() },
                                     modifier = Modifier.size(28.dp),
                                 ) {
@@ -650,14 +654,14 @@ fun FullscreenLivePreviewDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = jsEvalInput,
                                     onValueChange = { jsEvalInput = it },
                                     placeholder = { Text(stringResource(R.string.w2a_run_js_placeholder), style = MaterialTheme.typography.labelSmall) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
-                                IconButton(onClick = {
+                                ExpressiveIconButton(onClick = {
                                     val code = jsEvalInput.trim()
                                     if (code.isNotEmpty()) {
                                         consoleLogs.add("LOG" to "> $code")

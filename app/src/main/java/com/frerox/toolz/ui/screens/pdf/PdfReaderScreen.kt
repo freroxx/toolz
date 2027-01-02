@@ -134,6 +134,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveRadioButton
 
 private val SepiaMatrix = ColorMatrix(
     floatArrayOf(
@@ -303,7 +311,7 @@ fun PdfReaderScreen(
                 exit = slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { -it } +
                     fadeOut(tween(220))
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shadowElevation = 3.dp,
@@ -325,7 +333,7 @@ fun PdfReaderScreen(
                             }
                         },
                         navigationIcon = {
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { haptic.click(); onBack() },
                                 modifier = Modifier.padding(start = 4.dp)
                             ) {
@@ -333,7 +341,7 @@ fun PdfReaderScreen(
                             }
                         },
                         actions = {
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = {
                                     haptic.tick()
                                     if (showSearch) {
@@ -348,10 +356,10 @@ fun PdfReaderScreen(
                                 Icon(Icons.Rounded.Search, contentDescription = "Search in document")
                             }
                             Box {
-                                IconButton(onClick = { showMenu = true }) {
+                                ExpressiveIconButton(onClick = { showMenu = true }) {
                                     Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
                                 }
-                                DropdownMenu(
+                                ExpressiveDropdownMenu(
                                     expanded = showMenu,
                                     onDismissRequest = { showMenu = false }
                                 ) {
@@ -384,7 +392,7 @@ fun PdfReaderScreen(
                                         leadingIcon = { Icon(Icons.Rounded.Fullscreen, null) },
                                         onClick = { showMenu = false; enterFullscreen() }
                                     )
-                                    HorizontalDivider()
+                                    ExpressiveDivider()
                                     DropdownMenuItem(
                                         text = { Text("Share") },
                                         leadingIcon = { Icon(Icons.Rounded.Share, null) },
@@ -424,7 +432,7 @@ fun PdfReaderScreen(
                                             onClick = { showMenu = false; onAttachToNote() }
                                         )
                                     }
-                                    HorizontalDivider()
+                                    ExpressiveDivider()
                                     DropdownMenuItem(
                                         text = { Text("About this file") },
                                         leadingIcon = { Icon(Icons.Rounded.Info, null) },
@@ -447,7 +455,7 @@ fun PdfReaderScreen(
                     fadeOut(tween(220)),
                 modifier = Modifier.align(Alignment.End)
             ) {
-                FilledTonalIconButton(
+                ToolzTonalExpressiveIconButton(
                     onClick = {
                         haptic.tick()
                         showChrome = true
@@ -726,7 +734,7 @@ private fun PdfPage(
         else -> Color.White
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .aspectRatio(1f / aspect.coerceIn(0.4f, 3f))
             .shadow(4.dp, RoundedCornerShape(12.dp), clip = false)
@@ -765,7 +773,7 @@ private fun PageBar(
     onAppearance: () -> Unit,
     onText: () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 3.dp,
         shape = RoundedCornerShape(24.dp),
@@ -785,16 +793,16 @@ private fun PageBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
-            FilledTonalIconButton(onClick = onShare) {
+            ToolzTonalExpressiveIconButton(onClick = onShare) {
                 Icon(Icons.Rounded.Share, contentDescription = "Share")
             }
-            FilledTonalIconButton(onClick = onPrint) {
+            ToolzTonalExpressiveIconButton(onClick = onPrint) {
                 Icon(Icons.Rounded.Print, contentDescription = "Print")
             }
-            FilledTonalIconButton(onClick = onAppearance) {
+            ToolzTonalExpressiveIconButton(onClick = onAppearance) {
                 Icon(Icons.Rounded.Palette, contentDescription = "Appearance")
             }
-            FilledTonalIconButton(onClick = onText) {
+            ToolzTonalExpressiveIconButton(onClick = onText) {
                 Icon(Icons.Rounded.TextFields, contentDescription = "Document text")
             }
         }
@@ -810,7 +818,7 @@ private fun SearchPanel(
     onJump: (Int) -> Unit,
     onClose: () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 3.dp,
         shape = RoundedCornerShape(20.dp),
@@ -819,7 +827,7 @@ private fun SearchPanel(
             .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Column(Modifier.padding(8.dp)) {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = query,
                 onValueChange = onQuery,
                 modifier = Modifier.fillMaxWidth(),
@@ -829,7 +837,7 @@ private fun SearchPanel(
                     if (searching) {
                         ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp))
                     } else {
-                        androidx.compose.material3.IconButton(onClick = onClose) {
+                        ExpressiveIconButton(onClick = onClose) {
                             Icon(Icons.Rounded.Close, contentDescription = "Close search")
                         }
                     }
@@ -922,7 +930,7 @@ private fun TocSheet(
     onJump: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
             "Contents",
             style = MaterialTheme.typography.titleLarge,
@@ -976,7 +984,7 @@ private fun ReaderTextSheet(
     var page by remember(startPage) { mutableIntStateOf(startPage) }
     val text = pageTexts.getOrNull(page)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -992,7 +1000,7 @@ private fun ReaderTextSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(
+                ExpressiveIconButton(
                     onClick = {
                         text?.takeIf { it.isNotBlank() }?.let {
                             val cb = context.getSystemService(
@@ -1016,7 +1024,7 @@ private fun ReaderTextSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(
+                ExpressiveIconButton(
                     onClick = { page = (page - 1).coerceAtLeast(0) },
                     enabled = page > 0
                 ) {
@@ -1028,7 +1036,7 @@ private fun ReaderTextSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center
                 )
-                IconButton(
+                ExpressiveIconButton(
                     onClick = { page = (page + 1).coerceAtMost(total - 1) },
                     enabled = page < total - 1
                 ) {
@@ -1039,7 +1047,7 @@ private fun ReaderTextSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
@@ -1083,7 +1091,7 @@ private fun AppearanceSheet(
     onKeepScreenOn: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 8.dp)) {
             Text(
                 "Appearance",
@@ -1112,7 +1120,7 @@ private fun AppearanceSheet(
                 swatch = Color(0xFF1B1B1B),
                 onClick = { onPaperMode(PdfPaperMode.NIGHT) }
             )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            ExpressiveDivider(Modifier.padding(vertical = 8.dp))
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1153,7 +1161,7 @@ private fun PaperOption(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(10.dp),
             color = swatch,
             border = androidx.compose.foundation.BorderStroke(
@@ -1171,7 +1179,7 @@ private fun PaperOption(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        androidx.compose.material3.RadioButton(
+        ExpressiveRadioButton(
             selected = selected,
             onClick = onClick
         )
@@ -1198,7 +1206,7 @@ private fun AiSheet(
     // offline hint so the reason is obvious.
     val runnable = hasText && aiEnabled && !summarizing && !enhancing
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
@@ -1329,7 +1337,7 @@ private fun AiFeatureCard(
     onRun: () -> Unit,
     result: @Composable () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
@@ -1369,7 +1377,7 @@ private fun ReaderDetailsSheet(
     LaunchedEffect(uri) {
         uri?.let { linked = viewModel.linkedNotesFor(it) }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1384,7 +1392,7 @@ private fun ReaderDetailsSheet(
             )
             if (linked.isNotEmpty() && onOpenNote != null) {
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider()
+                ExpressiveDivider()
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Attached to ${linked.size} note${if (linked.size == 1) "" else "s"}",

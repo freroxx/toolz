@@ -187,6 +187,13 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveBasicAlertDialog
 
 private enum class Source(
     @StringRes val titleRes: Int,
@@ -227,7 +234,7 @@ private fun LivingDialog(
 ) {
     val liquidGlass = LocalLiquidGlassEnabled.current
     val backdrop = LocalLiquidGlassBackdrop.current
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    ExpressiveBasicAlertDialog(onDismissRequest = onDismiss) {
         val body: @Composable () -> Unit = {
             Column(
                 Modifier.padding(24.dp).imePadding().verticalScroll(rememberScrollState()),
@@ -253,7 +260,7 @@ private fun LivingDialog(
                 content = { body() }
             )
         } else {
-            Surface(
+            ExpressiveSurface(
                 shape = ExtraLargeExpressiveShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) { body() }
@@ -546,7 +553,7 @@ fun LivingWidgetsScreen(
                 )
             },
             content = {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it.take(40) },
                     label = { Text(stringResource(R.string.lw_rename)) },
@@ -611,7 +618,7 @@ fun LivingWidgetsScreen(
     }
 
     if (showSources) {
-        ModalBottomSheet(onDismissRequest = { showSources = false }) {
+        ExpressiveModalBottomSheet(onDismissRequest = { showSources = false }) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 Column(
                     Modifier
@@ -667,7 +674,7 @@ fun LivingWidgetsScreen(
                 title = stringResource(R.string.lw_title),
                 subtitle = stringResource(R.string.lw_subtitle),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         // Same leave flow as system Back: the toolbar arrow
                         // must not bypass the "keep importing?" choice.
                         onClick = {
@@ -686,7 +693,7 @@ fun LivingWidgetsScreen(
                 },
                 actions = {
                     if (selected != null) {
-                        IconButton(onClick = { openSources() }) {
+                        ExpressiveIconButton(onClick = { openSources() }) {
                             Icon(
                                 Icons.Rounded.Add,
                                 contentDescription = stringResource(R.string.lw_new)
@@ -737,7 +744,7 @@ fun LivingWidgetsScreen(
                         compactGlass = true
                     ) { barContent() }
                 } else {
-                    Surface(
+                    ExpressiveSurface(
                         shape = barShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         shadowElevation = 12.dp
@@ -970,7 +977,7 @@ private fun ImportProgressCard(
     onShow: () -> Unit,
     onCancel: () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1245,13 +1252,13 @@ private fun StageSection(
                 )
             }
             Box {
-                IconButton(onClick = { menuOpen = true }) {
+                ExpressiveIconButton(onClick = { menuOpen = true }) {
                     Icon(
                         Icons.Rounded.MoreVert,
                         contentDescription = stringResource(R.string.lw_more_actions)
                     )
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                ExpressiveDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.lw_rename)) },
                         leadingIcon = { Icon(Icons.Rounded.Edit, null) },
@@ -1262,7 +1269,7 @@ private fun StageSection(
                         leadingIcon = { Icon(Icons.Rounded.Info, null) },
                         onClick = { menuOpen = false; onDetails() }
                     )
-                    HorizontalDivider()
+                    ExpressiveDivider()
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -1386,7 +1393,7 @@ private fun StageSection(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                IconButton(onClick = { tick = 0 }) {
+                ExpressiveIconButton(onClick = { tick = 0 }) {
                     Icon(
                         Icons.Rounded.Refresh,
                         contentDescription = stringResource(R.string.lw_restart_preview)
@@ -1397,7 +1404,7 @@ private fun StageSection(
                     // to hear a different action name depending on direction
                     // and never learned whether sound was on.
                     val soundDesc = stringResource(R.string.lw_preview_audio_toggle)
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { soundOn = !soundOn },
                         modifier = Modifier.semantics { selected = soundOn }
                     ) {
@@ -1607,7 +1614,7 @@ private fun Library(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         onClick = onNew,
                         shape = SquircleShape,
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -1763,7 +1770,7 @@ private fun ImportQualityRow(
     val qualityToggleDescription = stringResource(
         if (expanded) R.string.lw_quality_toggle_hide else R.string.lw_quality_toggle_show
     )
-    Surface(
+    ExpressiveSurface(
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -2042,7 +2049,7 @@ private fun ClipSheet(
         if (advanced) R.string.lw_fewer_options else R.string.lw_more_options
     )
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onCancel,
         // Reject swipe-to-hidden: the sheet body scrolls, and a downward
         // swipe at scroll-top would otherwise dismiss and lose the trim.
@@ -2281,7 +2288,7 @@ private fun ClipThumb(
         val t = thumb
         if (t == null) ExpressiveLoadingIndicator()
         else Image(t, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(10.dp),
             color = Color.Black.copy(alpha = 0.65f),
             contentColor = Color.White,

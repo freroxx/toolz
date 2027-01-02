@@ -97,6 +97,9 @@ import com.frerox.toolz.ui.components.ExpressiveSwitch
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.ToolzTonalExpressiveButton
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Generic list row (connected-list segments)
@@ -149,14 +152,14 @@ internal fun GroupListRow(
         }
     }
     if (onClick != null) {
-        Surface(
+        ExpressiveSurface(
             onClick = onClick,
             shape = shape,
             color = containerColor,
             modifier = modifier.fillMaxWidth(),
         ) { body() }
     } else {
-        Surface(shape = shape, color = containerColor, modifier = modifier.fillMaxWidth()) { body() }
+        ExpressiveSurface(shape = shape, color = containerColor, modifier = modifier.fillMaxWidth()) { body() }
     }
 }
 
@@ -242,7 +245,7 @@ internal fun GroupHero(
                 GroupAvatar(name = name, groupId = groupId, size = 112.dp, picture = pictureBytes)
             }
             if (canChangePicture) {
-                Surface(
+                ExpressiveSurface(
                     onClick = { picker.launch("image/*") },
                     shape = CircleShape,
                     color = scheme.primaryContainer,
@@ -271,7 +274,7 @@ internal fun GroupHero(
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (canRename) {
-                IconButton(onClick = onRename) {
+                ExpressiveIconButton(onClick = onRename) {
                     Icon(
                         Icons.Rounded.Edit,
                         contentDescription = stringResource(R.string.st_Whisper_Groups_Rename),
@@ -315,7 +318,7 @@ internal fun GroupHero(
 
 @Composable
 private fun InfoChip(icon: ImageVector, text: String) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -383,7 +386,7 @@ internal fun QuickActionTile(
 
 @Composable
 internal fun AdminBadge() {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+    ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
         Text(
             stringResource(R.string.st_Whisper_Groups_Admin),
             style = MaterialTheme.typography.labelSmall,
@@ -699,7 +702,7 @@ internal fun GroupGalleryDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        ExpressiveSurface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.fillMaxSize()) {
                 com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                     title = {
@@ -707,7 +710,7 @@ internal fun GroupGalleryDialog(
                     },
                     titleHorizontalAlignment = Alignment.Start,
                     navigationIcon = {
-                        IconButton(onClick = onDismiss) {
+                        ExpressiveIconButton(onClick = onDismiss) {
                             Icon(Icons.Rounded.Close, contentDescription = GroupCd.close())
                         }
                     },
@@ -815,7 +818,7 @@ internal fun GroupTextEditDialog(
         shape = RoundedCornerShape(28.dp),
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = value,
                 onValueChange = { if (it.length <= maxLength) value = it },
                 label = { Text(label) },

@@ -57,6 +57,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.text.SimpleDateFormat
 import javax.inject.Inject
 import java.util.*
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // ─────────────────────────────────────────────────────────────
 //  Intent key constants — used by both the alarm broadcaster
@@ -483,7 +484,7 @@ fun AlarmScreen(
             ) {
                 // Snooze options (expanded on demand)
                 if (showSnoozeOptions) {
-                    Surface(
+                    ExpressiveSurface(
                         color  = Color.White.copy(alpha = 0.08f),
                         shape  = RoundedCornerShape(20.dp),
                         modifier = Modifier.fillMaxWidth()

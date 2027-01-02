@@ -267,7 +267,7 @@ fun WhisperUserProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 // Privacy status badge
-                                Surface(
+                                ExpressiveSurface(
                                     shape = MaterialTheme.shapes.extraLarge,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ) {
@@ -289,7 +289,7 @@ fun WhisperUserProfileScreen(
                                 }
 
                                 // E2EE badge
-                                Surface(
+                                ExpressiveSurface(
                                     shape = MaterialTheme.shapes.extraLarge,
                                     color = if (profile.publicKey != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ) {
@@ -321,7 +321,7 @@ fun WhisperUserProfileScreen(
                         if (!profile.bio.isNullOrBlank()) {
                             // V2-FIX L14: inert ExpressiveCard(onClick = {}) replaced with a
                             // visually identical Surface — a bio has no card-level action.
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(32.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -351,7 +351,7 @@ fun WhisperUserProfileScreen(
                             // number. Unavailable composite shows Unverified.
                             // V2-FIX L14: inert ExpressiveCard(onClick = {}) replaced with a
                             // visually identical Surface; actions live on the buttons below.
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(32.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -395,7 +395,7 @@ fun WhisperUserProfileScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
 
-                                    Surface(
+                                    ExpressiveSurface(
                                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp)

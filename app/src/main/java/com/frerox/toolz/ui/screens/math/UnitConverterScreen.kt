@@ -196,6 +196,10 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private enum class PickerSide { FROM, TO }
 
@@ -497,7 +501,7 @@ fun UnitConverterScreen(
 
 @Composable
 private fun CategoryButton(selected: ConversionType, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
@@ -607,7 +611,7 @@ private fun HeroConverterCard(
             )
 
             // FROM numeric input
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = state.inputValue,
                 onValueChange = onInputChange,
                 modifier = Modifier
@@ -632,7 +636,7 @@ private fun HeroConverterCard(
                     }
                 },
                 leadingIcon = {
-                    IconButton(onClick = onToggleSign) {
+                    ExpressiveIconButton(onClick = onToggleSign) {
                         Icon(
                             imageVector = PlusMinusIcon,
                             contentDescription = toggleSignLabel,
@@ -650,7 +654,7 @@ private fun HeroConverterCard(
                 // not jump left when the clear button appears.
                 trailingIcon = {
                     if (state.inputValue.isNotEmpty()) {
-                        IconButton(onClick = { onInputChange("") }) {
+                        ExpressiveIconButton(onClick = { onInputChange("") }) {
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.st_UnitConverter_ClearValue),
@@ -899,7 +903,7 @@ private fun ResultField(
     val containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = containerAlpha)
     val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
 
-    OutlinedTextField(
+    ExpressiveOutlinedTextField(
         value = state.outputValue,
         onValueChange = onOutputChange,
         modifier = Modifier
@@ -912,7 +916,7 @@ private fun ResultField(
             },
         label = { Text(stringResource(R.string.st_UnitConverter_Result)) },
         leadingIcon = {
-            IconButton(onClick = onToggleSign) {
+            ExpressiveIconButton(onClick = onToggleSign) {
                 Icon(
                     imageVector = PlusMinusIcon,
                     contentDescription = toggleSignLabel,
@@ -943,7 +947,7 @@ private fun ResultField(
         ),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         trailingIcon = {
-            IconButton(
+            ExpressiveIconButton(
                 onClick = {
                     onCopyResult()
                     justCopied = true
@@ -1092,7 +1096,7 @@ private fun AllUnitRow(
         label = "allUnitRowColor"
     )
     val pinnedLabel = stringResource(R.string.st_UnitConverterScreen_i9j0)
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
@@ -1308,7 +1312,7 @@ private fun ShelfEntryRow(
             }
         }
         if (onRemove != null) {
-            IconButton(onClick = onRemove) {
+            ExpressiveIconButton(onClick = onRemove) {
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.st_UnitConverter_RemoveFavorite),
@@ -1348,7 +1352,7 @@ private fun UnitPickerSheet(
     val pinnedDefs = if (searching) emptyList() else all.filter { it.name in pinnedUnits }
     val restDefs = if (searching) results else all.filterNot { it.name in pinnedUnits }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1384,7 +1388,7 @@ private fun UnitPickerSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Surface(
+                ExpressiveSurface(
                     shape = MaterialTheme.shapes.extraSmall,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
@@ -1413,7 +1417,7 @@ private fun UnitPickerSheet(
 
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
+                        ExpressiveIconButton(onClick = { query = "" }) {
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.st_UnitConverter_ClearSearch),
@@ -1501,7 +1505,7 @@ private fun PickerUnitRow(
         else MaterialTheme.colorScheme.surfaceContainerHigh,
         label = "pickerRowColor"
     )
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
@@ -1539,7 +1543,7 @@ private fun PickerUnitRow(
                 )
             }
             val pinHaptics = rememberToolzHapticFeedback()
-            IconButton(onClick = {
+            ExpressiveIconButton(onClick = {
                 pinHaptics.tick()
                 onTogglePin()
             }) {
@@ -1612,7 +1616,7 @@ private fun CategoryBrowserSheet(
         if (targetIndex >= 0) listState.scrollToItem(targetIndex)
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1648,7 +1652,7 @@ private fun CategoryBrowserSheet(
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
+                        ExpressiveIconButton(onClick = { query = "" }) {
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.st_UnitConverter_ClearSearch),
@@ -1724,7 +1728,7 @@ private fun CategoryBrowserTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = modifier
             .heightIn(min = 72.dp)

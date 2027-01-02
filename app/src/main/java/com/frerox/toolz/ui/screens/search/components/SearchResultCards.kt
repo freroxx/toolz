@@ -84,6 +84,8 @@ import com.frerox.toolz.data.search.SearchResult
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.LargeExpressiveShape
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // ══════════════════════════════════════════════════════════
 //  SOURCE ACCENT COLOURS
@@ -155,7 +157,7 @@ fun SearchResultCard(
         label = "cardScale",
     )
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .fillMaxWidth()
             .scale(scale)
@@ -208,7 +210,7 @@ fun SearchResultCard(
                     )
 
                     if (result.engines.size >= 2) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                         ) {
@@ -224,7 +226,7 @@ fun SearchResultCard(
                             )
                         }
                     } else {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(6.dp),
                             color = accentColor.copy(alpha = 0.12f),
                         ) {
@@ -322,7 +324,7 @@ fun SyntheticCategoryCard(
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(shape = CircleShape, color = accentColor.copy(alpha = 0.18f), modifier = Modifier.size(48.dp)) {
+                ExpressiveSurface(shape = CircleShape, color = accentColor.copy(alpha = 0.18f), modifier = Modifier.size(48.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isVideo) Icons.Rounded.OndemandVideo else Icons.Rounded.Image,
@@ -376,7 +378,7 @@ fun NativeImageCard(
     val sandboxed = com.frerox.toolz.ui.screens.developer.components.rememberSandboxActive(
         com.frerox.toolz.data.developer.DevToolId.SEARCH
     )
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.fillMaxWidth().height(200.dp)
             .combinedClickable(
                 onClick = onClick,
@@ -421,14 +423,14 @@ fun NativeImageCard(
                         .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f))),
                 )
                 if (onDownload != null) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = Color.Black.copy(alpha = 0.6f),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(8.dp),
                     ) {
-                        IconButton(onClick = onDownload, modifier = Modifier.size(28.dp)) {
+                        ExpressiveIconButton(onClick = onDownload, modifier = Modifier.size(28.dp)) {
                             Icon(
                                 Icons.Rounded.Download, stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_download_image_desc),
                                 tint = Color.White,
@@ -508,7 +510,7 @@ fun NativeVideoCard(
         }
     }
     // If native fails quickly, WebView will be shown as fallback; if WebView black screen detected via hasError153, it will auto offer native again (circular fallback handled by YouTubeInlinePlayer)
-    Surface(
+    ExpressiveSurface(
         onClick = if (isPlaying) { {} } else onClick,
         modifier = modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
         shape = LargeExpressiveShape,
@@ -530,12 +532,12 @@ fun NativeVideoCard(
                             onError = { useNative = false; nativeUrl = null }
                         )
                         if (onFullscreen != null) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.5f),
                                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                             ) {
-                                IconButton(onClick = onFullscreen, modifier = Modifier.size(34.dp)) {
+                                ExpressiveIconButton(onClick = onFullscreen, modifier = Modifier.size(34.dp)) {
                                     Icon(Icons.Rounded.Fullscreen, "Play fullscreen", tint = Color.White, modifier = Modifier.size(17.dp))
                                 }
                             }
@@ -552,12 +554,12 @@ fun NativeVideoCard(
                             onOpenInBrowser = { try { val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$videoId")); context.startActivity(i) } catch (_: Exception){} },
                         )
                         if (onFullscreen != null) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.5f),
                                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                             ) {
-                                IconButton(onClick = onFullscreen, modifier = Modifier.size(34.dp)) {
+                                ExpressiveIconButton(onClick = onFullscreen, modifier = Modifier.size(34.dp)) {
                                     Icon(Icons.Rounded.Fullscreen, "Play fullscreen", tint = Color.White, modifier = Modifier.size(17.dp))
                                 }
                             }
@@ -583,21 +585,21 @@ fun NativeVideoCard(
                                 Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))
                             )
                     )
-                    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.55f), modifier = Modifier.size(40.dp)) {
+                    ExpressiveSurface(shape = CircleShape, color = Color.Black.copy(alpha = 0.55f), modifier = Modifier.size(40.dp)) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_play), tint = Color.White, modifier = Modifier.size(22.dp))
                         }
                     }
                     // Inline download action — YouTube videos get the quality sheet.
                     if (onDownload != null) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.5f),
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(8.dp),
                         ) {
-                            IconButton(onClick = onDownload, modifier = Modifier.size(30.dp)) {
+                            ExpressiveIconButton(onClick = onDownload, modifier = Modifier.size(30.dp)) {
                                 Icon(
                                     Icons.Rounded.Download, stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_download_video_desc),
                                     tint = Color.White,
@@ -607,7 +609,7 @@ fun NativeVideoCard(
                         }
                     }
                     if (!result.date.isNullOrBlank()) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(6.dp),
                             color = Color.Black.copy(alpha = 0.75f),
                             modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
@@ -636,7 +638,7 @@ fun NativeVideoCard(
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(result.displayUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    Surface(shape = RoundedCornerShape(8.dp), color = accentColor.copy(alpha = 0.15f)) {
+                    ExpressiveSurface(shape = RoundedCornerShape(8.dp), color = accentColor.copy(alpha = 0.15f)) {
                         Text(
                             text = sourceLabel(result.source).ifBlank { stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_video_fallback) },
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
@@ -760,8 +762,8 @@ fun FullscreenVideoOverlay(
             ) {
                 @Composable
                 fun ChromeButton(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) {
-                    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.5f)) {
-                        IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+                    ExpressiveSurface(shape = CircleShape, color = Color.Black.copy(alpha = 0.5f)) {
+                        ExpressiveIconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
                             Icon(icon, desc, tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -807,7 +809,7 @@ fun ProviderUnavailableCard(
     onSearchAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.fillMaxWidth().padding(16.dp),
         shape = LargeExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,

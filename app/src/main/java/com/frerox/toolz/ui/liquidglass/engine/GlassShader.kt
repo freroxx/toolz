@@ -222,11 +222,21 @@ internal val SingleGlassShaderSource = """
             half3 seen = sampleBg(point);
             half3 outCol = mix(seen, half3(tint.rgb), tint.a);
             if (fastMode > 0.5 && d <= bevelWidth) {
-                float edge = 1.0 - clamp(d / max(bevelWidth, 1.0), 0.0, 1.0);
-                float2 nApprox = normalize((point - center) + float2(1e-4, 0.0));
+                float t = clamp(d / max(bevelWidth, 1.0), 0.0, 1.0);
+                float edge = 1.0 - t;
+                // Analytic rounded-rect normal along corner/edge (matches 4-tap SDF visually at 0 extra texture fetches)
+                float2 pRel = point - center;
+                float2 side = pRel.x > 0.0 ? radii.yz : radii.xw;
+                float cr = clamp(pRel.y > 0.0 ? side.y : side.x, 0.0, min(halfSize.x, halfSize.y));
+                float2 q = abs(pRel) - halfSize + cr;
+                float2 g = q.x > 0.0 && q.y > 0.0
+                    ? normalize(q)
+                    : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+                float2 nApprox = g * float2(pRel.x >= 0.0 ? 1.0 : -1.0, pRel.y >= 0.0 ? 1.0 : -1.0);
                 float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
-                float dir = pow(abs(dot(nApprox, lightDir)), 3.0);
-                float rim = edge * edge * (rimFloor + (1.0 - rimFloor) * dir) * rimStrength * 0.7;
+                float directional = pow(abs(dot(nApprox, lightDir)), rimSharpness);
+                float fresnel = pow(edge, fresnelPower);
+                float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength * 0.92;
                 outCol = clamp(outCol + half3(rim), 0.0, 1.0);
             }
             return half4(outCol * mask, mask);

@@ -56,6 +56,7 @@ import com.frerox.toolz.ui.screens.developer.components.DevToggleRow
 import com.frerox.toolz.ui.screens.developer.components.LogcatViewer
 import com.frerox.toolz.ui.screens.diagnostics.FastReportInfoButton
 import com.frerox.toolz.ui.screens.diagnostics.FastReportInfoDialog
+import com.frerox.toolz.ui.components.ExpressiveDivider
 
 @Composable
 fun DeveloperDiagnosticsTab(
@@ -243,7 +244,7 @@ fun DeveloperDiagnosticsTab(
                     checked = crashNext,
                     onCheckedChange = onSetCrashNext,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
                 DevCrashTest.entries.forEach { test ->
                     DevActionRow(
                         icon = Icons.Rounded.WarningAmber,
@@ -312,7 +313,7 @@ fun DeveloperDiagnosticsTab(
                         },
                     )
                     if (index != DevNotificationTest.entries.lastIndex) {
-                        HorizontalDivider(
+                        ExpressiveDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                         )
                     }

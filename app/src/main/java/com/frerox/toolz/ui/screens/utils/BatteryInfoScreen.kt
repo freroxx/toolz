@@ -98,6 +98,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveDivider
 
 private data class BatteryDetailRow(
     val label: String,
@@ -539,7 +540,7 @@ fun BatteryInfoScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(16.dp))
-                                HorizontalDivider(
+                                ExpressiveDivider(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                 )
                                 Spacer(Modifier.height(16.dp))
@@ -794,7 +795,7 @@ fun BatteryInfoScreen(
                                     ) {
                                         detailRows.forEachIndexed { index, row ->
                                             if (index > 0) {
-                                                HorizontalDivider(
+                                                ExpressiveDivider(
                                                     color = MaterialTheme.colorScheme.outlineVariant.copy(
                                                         alpha = 0.5f,
                                                     ),

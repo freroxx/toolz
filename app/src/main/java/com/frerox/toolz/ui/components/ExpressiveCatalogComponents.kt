@@ -248,6 +248,10 @@ fun ToolzMediumFab(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val interactionSource = remember { MutableInteractionSource() }
+    val glassActive = LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !LocalLiquidGlassConfig.current.performanceMode
+    val fabShape = RoundedCornerShape(20.dp)
     MediumFloatingActionButton(
         onClick = {
             if (enabled) {
@@ -255,8 +259,21 @@ fun ToolzMediumFab(
                 onClick()
             }
         },
-        modifier = modifier.expressivePressScale(interactionSource, enabled),
-        containerColor = containerColor,
+        modifier = modifier
+            .expressivePressScale(interactionSource, enabled)
+            .then(
+                if (glassActive) {
+                    Modifier.materialGlassSurface(
+                        shape = fabShape,
+                        tint = glassSurfaceTint(containerColor, 0.70f, 0.88f, 2.0f),
+                        rimStrength = 0.48f,
+                        bevelScale = 0.85f,
+                        fallbackBackingColor = containerColor,
+                    )
+                } else Modifier,
+            ),
+        shape = fabShape,
+        containerColor = if (glassActive) Color.Transparent else containerColor,
         contentColor = contentColor,
         interactionSource = interactionSource,
         content = content,
@@ -275,6 +292,10 @@ fun ToolzLargeFab(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val interactionSource = remember { MutableInteractionSource() }
+    val glassActive = LocalLiquidGlassEnabled.current &&
+        !LocalPerformanceMode.current &&
+        !LocalLiquidGlassConfig.current.performanceMode
+    val fabShape = RoundedCornerShape(28.dp)
     LargeFloatingActionButton(
         onClick = {
             if (enabled) {
@@ -282,8 +303,21 @@ fun ToolzLargeFab(
                 onClick()
             }
         },
-        modifier = modifier.expressivePressScale(interactionSource, enabled),
-        containerColor = containerColor,
+        modifier = modifier
+            .expressivePressScale(interactionSource, enabled)
+            .then(
+                if (glassActive) {
+                    Modifier.materialGlassSurface(
+                        shape = fabShape,
+                        tint = glassSurfaceTint(containerColor, 0.70f, 0.88f, 2.0f),
+                        rimStrength = 0.50f,
+                        bevelScale = 0.90f,
+                        fallbackBackingColor = containerColor,
+                    )
+                } else Modifier,
+            ),
+        shape = fabShape,
+        containerColor = if (glassActive) Color.Transparent else containerColor,
         contentColor = contentColor,
         interactionSource = interactionSource,
         content = content,
@@ -881,11 +915,12 @@ fun ExpressiveColorRoleCard(
             Triple("Secondary", scheme.secondaryContainer, scheme.onSecondaryContainer),
             Triple("Tertiary", scheme.tertiaryContainer, scheme.onTertiaryContainer),
         ).forEach { (label, bg, fg) ->
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(16.dp),
                 color = bg,
                 contentColor = fg,
+                compactGlass = true,
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),

@@ -71,14 +71,14 @@ fun StepAiChatBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = Color.Transparent, // Using glassy container inside
         dragHandle = null,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true)
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
@@ -99,7 +99,7 @@ fun StepAiChatBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.size(40.dp),
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer
@@ -153,7 +153,7 @@ fun StepAiChatBottomSheet(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(onClick = { onSendMessage("Give me a daily tip!") }) {
+                        ExpressiveIconButton(onClick = { onSendMessage("Give me a daily tip!") }) {
                             Icon(
                                 Icons.Rounded.Refresh, "Quick tip",
                                 tint = MaterialTheme.colorScheme.primary
@@ -174,7 +174,7 @@ fun StepAiChatBottomSheet(
                     }
                 }
 
-                HorizontalDivider(
+                ExpressiveDivider(
                     modifier = Modifier.padding(horizontal = 20.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                 )
@@ -189,7 +189,7 @@ fun StepAiChatBottomSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.size(100.dp),
                                 shape = SquircleShape,
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
@@ -222,7 +222,7 @@ fun StepAiChatBottomSheet(
                                 contentPadding = PaddingValues(horizontal = 4.dp)
                             ) {
                                 items(QUICK_PROMPTS) { prompt ->
-                                    SuggestionChip(
+                                    ExpressiveSuggestionChip(
                                         onClick = { onSendMessage(prompt) },
                                         label = {
                                             Text(
@@ -263,7 +263,7 @@ fun StepAiChatBottomSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.padding(start = 14.dp, top = 8.dp)
                                     ) {
-                                        Surface(
+                                        ExpressiveSurface(
                                             modifier = Modifier.size(34.dp),
                                             shape = CircleShape,
                                             color = MaterialTheme.colorScheme.primaryContainer
@@ -276,7 +276,7 @@ fun StepAiChatBottomSheet(
                                                 )
                                             }
                                         }
-                                        Surface(
+                                        ExpressiveSurface(
                                             shape = RoundedCornerShape(
                                                 topStart = 4.dp,
                                                 topEnd = 22.dp,

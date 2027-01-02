@@ -170,7 +170,7 @@ fun WorldClockScreen(
             ExpressiveTopAppBar(
                 title = stringResource(R.string.st_WorldClockScreen_a1b2),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -235,7 +235,7 @@ fun WorldClockScreen(
                             .padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = LargeExpressiveShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
                             modifier = Modifier.fillMaxWidth()
@@ -250,7 +250,7 @@ fun WorldClockScreen(
                                 },
                                 trailingIcon = {
                                     if (uiState.searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                        ExpressiveIconButton(onClick = { viewModel.setSearchQuery("") }) {
                                             Icon(Icons.Rounded.Close, null)
                                         }
                                     }
@@ -395,7 +395,7 @@ fun WorldClockScreen(
                 ) {
                     // Search bar
                     item {
-                        Surface(
+                        ExpressiveSurface(
                             shape = LargeExpressiveShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
                             modifier = Modifier.fillMaxWidth()
@@ -410,7 +410,7 @@ fun WorldClockScreen(
                                 },
                                 trailingIcon = {
                                     if (uiState.searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                        ExpressiveIconButton(onClick = { viewModel.setSearchQuery("") }) {
                                             Icon(Icons.Rounded.Close, null)
                                         }
                                     }
@@ -567,7 +567,7 @@ private fun MapSection(
                 decorFitsSystemWindows = false
             )
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxSize(),
                 color = Color.Black
             ) {
@@ -598,7 +598,7 @@ private fun MapSection(
                             .statusBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = MaterialTheme.shapes.extraLarge,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
                             tonalElevation = 4.dp,
@@ -614,7 +614,7 @@ private fun MapSection(
                                     },
                                     trailingIcon = {
                                         if (uiState.searchQuery.isNotEmpty()) {
-                                            IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                            ExpressiveIconButton(onClick = { viewModel.setSearchQuery("") }) {
                                                 Icon(Icons.Rounded.Close, null)
                                             }
                                         }
@@ -699,7 +699,7 @@ private fun MapSection(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = SquircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.4f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f)),
@@ -742,7 +742,7 @@ private fun MapControlsPill(
     isInfoVisible: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
         tonalElevation = 2.dp,
@@ -754,7 +754,7 @@ private fun MapControlsPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // GPS locate button
-            IconButton(onClick = onLocate, modifier = Modifier.size(40.dp)) {
+            ExpressiveIconButton(onClick = onLocate, modifier = Modifier.size(40.dp)) {
                 Icon(
                     imageVector = if (uiState.userLatLon != null) Icons.Rounded.MyLocation else Icons.Rounded.LocationOn,
                     contentDescription = stringResource(R.string.st_WorldClockScreen_i5j6),
@@ -773,7 +773,7 @@ private fun MapControlsPill(
                 label = "normalContent"
             )
 
-            Surface(
+            ExpressiveSurface(
                 onClick = { if (!normalSelected) viewModel.toggleMapMode() },
                 shape = MaterialTheme.shapes.extraLarge,
                 color = normalBgColor,
@@ -799,7 +799,7 @@ private fun MapControlsPill(
                 label = "satContent"
             )
 
-            Surface(
+            ExpressiveSurface(
                 onClick = { if (!satSelected) viewModel.toggleMapMode() },
                 shape = MaterialTheme.shapes.extraLarge,
                 color = satBgColor,
@@ -821,7 +821,7 @@ private fun MapControlsPill(
                     if (isSearchVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     label = "searchTint"
                 )
-                IconButton(onClick = onToggleSearch, modifier = Modifier.size(40.dp)) {
+                ExpressiveIconButton(onClick = onToggleSearch, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = if (isSearchVisible) Icons.Rounded.SearchOff else Icons.Rounded.Search,
                         contentDescription = stringResource(R.string.st_WorldClockScreen_m3n4),
@@ -837,7 +837,7 @@ private fun MapControlsPill(
                     if (isInfoVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     label = "infoTint"
                 )
-                IconButton(onClick = onToggleInfo, modifier = Modifier.size(40.dp)) {
+                ExpressiveIconButton(onClick = onToggleInfo, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Info,
                         contentDescription = stringResource(R.string.st_WorldClockScreen_o5p6),
@@ -848,7 +848,7 @@ private fun MapControlsPill(
             }
 
             // Fullscreen toggle
-            IconButton(onClick = onToggleFullScreen, modifier = Modifier.size(40.dp)) {
+            ExpressiveIconButton(onClick = onToggleFullScreen, modifier = Modifier.size(40.dp)) {
                 Icon(
                     imageVector = if (isFullScreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
                     contentDescription = stringResource(R.string.st_WorldClockScreen_q7r8),
@@ -971,7 +971,7 @@ private fun SelectedTimePanel(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onCopy,
                         modifier = Modifier
                             .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
@@ -985,7 +985,7 @@ private fun SelectedTimePanel(
                         )
                     }
                     if (!selected.saved) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = onSave,
                             modifier = Modifier
                                 .background(MaterialTheme.colorScheme.primary, CircleShape)
@@ -1045,7 +1045,7 @@ private fun SavedClockCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (clock.isLocal) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
@@ -1117,7 +1117,7 @@ private fun SavedClockCard(
                 )
 
                 if (!clock.isLocal) {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onDelete,
                         modifier = Modifier.size(32.dp),
                     ) {

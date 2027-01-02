@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.R
 import com.frerox.toolz.ui.screens.media.PreviewBackground
 import com.frerox.toolz.ui.theme.SquircleShape
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Floating background-mode selector: Transparent, White, Blur, and a Background chip
@@ -45,7 +46,7 @@ fun BackgroundOptionsBar(
     onOpenColorPicker: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
         shadowElevation = 3.dp,
@@ -95,7 +96,7 @@ private fun BgPickerChip(
     activeColor: Color?,
     onClick: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = SquircleShape,
         color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -141,7 +142,7 @@ private fun ModeChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = SquircleShape,
         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,

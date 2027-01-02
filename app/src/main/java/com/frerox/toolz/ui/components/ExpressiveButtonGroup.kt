@@ -18,6 +18,11 @@
 package com.frerox.toolz.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -133,11 +138,22 @@ fun ToolzConnectedButtonGroup(
             val checked = selectedIndex == index
             val scheme = MaterialTheme.colorScheme
             val useInlineGlass = liquidGlassEnabled && !performanceMode
-            val segmentTint = if (checked) {
+            val noMotion = performanceMode || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
+            val targetTint = if (checked) {
                 glassSurfaceTint(scheme.secondaryContainer, minAlpha = 0.68f, maxAlpha = 0.86f, multiplier = 2.0f)
             } else {
                 glassSurfaceTint(scheme.surfaceContainerHigh, minAlpha = 0.38f, maxAlpha = 0.64f, multiplier = 1.35f)
             }
+            val segmentTint by animateColorAsState(
+                targetValue = targetTint,
+                animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+                label = "connectedSegTint",
+            )
+            val segmentRim by animateFloatAsState(
+                targetValue = if (checked) 0.50f else 0.32f,
+                animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+                label = "connectedSegRim",
+            )
 
             ToggleButton(
                 checked = checked,
@@ -154,7 +170,7 @@ fun ToolzConnectedButtonGroup(
                             Modifier.materialGlassSurface(
                                 shape = if (checked) shapes.checkedShape else shapes.shape,
                                 tint = segmentTint,
-                                rimStrength = if (checked) 0.48f else 0.32f,
+                                rimStrength = segmentRim,
                                 bevelScale = 0.82f,
                                 fallbackBackingColor = scheme.surface,
                             )
@@ -246,11 +262,22 @@ fun ToolzMultiSelectButtonGroup(
             val isChecked = checked.getOrElse(index) { false }
             val scheme = MaterialTheme.colorScheme
             val useInlineGlass = liquidGlassEnabled && !performanceMode
-            val segmentTint = if (isChecked) {
+            val noMotion = performanceMode || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
+            val targetTint = if (isChecked) {
                 glassSurfaceTint(scheme.secondaryContainer, minAlpha = 0.68f, maxAlpha = 0.86f, multiplier = 2.0f)
             } else {
                 glassSurfaceTint(scheme.surfaceContainerHigh, minAlpha = 0.38f, maxAlpha = 0.64f, multiplier = 1.35f)
             }
+            val segmentTint by animateColorAsState(
+                targetValue = targetTint,
+                animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+                label = "multiSegTint",
+            )
+            val segmentRim by animateFloatAsState(
+                targetValue = if (isChecked) 0.50f else 0.32f,
+                animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+                label = "multiSegRim",
+            )
             ToggleButton(
                 checked = isChecked,
                 onCheckedChange = {
@@ -265,7 +292,7 @@ fun ToolzMultiSelectButtonGroup(
                             Modifier.materialGlassSurface(
                                 shape = if (isChecked) shapes.checkedShape else shapes.shape,
                                 tint = segmentTint,
-                                rimStrength = if (isChecked) 0.48f else 0.32f,
+                                rimStrength = segmentRim,
                                 bevelScale = 0.82f,
                                 fallbackBackingColor = scheme.surface,
                             )

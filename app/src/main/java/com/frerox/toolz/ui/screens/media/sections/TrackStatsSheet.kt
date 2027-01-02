@@ -88,6 +88,10 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Per-track stats bottom sheet styled dynamically with the track's album art
@@ -186,7 +190,7 @@ fun TrackStatsSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -266,7 +270,7 @@ fun TrackStatsSheet(
                         fontWeight = FontWeight.Medium
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                ExpressiveIconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -438,7 +442,7 @@ fun TrackStatsSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             containingPlaylists.forEach { playlist ->
-                                Surface(
+                                ExpressiveSurface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = accent.copy(alpha = 0.14f)
                                 ) {
@@ -522,7 +526,7 @@ private fun StatsGroupCard(
     containerColor: Color,
     content: @Composable () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = containerColor
@@ -535,7 +539,7 @@ private fun StatsGroupCard(
 
 @Composable
 private fun StatsDivider() {
-    HorizontalDivider(
+    ExpressiveDivider(
         modifier = Modifier.padding(start = 50.dp, end = 16.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
     )

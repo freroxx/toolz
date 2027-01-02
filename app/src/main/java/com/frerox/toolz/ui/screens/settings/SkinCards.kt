@@ -48,6 +48,8 @@ import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveBasicAlertDialog
 
 /** Localized theme-mode word for skin summaries ("system", "light", "dark"). */
 @Composable
@@ -102,7 +104,7 @@ fun SubmissionStatusChip(status: String?) {
         "archived", "removed" -> Color.Gray.copy(alpha = 0.15f) to Color.Gray
         else -> Color(0xFFFF8A3D).copy(alpha = 0.15f) to Color(0xFFCC5A17)
     }
-    Surface(shape = SettingsShape.Inner, color = container) {
+    ExpressiveSurface(shape = SettingsShape.Inner, color = container) {
         Text(
             stringResource(labelRes),
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -126,7 +128,7 @@ fun SkinRowCard(
     iconGradient: Boolean = true,
     onApply: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onApply,
         shape = SettingsShape.Item,
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
@@ -230,7 +232,7 @@ fun IconChangeRestartDialog(
             modifier = Modifier.padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.size(56.dp),
@@ -274,7 +276,7 @@ fun IconChangeRestartDialog(
         }
     }
 
-    BasicAlertDialog(onDismissRequest = onCancelUndo) {
+    ExpressiveBasicAlertDialog(onDismissRequest = onCancelUndo) {
         if (liquidGlass) {
             LiquidGlassDialogContainer(
                 backdrop = backdrop,
@@ -282,7 +284,7 @@ fun IconChangeRestartDialog(
                 content = body,
             )
         } else {
-            Surface(
+            ExpressiveSurface(
                 shape = SettingsShape.Section,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = { Column(content = body) },

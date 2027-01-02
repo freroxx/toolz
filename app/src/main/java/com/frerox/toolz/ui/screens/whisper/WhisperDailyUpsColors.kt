@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.R
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * The one semantic accent Daily Ups needs beyond the M3 palette: close-friend
@@ -44,7 +45,7 @@ internal fun closeFriendsContainerColor() =
 /** Compact green "Close friends" marker used on cards and in the viewer. */
 @Composable
 internal fun CloseFriendsChip(modifier: Modifier = Modifier) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = CircleShape,
         color = closeFriendsContainerColor(),

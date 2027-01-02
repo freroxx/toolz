@@ -45,6 +45,7 @@ import com.frerox.toolz.ui.components.ExpressiveFilterChip
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.screens.search.MathResult
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /** Centered loading spinner shown at the bottom of a paginated results list. */
 @Composable
@@ -112,7 +113,7 @@ fun SettingsToggleRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (leadingIcon != null) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(40.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -150,7 +151,7 @@ fun InstantMathCard(
                 Icon(Icons.Rounded.Calculate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                 Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_calc_title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.weight(1f))
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)) {
+                ExpressiveSurface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)) {
                     Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_calc_local), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

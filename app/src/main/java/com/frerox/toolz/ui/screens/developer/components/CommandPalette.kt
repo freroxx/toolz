@@ -67,6 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 data class DevCommand(
     val title: String,
@@ -145,7 +148,7 @@ fun CommandPalette(
             contentAlignment = Alignment.Center,
         ) {
             val paletteMaxHeight = maxHeight
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 6.dp,
@@ -155,7 +158,7 @@ fun CommandPalette(
                     .heightIn(max = paletteMaxHeight),
             ) {
                 Column(Modifier.padding(12.dp)) {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = query,
                         onValueChange = {
                             query = it
@@ -167,7 +170,7 @@ fun CommandPalette(
                         },
                         trailingIcon = if (query.isNotEmpty()) {
                             {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = {
                                         query = ""
                                         selectedIndex = 0

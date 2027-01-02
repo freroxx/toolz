@@ -769,7 +769,7 @@ fun ToolzFloatingToolbar(
                 enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
                 exit = fadeOut(tween(120, easing = FastOutSlowInEasing)),
             ) {
-                HorizontalDivider(
+                ExpressiveDivider(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),

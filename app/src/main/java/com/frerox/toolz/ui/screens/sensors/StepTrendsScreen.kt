@@ -117,7 +117,7 @@ fun StepTrendsScreen(
                 title = stringResource(R.string.st_StepTrendsScreen_a1c2),
                 subtitle = stringResource(R.string.st_StepTrendsScreen_t3i4),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -131,7 +131,7 @@ fun StepTrendsScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { chartMode = (chartMode + 1) % 3 },
                         modifier = Modifier
                             .padding(8.dp)
@@ -189,7 +189,7 @@ fun StepTrendsScreen(
                                     val m = pair.first
                                     val label = pair.second
                                     val isSelected = selectedMetric == m
-                                    Surface(
+                                    ExpressiveSurface(
                                         onClick = { 
                                             vibrationManager?.vibrateClick()
                                             selectedMetric = m 
@@ -332,7 +332,7 @@ fun StepTrendsScreen(
                                                 isBestDay = entry.steps > 0 && entry.steps == maxSteps
                                             )
                                             if (index < history.lastIndex) {
-                                                HorizontalDivider(
+                                                ExpressiveDivider(
                                                     modifier = Modifier.padding(horizontal = 24.dp),
                                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
                                                 )
@@ -435,7 +435,7 @@ private fun ChartCard(
                             )
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = CircleShape,
                                     color = if (goalMet) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                             else MaterialTheme.colorScheme.surfaceContainerHighest
@@ -465,7 +465,7 @@ private fun ChartCard(
 
             // Average footer
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
             Spacer(Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {

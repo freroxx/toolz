@@ -45,6 +45,9 @@ import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
 import com.frerox.toolz.ui.screens.browser.browserGlassSheet
 import com.frerox.toolz.ui.screens.dashboard.DashShape
 import com.frerox.toolz.ui.components.MarkdownContent
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +61,7 @@ fun ReaderViewSheet(
     val context = LocalContext.current
     val markdown = article.markdown.ifBlank { article.text }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.browserGlassSheet(glassBackdrop),
         dragHandle = { BrowserSheetHandle() },
@@ -77,14 +80,14 @@ fun ReaderViewSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                    ExpressiveSurface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                             Text("Reader view", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             clipboard.setText(AnnotatedString(markdown))
                             android.widget.Toast
                                 .makeText(context, "Article copied", android.widget.Toast.LENGTH_SHORT)
@@ -92,7 +95,7 @@ fun ReaderViewSheet(
                         }) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy article text", modifier = Modifier.size(20.dp))
                         }
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, article.title)

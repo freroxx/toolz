@@ -60,6 +60,8 @@ import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Owner-only permission editor behind one signed POLICY event. Admins get the
@@ -120,7 +122,7 @@ fun WhisperGroupPermissionsScreen(
             ExpressiveTopAppBar(
                 title = stringResource(R.string.st_Whisper_Groups_Permissions),
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    ExpressiveIconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = GroupCd.back())
                     }
                 },
@@ -129,7 +131,7 @@ fun WhisperGroupPermissionsScreen(
         bottomBar = {
             if (state.membership != null) {
                 val changed = viewModel.changedCount()
-                androidx.compose.material3.Surface(
+                ExpressiveSurface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     tonalElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth(),

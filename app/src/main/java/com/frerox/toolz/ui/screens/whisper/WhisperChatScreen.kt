@@ -316,7 +316,7 @@ fun WhisperChatScreen(
                     },
                     title = {
                         if (uiState.isSearchActive) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = uiState.searchQuery,
                                 onValueChange = { viewModel.updateSearchQuery(it) },
                                 placeholder = { 
@@ -337,7 +337,7 @@ fun WhisperChatScreen(
                                 ),
                                 trailingIcon = {
                                     if (uiState.searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                        ExpressiveIconButton(onClick = { viewModel.updateSearchQuery("") }) {
                                             Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch), modifier = Modifier.size(20.dp))
                                         }
                                     }
@@ -432,7 +432,7 @@ fun WhisperChatScreen(
                     actions = {
                         if (uiState.isSearchActive) {
                             if (uiState.matchingMessageIds.isNotEmpty()) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = RoundedCornerShape(16.dp),
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                     modifier = Modifier.padding(end = 4.dp)
@@ -446,13 +446,13 @@ fun WhisperChatScreen(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
-                                IconButton(onClick = {
+                                ExpressiveIconButton(onClick = {
                                     haptic.click()
                                     viewModel.navigateSearchMatch(-1)
                                 }) {
                                     Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.cd_Whisper_SearchPrev), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = {
+                                ExpressiveIconButton(onClick = {
                                     haptic.click()
                                     viewModel.navigateSearchMatch(1)
                                 }) {
@@ -502,14 +502,14 @@ fun WhisperChatScreen(
 
                 // Blocked banner
                 if (uiState.isBlockedByOther) {
-                    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSurface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Block, null, tint = MaterialTheme.colorScheme.onErrorContainer)
                             Text(stringResource(R.string.st_Whisper_Chat_BlockedByOther), modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
                 } else if (uiState.isBlockedByMe) {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSurface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Block, null, tint = MaterialTheme.colorScheme.error)
                             Text(stringResource(R.string.st_Whisper_Chat_BlockedByMe), modifier = Modifier.weight(1f))
@@ -523,7 +523,7 @@ fun WhisperChatScreen(
                 // send-before-verdict blind spot. (Send enforcement itself
                 // lives in the repository gates, never in this UI state.)
                 if (!uiState.isKeyTrustLoaded) {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSurface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             ToolzWavyCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             Text(
@@ -540,7 +540,7 @@ fun WhisperChatScreen(
                 // contradicted its own "messages open automatically" copy.
                 when (uiState.keyTrust?.status) {
                     KeyTrustStatus.CHANGED -> {
-                        Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                        ExpressiveSurface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.onErrorContainer)
                                 Text(
@@ -566,7 +566,7 @@ fun WhisperChatScreen(
 
                 // Realtime Disconnected banner (M-6)
                 if (uiState.isRealtimeDisconnected) {
-                    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSurface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -720,7 +720,7 @@ fun WhisperChatScreen(
                         exit = scaleOut() + fadeOut(),
                         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
                     ) {
-                        SmallFloatingActionButton(
+                        ExpressiveSmallFab(
                             onClick = {
                                 haptic.click()
                                 scope.launch {
@@ -976,7 +976,7 @@ private fun UndoBanner(undoState: WhisperUndoUiState, onUndo: () -> Unit) {
     // Reads secondsRemaining itself so the 1 Hz countdown only recomposes this subtree,
     // never the whole message list column. The message list is deliberately NOT a param.
     androidx.compose.animation.AnimatedVisibility(visible = undoState.clearedCount > 0) {
-        Surface(
+        ExpressiveSurface(
             color = MaterialTheme.colorScheme.tertiaryContainer,
             shape = RoundedCornerShape(20.dp),
             tonalElevation = 4.dp,
@@ -1024,7 +1024,7 @@ private fun ReplyPreviewBar(
     decryptedImageBytes: ByteArray? = null,
     onDismiss: () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         shape = RoundedCornerShape(20.dp),
         tonalElevation = 2.dp,
@@ -1099,7 +1099,7 @@ private fun ReplyPreviewBar(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onDismiss,
                 modifier = Modifier.size(28.dp)
             ) {
@@ -1131,7 +1131,7 @@ private fun QuickReactionDialog(
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         val isGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = if (isGlass) 0.dp else 8.dp,
@@ -1157,7 +1157,7 @@ private fun QuickReactionDialog(
                         ),
                         label = "quick-react-$emoji",
                     )
-                    Surface(
+                    ExpressiveSurface(
                         onClick = {
                             haptic.tick()
                             onEmojiSelected(emoji)
@@ -1188,7 +1188,7 @@ private fun QuickReactionDialog(
                         }
                     }
                 }
-                Surface(
+                ExpressiveSurface(
                     onClick = {
                         haptic.click()
                         showMoreEmojis = true
@@ -1226,7 +1226,7 @@ private fun ConversationOptionsSheet(
     onToggleBlock: () -> Unit,
     onViewProfile: () -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1258,7 +1258,7 @@ private fun ConversationOptionsSheet(
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // M-16 FIX: shared rows — identical behavior/labels to the hub screen's sheet.
             WhisperOptionsListItem(
@@ -1291,7 +1291,7 @@ private fun ConversationOptionsSheet(
                 onClick = onToggleMute,
             )
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             WhisperOptionsListItem(
                 leadingIcon = if (isBlocked) Icons.Rounded.LockOpen else Icons.Rounded.Block,
@@ -1321,7 +1321,7 @@ private fun DeleteMessageSheet(
     onDeleteForEveryone: () -> Unit,
     onDeleteForMe: () -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1335,7 +1335,7 @@ private fun DeleteMessageSheet(
         ) {
             // V6-R6 (#receipts): delivery status header for own messages.
             if (isMine && statusLine != null) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
@@ -1389,7 +1389,7 @@ private fun DeleteMessageSheet(
             ) {
                 WHISPER_QUICK_REACTIONS.forEach { emoji ->
                     val active = message.reactions.any { it.emoji == emoji && myId in it.userIds }
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { onReact(emoji) },
                         shape = CircleShape,
                         color = if (active) {
@@ -1412,7 +1412,7 @@ private fun DeleteMessageSheet(
                         }
                     }
                 }
-                Surface(
+                ExpressiveSurface(
                     onClick = { showMoreReactions = true },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -1440,7 +1440,7 @@ private fun DeleteMessageSheet(
                     stringResource(R.string.st_Whisper_Locked_Short)
                 else -> message.content.take(100)
             }
-            Surface(
+            ExpressiveSurface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -1455,24 +1455,24 @@ private fun DeleteMessageSheet(
                 )
             }
 
-            ListItem(
+            ExpressiveListItem(
                 leadingContent = { Icon(Icons.AutoMirrored.Rounded.Reply, null, tint = MaterialTheme.colorScheme.primary) },
                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onReply() }
             ) {
                 Text(stringResource(R.string.st_Whisper_Reply), fontWeight = FontWeight.Medium)
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+            ExpressiveDivider(modifier = Modifier.padding(vertical = 2.dp))
 
             if (isMine) {
-                ListItem(
+                ExpressiveListItem(
                     leadingContent = { Icon(Icons.Rounded.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onDeleteForEveryone() }
                 ) {
                     Text(stringResource(R.string.st_Whisper_DeleteForEveryone), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                 }
             }
-            ListItem(
+            ExpressiveListItem(
                 leadingContent = { Icon(Icons.Rounded.Delete, null, tint = if (isMine) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error) },
                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onDeleteForMe() }
             ) {
@@ -1486,7 +1486,7 @@ private fun DeleteMessageSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClearChatSheet(onDismiss: () -> Unit, onSelectRange: (ClearChatTimeRange) -> Unit) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1518,7 +1518,7 @@ private fun ClearChatSheet(onDismiss: () -> Unit, onSelectRange: (ClearChatTimeR
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             listOf(
                 Pair(stringResource(R.string.st_Whisper_Clear_Past24h), ClearChatTimeRange.PAST_24_HOURS),
@@ -1526,7 +1526,7 @@ private fun ClearChatSheet(onDismiss: () -> Unit, onSelectRange: (ClearChatTimeR
                 Pair(stringResource(R.string.st_Whisper_Clear_Past30d), ClearChatTimeRange.PAST_30_DAYS),
                 Pair(stringResource(R.string.st_Whisper_Clear_AllTime), ClearChatTimeRange.ALL_TIME)
             ).forEach { (label, range) ->
-                ListItem(
+                ExpressiveListItem(
                     leadingContent = {
                         Icon(
                             if (range == ClearChatTimeRange.ALL_TIME) Icons.Rounded.DeleteForever else Icons.Rounded.Schedule,
@@ -1551,7 +1551,7 @@ private fun ClearChatSheet(onDismiss: () -> Unit, onSelectRange: (ClearChatTimeR
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ImageExpirySheet(onDismiss: () -> Unit, onSelect: (Long?) -> Unit) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1585,7 +1585,7 @@ private fun ImageExpirySheet(onDismiss: () -> Unit, onSelect: (Long?) -> Unit) {
                  }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             listOf(
                 Triple(stringResource(R.string.st_Whisper_Expiry_Never), null, Icons.Rounded.AllInclusive),
@@ -1593,7 +1593,7 @@ private fun ImageExpirySheet(onDismiss: () -> Unit, onSelect: (Long?) -> Unit) {
                 Triple(stringResource(R.string.st_Whisper_Expiry_1h), 3_600L, Icons.Rounded.HourglassTop),
                 Triple(stringResource(R.string.st_Whisper_Expiry_1d), 86_400L, Icons.Rounded.Today),
             ).forEach { (label, expiry, icon) ->
-                ListItem(
+                ExpressiveListItem(
                     leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onSelect(expiry) }
                 ) {
@@ -1610,7 +1610,7 @@ private fun ImageExpirySheet(onDismiss: () -> Unit, onSelect: (Long?) -> Unit) {
 private fun MuteOptionsDialog(onDismiss: () -> Unit, onSelectDuration: (Long) -> Unit) {
     com.frerox.toolz.ui.components.ExpressiveAlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.st_Whisper_Mute)) }, text = { Column {
         listOf(Pair(stringResource(R.string.st_Whisper_Mute_1h), 3600000L), Pair(stringResource(R.string.st_Whisper_Mute_8h), 28800000L), Pair(stringResource(R.string.st_Whisper_Mute_1w), 604800000L), Pair(stringResource(R.string.st_Whisper_Mute_Forever), Long.MAX_VALUE)).forEach { (l, d) ->
-            ListItem(modifier = Modifier.clickable { onSelectDuration(d) }) {
+            ExpressiveListItem(modifier = Modifier.clickable { onSelectDuration(d) }) {
                 Text(l)
             }
         }
@@ -1664,7 +1664,7 @@ private fun KeyVerifyDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Surface(
+                    ExpressiveSurface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1690,7 +1690,7 @@ private fun KeyVerifyDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Surface(
+                    ExpressiveSurface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1757,7 +1757,7 @@ private fun KeyVerifyDialog(
 
 @Composable
 private fun FriendGateBanner(friendStatus: FriendStatus, iAmRequester: Boolean, onSendRequest: () -> Unit, onAcceptRequest: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+    ExpressiveSurface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
             val msg = when {
@@ -1780,7 +1780,7 @@ private fun DateSeparator(isoTimestamp: String) {
     // "YYYY-MM-DD" slice; formatter remembered per spec (immutable, cheap to share).
     val dateLabel = remember(isoTimestamp) { isoTimestamp.formatWhisperDate() }
     Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Text(dateLabel, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
         }
     }
@@ -1931,7 +1931,7 @@ private fun MessageBubble(
                     if (message.replyToContent != null) {
                         // S-2 FIX: on a primary-highlighted bubble the old black@5% quote
                         // tint is invisible — switch to an onPrimary-based tint + accent.
-                        Surface(
+                        ExpressiveSurface(
                             color = if (isHighlighted) bubbleContentColor.copy(alpha = 0.18f) else Color.Black.copy(0.05f),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.padding(bottom = 4.dp).clickable { message.replyToId?.let { onQuotedClick(it) } }
@@ -2047,7 +2047,7 @@ private fun MessageBubble(
                                     // V6-R6 (#disappearing): visible cue that this image
                                     // will self-destruct — timer badge on the thumbnail.
                                     if (attachment.expiresAtEpochSeconds != null && !isExpiredImage) {
-                                        Surface(
+                                        ExpressiveSurface(
                                             shape = RoundedCornerShape(50),
                                             color = Color.Black.copy(alpha = 0.55f),
                                             modifier = Modifier
@@ -2175,7 +2175,7 @@ private fun MessageBubble(
                     exit = androidx.compose.animation.scaleOut(targetScale = 1.35f) + fadeOut(),
                     modifier = Modifier.align(Alignment.Center),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
                         shadowElevation = 6.dp,
@@ -2201,7 +2201,7 @@ private fun MessageBubble(
                         ),
                         label = "bubble-react-${r.emoji}",
                     )
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = if (isMineReaction) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -2376,7 +2376,7 @@ private fun MessageInputBar(
     ) {
         // 1. Main Pill Container (Attachment + Text input)
         val isGlassInput = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .weight(1f)
                 .whisperGlassChrome(shape = RoundedCornerShape(26.dp)),
@@ -2398,7 +2398,7 @@ private fun MessageInputBar(
                         ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary)
                     }
                 } else {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onImage,
                         enabled = enabled,
                         modifier = Modifier.size(38.dp)
@@ -2451,7 +2451,7 @@ private fun MessageInputBar(
 
         // 2. Floating Circular Action Button (Send / Mic)
         val sendMessageCd = stringResource(R.string.cd_Whisper_SendMessage)
-        Surface(
+        ExpressiveSurface(
             onClick = { if (hasText) onSend(draftText) },
             enabled = enabled && hasText,
             shape = CircleShape,
@@ -2523,7 +2523,7 @@ internal fun WhisperEmojiPickerSheet(
     onEmojiSelected: (String) -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2551,7 +2551,7 @@ internal fun WhisperEmojiPickerSheet(
                 ) {
                     rowEmojis.forEach { emoji ->
                         val active = emoji in activeEmojis
-                        Surface(
+                        ExpressiveSurface(
                             onClick = {
                                 haptic.tick()
                                 onEmojiSelected(emoji)
@@ -2755,7 +2755,7 @@ private fun WhisperFullScreenImageViewer(
             // V6-R6 (#disappearing): top-center countdown pill for self-destructing images.
             // zIndex lifts it ABOVE the image — as a first child it was drawn underneath.
             if (expiresAtEpochSeconds != null && remainingSeconds != null) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(50),
                     color = Color.Black.copy(alpha = 0.55f),
                     modifier = Modifier

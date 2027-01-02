@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * M3-Expressive style circular selector. Replaces square checkboxes
@@ -48,7 +49,7 @@ fun CircleSelect(
         label = "circlePop"
     )
     val alpha = if (enabled) 1f else 0.38f
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = fill.copy(alpha = if (checked) alpha else 1f),
         border = if (!checked) BorderStroke(2.dp, cs.outlineVariant.copy(alpha = alpha)) else null,

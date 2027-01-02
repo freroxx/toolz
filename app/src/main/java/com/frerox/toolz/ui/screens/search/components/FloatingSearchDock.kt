@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.data.browser.TabEntry
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Floating pill dock, shown at the bottom of both the home/search screen and
@@ -92,7 +93,7 @@ fun FloatingSearchDock(
         label = "pulseAlpha",
     )
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .padding(horizontal = 16.dp, vertical = 24.dp)
             .height(76.dp)
@@ -143,7 +144,7 @@ fun FloatingSearchDock(
 
 @Composable
 private fun NewTabButton(onNewTab: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onNewTab,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
@@ -158,7 +159,7 @@ private fun NewTabButton(onNewTab: () -> Unit) {
 
 @Composable
 private fun UrlPill(currentUrl: String?, pulseAlpha: Float, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
@@ -242,7 +243,7 @@ private fun TabStrip(
 
 @Composable
 private fun TabManagerButton(tabCount: Int, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -251,7 +252,7 @@ private fun TabManagerButton(tabCount: Int, onClick: () -> Unit) {
         Box(contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Layers, stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_dock_tabs), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
             if (tabCount > 0) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier

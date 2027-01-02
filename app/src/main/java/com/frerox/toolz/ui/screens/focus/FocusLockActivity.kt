@@ -82,6 +82,7 @@ import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.theme.ToolzTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Single blocking screen launched by [com.frerox.toolz.service.FocusFlowAccessibilityService].
@@ -348,7 +349,7 @@ private fun FocusLockScreen(
     val containerColor = if (isSessionBlock) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
     val onContainerColor = if (isSessionBlock) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
 
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
     ) {
@@ -367,7 +368,7 @@ private fun FocusLockScreen(
                 modifier = Modifier.size(96.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(28.dp),
                     color = containerColor,
                     modifier = Modifier.fillMaxSize(),
@@ -392,7 +393,7 @@ private fun FocusLockScreen(
                         }
                     }
                 }
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = accentColor,
                     border = BorderStroke(3.dp, MaterialTheme.colorScheme.surface),
@@ -440,7 +441,7 @@ private fun FocusLockScreen(
 
             if (!isSessionBlock && !isManualBlock && limitMillis > 0L) {
                 Spacer(Modifier.height(24.dp))
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),

@@ -55,6 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil3.compose.AsyncImage
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /** Extracts a YouTube video id from any watch/short/youtu.be URL shape. */
 fun youTubeVideoId(url: String): String? = when {
@@ -240,7 +243,7 @@ fun YouTubeInlinePlayer(
                 .size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onClose,
                 modifier = Modifier
                     .background(Color.Black.copy(alpha = 0.5f), CircleShape)
@@ -279,7 +282,7 @@ fun YouTubeEmbedOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(
+                ExpressiveIconButton(
                     onClick = onDismiss,
                     modifier = Modifier.size(36.dp)
                 ) {
@@ -293,7 +296,7 @@ fun YouTubeEmbedOverlay(
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
-                Surface(
+                ExpressiveSurface(
                     onClick = onOpenInBrowser,
                     shape = RoundedCornerShape(12.dp),
                     color = Color.White.copy(alpha = 0.15f),
@@ -376,7 +379,7 @@ fun YouTubeDownloadSheet(
     val qualities = offered.map { h -> "${h}p" to subtitleFor(h) }
     var isDownloading by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -393,7 +396,7 @@ fun YouTubeDownloadSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(bottom = 4.dp),
             ) {
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                ExpressiveSurface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                     Icon(
                         Icons.Rounded.Download, null,
                         modifier = Modifier.padding(10.dp).size(22.dp),
@@ -423,7 +426,7 @@ fun YouTubeDownloadSheet(
                 // while qualities are still being probed (no unverified promises).
                 val enabled = !isDownloading && !probing
                 val rowAlpha = if (enabled) 1f else 0.40f
-                Surface(
+                ExpressiveSurface(
                     onClick = { if (enabled) { isDownloading = true; onDownload(label) } },
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -470,7 +473,7 @@ fun YouTubeDownloadSheet(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
             val mp3Alpha = if (isDownloading || probing) 0.40f else 1f
-            Surface(
+            ExpressiveSurface(
                 onClick = { if (!isDownloading && !probing) { isDownloading = true; onDownload("MP3") } },
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,

@@ -93,7 +93,7 @@ fun BmiScreen(
                 title = stringResource(R.string.st_BmiScreen_f1a2),
                 subtitle = stringResource(R.string.st_BmiScreen_3d5b),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick  = onBack,
                         modifier = Modifier
                             .padding(8.dp)
@@ -302,7 +302,7 @@ fun ResultCard(
                 },
                 label = "category",
             ) { label ->
-                Surface(
+                ExpressiveSurface(
                     color  = color,
                     shape  = RoundedCornerShape(16.dp),
                     shadowElevation = 4.dp
@@ -444,7 +444,7 @@ private fun InputPanel(state: BmiState, viewModel: BmiViewModel, accentColor: Co
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(0.2f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(0.2f))
 
             // Weight Slider & Input
             Column {
@@ -474,7 +474,7 @@ private fun InputPanel(state: BmiState, viewModel: BmiViewModel, accentColor: Co
                         )
                     }
                     
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = state.weight,
                         onValueChange = viewModel::onWeightChange,
                         modifier = Modifier.width(90.dp),
@@ -519,7 +519,7 @@ private fun InputPanel(state: BmiState, viewModel: BmiViewModel, accentColor: Co
                         )
                     }
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = state.height,
                         onValueChange = viewModel::onHeightChange,
                         modifier = Modifier.width(90.dp),
@@ -609,7 +609,7 @@ private fun InputHeaderContainer(
         )
         if (toggle != null && onToggle != null) {
             Spacer(Modifier.weight(1f))
-            Surface(
+            ExpressiveSurface(
                 onClick  = onToggle,
                 color    = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                 shape    = RoundedCornerShape(8.dp),
@@ -636,7 +636,7 @@ private fun BmiTextField(
     keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
     accentColor: Color
 ) {
-    OutlinedTextField(
+    ExpressiveOutlinedTextField(
         value         = value,
         onValueChange = onValueChange,
         modifier      = Modifier.fillMaxWidth(),
@@ -761,7 +761,7 @@ fun ActivityLevelCard(
                 )
             }
 
-            Surface(
+            ExpressiveSurface(
                 color = if (isSelected) accentColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = RoundedCornerShape(8.dp)
             ) {
@@ -816,7 +816,7 @@ fun BioImpactSection(state: BmiState, accentColor: Color) {
                     )
                 }
                 
-                HorizontalDivider(color = accentColor.copy(alpha = 0.1f))
+                ExpressiveDivider(color = accentColor.copy(alpha = 0.1f))
                 
                 val ageImpact = if ((state.age.toIntOrNull() ?: 0) >= 65) "Geriatric Optimized" else "Standard Adult"
                 Row(
@@ -1293,7 +1293,7 @@ fun ActivityQuiz(
         )
     )
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),

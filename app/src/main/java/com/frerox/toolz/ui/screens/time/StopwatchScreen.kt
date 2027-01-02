@@ -121,6 +121,7 @@ import com.frerox.toolz.ui.screens.time.components.TimeSettingsBottomSheet
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -376,7 +377,7 @@ private fun StopwatchDial(
         Box(modifier = Modifier.size(constrainedSize), contentAlignment = Alignment.Center) {
             val surfacePadding = if (hasLaps) 14.dp else 20.dp
             val innerPadding = if (hasLaps) 10.dp else 20.dp
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(surfacePadding),
@@ -479,7 +480,7 @@ private fun StopwatchMetricCard(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = SmallExpressiveShape,
                 color = accent.copy(alpha = 0.14f),
                 contentColor = accent,
@@ -556,7 +557,7 @@ private fun StopwatchLapsPanel(
                     fontWeight = FontWeight.Black,
                 )
                 if (lapEntries.isNotEmpty()) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = accent.copy(alpha = 0.14f),
                         contentColor = accent,
@@ -582,7 +583,7 @@ private fun StopwatchLapsPanel(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
                             modifier = Modifier.size(48.dp),
@@ -708,7 +709,7 @@ private fun StopwatchTimelineLapItem(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = nodeContainerColor,
                 contentColor = nodeContentColor,
@@ -737,7 +738,7 @@ private fun StopwatchTimelineLapItem(
         Spacer(Modifier.width(8.dp))
 
         // Lap data card
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.weight(1f),
             shape = MediumExpressiveShape,
             color = cardBackgroundColor,
@@ -767,7 +768,7 @@ private fun StopwatchTimelineLapItem(
                             color = if (isBest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
                         if (isBest) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                                 contentColor = MaterialTheme.colorScheme.primary,

@@ -115,6 +115,8 @@ import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun ElementIndexView(
@@ -202,7 +204,7 @@ fun ElementIndexView(
                                 .graphicsLayer { rotationZ = sortArrowRot },
                         )
                     }
-                    DropdownMenu(
+                    ExpressiveDropdownMenu(
                         expanded = sortMenuOpen,
                         onDismissRequest = { sortMenuOpen = false },
                         shape = RoundedCornerShape(22.dp),
@@ -251,7 +253,7 @@ fun ElementIndexView(
                         trailingIcon = Icons.Rounded.ArrowDropDown,
                         onClick = { overlayMenuOpen = true },
                     )
-                    DropdownMenu(
+                    ExpressiveDropdownMenu(
                         expanded = overlayMenuOpen,
                         onDismissRequest = { overlayMenuOpen = false },
                         shape = RoundedCornerShape(22.dp),
@@ -326,7 +328,7 @@ fun ElementIndexView(
                             .padding(28.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(32.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -335,7 +337,7 @@ fun ElementIndexView(
                                 modifier = Modifier.padding(28.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier.size(64.dp),
@@ -524,7 +526,7 @@ private fun EditorialSpecimenCard(
         element.category,
     ) + ", $phaseText, $metricText"
 
-    Surface(
+    ExpressiveSurface(
         shape = shape,
         color = if (liquidGlass) Color.Transparent else bg,
         border = BorderStroke(if (selected || focused) 2.2.dp else 1.dp, border),
@@ -729,7 +731,7 @@ private fun EditorialSpecimenRow(
     )
     val shape = RoundedCornerShape(corner)
 
-    Surface(
+    ExpressiveSurface(
         shape = shape,
         color = if (liquidGlass) Color.Transparent else bg,
         border = BorderStroke(if (selected || focused) 2.dp else 1.dp, if (selected || focused) fg else borderColor.copy(alpha = 0.72f)),

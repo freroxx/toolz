@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.data.cleaner.*
 import com.frerox.toolz.ui.theme.LocalVibrationManager
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * One flat row per category: toggle | icon | name + size | open.
@@ -73,7 +74,7 @@ fun CleanerCategoryCard(
                     )
                     Spacer(Modifier.width(12.dp))
                 }
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(44.dp),
                     shape = RoundedCornerShape(15.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
@@ -92,7 +93,7 @@ fun CleanerCategoryCard(
                         )
                         if (selCount > 0 && selCount < category.items.size) {
                             Spacer(Modifier.width(6.dp))
-                            Surface(
+                            ExpressiveSurface(
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                 shape = RoundedCornerShape(8.dp)
                             ) {

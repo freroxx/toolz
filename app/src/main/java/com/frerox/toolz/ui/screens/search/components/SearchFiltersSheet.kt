@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -23,7 +25,7 @@ fun SearchFiltersSheet(onDismiss: () -> Unit, onApply: (String) -> Unit) {
     var selectedTime by remember { mutableStateOf("Any time") }
     var siteFilter by remember { mutableStateOf("") }
     var safeLevel by remember { mutableStateOf("Moderate") }
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.FilterList, null, tint = MaterialTheme.colorScheme.primary)
@@ -43,7 +45,7 @@ fun SearchFiltersSheet(onDismiss: () -> Unit, onApply: (String) -> Unit) {
                     com.frerox.toolz.ui.components.ExpressiveFilterChip(selected = selectedTime==value, onClick = { selectedTime = value }, label = { Text(label) }, leadingIcon = if(selectedTime==value){ { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) } } else null)
                 }
             }
-            OutlinedTextField(value = siteFilter, onValueChange = { siteFilter = it }, label = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_filters_site_label)) }, placeholder = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_filters_site_hint)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
+            ExpressiveOutlinedTextField(value = siteFilter, onValueChange = { siteFilter = it }, label = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_filters_site_label)) }, placeholder = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_filters_site_hint)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
             Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_filters_safesearch), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(

@@ -57,6 +57,8 @@ import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.screens.settings.SearchField
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +96,7 @@ fun ToolShortcutsScreen(
                 subtitle = stringResource(R.string.st_Shortcut_Manage_Desc, allShortcuts.size),
                 titleHorizontalAlignment = Alignment.Start,
                 navigationIcon = {
-                    androidx.compose.material3.IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -238,7 +240,7 @@ private fun ToolShortcutRow(
                 modifier = Modifier.size(22.dp),
             )
         }
-        HorizontalDivider(
+        ExpressiveDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
             modifier = Modifier.padding(start = 56.dp),
         )

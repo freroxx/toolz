@@ -70,7 +70,7 @@ fun FinishedOverlay(
                 modifier = Modifier.padding(32.dp)
             ) {
                 // Minimalist Icon
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(120.dp),
                     shape = BouncyShape,
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),

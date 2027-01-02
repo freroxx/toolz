@@ -47,7 +47,7 @@ fun TimeSettingsBottomSheet(
     accent: Color,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = ExtraLargeExpressiveShape,
@@ -147,7 +147,7 @@ fun PreferenceRow(
             modifier = Modifier.weight(1f)
         ) {
             if (icon != null) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = accent.copy(alpha = 0.12f),
                     modifier = Modifier.size(36.dp)

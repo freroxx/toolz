@@ -92,6 +92,8 @@ import com.frerox.toolz.ui.components.ToolzConnectedButtonGroup
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.widget.livingframes.LivingFramesSlideshow
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
 
 // ── Shared building blocks ───────────────────────────────────────────────
 
@@ -361,7 +363,7 @@ internal fun CustomizePanel(
             checked = frame.showCaption,
             onChange = { vm.setShowCaption(frame.id, it) }
         )
-        HorizontalDivider()
+        ExpressiveDivider()
         AdvancedControls(frame, vm)
     }
 }
@@ -606,7 +608,7 @@ private fun PlacedRow(w: PlacedWidget, busyIds: Set<Int>, onRefresh: (Int) -> Un
                 )
             }
         }
-        IconButton(onClick = { onRefresh(w.widgetId) }, enabled = w.widgetId !in busyIds) {
+        ExpressiveIconButton(onClick = { onRefresh(w.widgetId) }, enabled = w.widgetId !in busyIds) {
             Icon(Icons.Rounded.Refresh, stringResource(R.string.lw_refresh_widget))
         }
     }

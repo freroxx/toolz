@@ -224,7 +224,7 @@ fun StepCounterScreen(
                 },
                 subtitle = { Text(stringResource(R.string.st_StepCounterScreen_s3t4)) },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -238,7 +238,7 @@ fun StepCounterScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             showSettings = true
@@ -400,7 +400,7 @@ private fun StepEngineDebugDialog(
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    BasicAlertDialog(
+    ExpressiveBasicAlertDialog(
         onDismissRequest = onDismissRequest,
         modifier = Modifier
             .fillMaxWidth(0.98f)
@@ -408,7 +408,7 @@ private fun StepEngineDebugDialog(
             .padding(4.dp)
             .clip(LargeExpressiveShape)
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxSize(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -457,7 +457,7 @@ private fun StepEngineDebugDialog(
                 }
 
                 // ── Status Banner ─────────────────────────────────────────────
-                Surface(
+                ExpressiveSurface(
                     color = statusContainerColor,
                     shape = SmallExpressiveShape,
                     modifier = Modifier.fillMaxWidth()
@@ -535,7 +535,7 @@ private fun StepEngineDebugDialog(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 val clip = ClipData.newPlainText("Engine Logs", logs.joinToString("\n"))
@@ -552,7 +552,7 @@ private fun StepEngineDebugDialog(
                         }
                     }
 
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -816,7 +816,7 @@ private fun HealthConnectStatusCard(state: StepState, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(40.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer
@@ -1155,7 +1155,7 @@ private fun TrendsSection(
                     } catch (e: Exception) { entry.date }
 
                     Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1304,7 +1304,7 @@ private fun AiFitnessAgentPill(state: StepState, onChat: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(44.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary
@@ -1367,7 +1367,7 @@ private fun ActivityStatCard(
         )
         Box(modifier = Modifier.fillMaxSize().background(gradientBrush)) {
             Column(modifier = Modifier.padding(20.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(44.dp).align(Alignment.End),
                     shape = CircleShape,
                     color = color.copy(alpha = 0.2f)
@@ -1409,7 +1409,7 @@ private fun DisabledInSettingsView(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(80.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)

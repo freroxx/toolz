@@ -80,7 +80,7 @@ fun ShizukuSetupBottomSheet(
     val backendMode = remember(refreshTick, binderAlive, authorized) { ShizukuHelper.backendMode() }
     var denied by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         shape = ExtraLargeExpressiveShape
@@ -97,7 +97,7 @@ fun ShizukuSetupBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
@@ -258,7 +258,7 @@ private fun ShizukuNotRunningView(context: Context, isRoot: Boolean) {
                 modifier = Modifier.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(30.dp)

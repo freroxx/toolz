@@ -229,7 +229,7 @@ fun WhisperAuthScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(stringResource(R.string.st_Whisper_Title), fontWeight = FontWeight.Bold)
-                            Surface(
+                            ExpressiveSurface(
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
@@ -505,7 +505,7 @@ private fun WhisperAuthContent(
 
 @Composable
 private fun VaultAssuranceCard() {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = MediumExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -693,7 +693,7 @@ private fun UsernameAuthForm(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = username,
             onValueChange = { onUsernameChange(it) },
             label = { Text(if (isRegister) stringResource(R.string.st_Whisper_Auth_ChooseUsernameLabel) else stringResource(R.string.st_Whisper_Auth_UsernameLabel)) },
@@ -741,7 +741,7 @@ private fun UsernameAuthForm(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = password,
             onValueChange = { onPasswordChange(it) },
             label = { Text(stringResource(R.string.st_Whisper_Auth_Password)) },
@@ -773,7 +773,7 @@ private fun UsernameAuthForm(
         }
 
         if (isRegister) {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = confirmPassword,
                 onValueChange = { onConfirmPasswordChange(it); touchedConfirm = true },
                 label = { Text(stringResource(R.string.st_Whisper_Auth_ConfirmPassword)) },
@@ -793,7 +793,7 @@ private fun UsernameAuthForm(
                 modifier = Modifier.fillMaxWidth(),
             )
             
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = displayName,
                 onValueChange = { onDisplayNameChange(it) },
                 label = { Text(stringResource(R.string.st_Whisper_Auth_DisplayName)) },
@@ -997,7 +997,7 @@ private fun TokenLoginForm(
     val isValidLength = normalized.length == 64
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = tokenInput,
             onValueChange = { if (it.length <= 80) onTokenInputChange(it) },
             label = { Text(stringResource(R.string.st_Whisper_Auth_PasteToken)) },
@@ -1110,7 +1110,7 @@ private fun TokenRegisterForm(
             // V6-R2 (review): inert ExpressiveCard(onClick = {}) — the exact dead
             // press-feedback anti-pattern already removed twice elsewhere (V2-FIX L14).
             // A plain Surface keeps the look without pretending to be clickable.
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(32.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1205,7 +1205,7 @@ private fun TokenRegisterForm(
                     )
                 }
             } else {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = displayName,
                     onValueChange = { onDisplayNameChange(it) },
                     label = { Text(stringResource(R.string.st_Whisper_Auth_ChooseDisplayName)) },
@@ -1297,7 +1297,7 @@ fun WhisperAubupRecoveryModalSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1315,7 +1315,7 @@ fun WhisperAubupRecoveryModalSheet(
             // show an explicit permission state with a one-tap grant instead of a
             // silently-empty list.
             if (!hasFileAccess) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth()
@@ -1357,7 +1357,7 @@ fun WhisperAubupRecoveryModalSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(44.dp),
@@ -1389,7 +1389,7 @@ fun WhisperAubupRecoveryModalSheet(
                 }
             }
 
-            HorizontalDivider()
+            ExpressiveDivider()
 
             when (aubupState) {
                 // V2-FIX AU-M1: Idle previously fell through to a blank sheet. It is the
@@ -1490,7 +1490,7 @@ fun WhisperAubupRecoveryModalSheet(
                                 fontWeight = FontWeight.SemiBold,
                             )
 
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = whisperCodeInput,
                                 onValueChange = {
                                     if (it.length <= 256) {
@@ -1625,7 +1625,7 @@ fun WhisperAubupRecoveryModalSheet(
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f, fill = false),
                                                 )
-                                                Surface(
+                                                ExpressiveSurface(
                                                     shape = RoundedCornerShape(6.dp),
                                                     color = if (account.isToken ?: account.name.contains("Anon", ignoreCase = true)) {
                                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
@@ -1786,7 +1786,7 @@ fun WhisperCredentialRevealedDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // Security Warning Box
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
@@ -1811,7 +1811,7 @@ fun WhisperCredentialRevealedDialog(
                 }
 
                 // Credential Surface
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.fillMaxWidth(),

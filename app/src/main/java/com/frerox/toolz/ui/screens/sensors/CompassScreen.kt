@@ -120,7 +120,7 @@ private fun CompassContent(
                     title = "COMPASS",
                     subtitle = "Magnetic Orientation",
                     navigationIcon = {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 haptic.click()
                                 onBack()
@@ -233,7 +233,7 @@ private fun CompassContent(
                             tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.15f),
                         ) {}
                     } else {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.fillMaxSize(),
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.15f),

@@ -84,6 +84,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.R
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 data class ArchitectureLayerInfo(
     val stepIndex: String,
@@ -206,7 +210,7 @@ fun LyricsArchitectureSheet(
     val localCount = remember(allLayers) { allLayers.count { it.isLocal } }
     val onlineCount = remember(allLayers) { allLayers.count { !it.isLocal } }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -249,7 +253,7 @@ fun LyricsArchitectureSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                ExpressiveIconButton(onClick = onDismiss) {
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.st_LyricsArchitectureSheet_close),
@@ -281,7 +285,7 @@ fun LyricsArchitectureSheet(
             }
 
             // Unified grouped list matching exact lookup order in NowPlayingAiViewModel
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow
@@ -306,7 +310,7 @@ fun LyricsArchitectureSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier.size(38.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (layer.isLocal) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
@@ -381,7 +385,7 @@ fun LyricsArchitectureSheet(
                             }
                         }
                         if (index < visibleLayers.lastIndex) {
-                            HorizontalDivider(
+                            ExpressiveDivider(
                                 modifier = Modifier.padding(start = 66.dp, end = 16.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                             )

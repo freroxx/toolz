@@ -286,7 +286,7 @@ fun WhisperMainScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Chat, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             Text(stringResource(R.string.st_Whisper_Title), fontWeight = FontWeight.Black)
-                            Surface(
+                            ExpressiveSurface(
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
@@ -314,7 +314,7 @@ fun WhisperMainScreen(
                 // transparent so only this top-rounded surface paints. Its default
                 // window insets remain, extending the sheet behind the system bar.
                 val navShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                Surface(
+                ExpressiveSurface(
                     color = if (com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current) {
                         Color.Transparent
                     } else {
@@ -1057,7 +1057,7 @@ private fun MergedChatsAndFriendsTab(
 // V2-FIX M-M4: compact error+retry banner for an empty first load that failed.
 @Composable
 private fun InitialLoadRetryBanner(onRetry: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = RoundedCornerShape(20.dp),
@@ -1682,7 +1682,7 @@ private fun AvatarOptionsSheet(
     onChoosePhoto: () -> Unit,
     onDeletePhoto: () -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1750,7 +1750,7 @@ private fun FriendOptionsSheet(
     onViewProfile: () -> Unit,
     onUnfriend: () -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1773,7 +1773,7 @@ private fun FriendOptionsSheet(
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             ToolzExpressiveButton(
                 onClick = onChat,
@@ -1823,7 +1823,7 @@ private fun ChatOptionsSheet(
     onToggleBlock: () -> Unit,
     onDeleteChat: () -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1863,7 +1863,7 @@ private fun ChatOptionsSheet(
                 onClick = onToggleMute,
             )
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             WhisperOptionsListItem(
                 leadingIcon = if (blockStateResolved && isBlocked) Icons.Rounded.LockOpen else Icons.Rounded.Block,

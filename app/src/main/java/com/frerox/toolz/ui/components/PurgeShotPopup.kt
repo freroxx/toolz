@@ -203,7 +203,7 @@ fun PurgeShotPopup(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.size(50.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer
@@ -249,7 +249,7 @@ fun PurgeShotPopup(
 
                         if (strictMode) {
                             Spacer(Modifier.height(10.dp))
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(14.dp),
                                 // Opaque scheme pair (no alpha): ToolzTheme derives
                                 // onPrimaryContainer for contrast against the
@@ -290,7 +290,7 @@ fun PurgeShotPopup(
                         }
 
                         AnimatedVisibility(visible = showBlockedHint) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
@@ -385,7 +385,7 @@ fun PurgeShotPopup(
                             }
 
                             // Auto button
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = {
                                     haptic.tick()
                                     val autoPreset = presets.find { it.durationMillis == autoDurationMillis }
@@ -462,7 +462,7 @@ fun PurgeShotPopup(
 @Composable
 private fun SingleThumbnail(uri: Uri?, displayName: String) {
     val screenshotDescription = stringResource(R.string.st_PurgeShot_Screenshot_Desc, displayName)
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 200.dp),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -516,7 +516,7 @@ private fun MultiScreenshotGrid(uris: List<Uri>, count: Int) {
     val displayUris = uris.take(4)
     val remaining = count - displayUris.size
 
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -527,7 +527,7 @@ private fun MultiScreenshotGrid(uris: List<Uri>, count: Int) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     row.forEachIndexed { idx, uri ->
                         Box(modifier = Modifier.weight(1f)) {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.fillMaxWidth().height(90.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -593,7 +593,7 @@ private fun PurgePresetChip(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = 420f),
         label = "chipScale"
     )
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
         color = if (isAuto) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -612,7 +612,7 @@ private fun PurgePresetChip(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(28.dp),
                     shape = CircleShape,
                     color = if (isAuto) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)

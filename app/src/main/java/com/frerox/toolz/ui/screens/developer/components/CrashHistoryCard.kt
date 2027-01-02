@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.developer.CrashLabEvent
 import com.frerox.toolz.data.developer.formatAbsoluteTime
 import com.frerox.toolz.data.developer.formatRelativeTime
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun CrashHistoryCard(
@@ -57,7 +59,7 @@ fun CrashHistoryCard(
             },
             action = if (events.isNotEmpty()) {
                 {
-                    IconButton(onClick = onClear) {
+                    ExpressiveIconButton(onClick = onClear) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteSweep,
                             contentDescription = "Clear crash-lab history",
@@ -102,7 +104,7 @@ private fun CrashEventRow(event: CrashLabEvent) {
     val error = MaterialTheme.colorScheme.error
     val container = error.copy(alpha = 0.08f)
     val title = crashTitle(event.type)
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = container,
@@ -112,7 +114,7 @@ private fun CrashEventRow(event: CrashLabEvent) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(10.dp),
                 color = error.copy(alpha = 0.16f),
                 contentColor = error,

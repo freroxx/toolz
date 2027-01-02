@@ -378,7 +378,7 @@ fun SettingsScreen(
                 title = stringResource(R.string.st_SettingsScreen_q7r8),
                 subtitle = stringResource(R.string.st_SettingsScreen_s9t0),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -389,7 +389,7 @@ fun SettingsScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             showResetDialog = true
@@ -450,7 +450,7 @@ fun SettingsScreen(
                                     ),
                                     icon = Icons.Rounded.Badge
                                 ) {
-                                    OutlinedTextField(
+                                    ExpressiveOutlinedTextField(
                                         value = userNameInput,
                                         onValueChange = { userNameInput = it },
                                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -513,7 +513,7 @@ fun SettingsScreen(
                                     ) {
                                         peek.forEachIndexed { index, spec ->
                                             key(spec.id) {
-                                                Surface(
+                                                ExpressiveSurface(
                                                     shape = if (index == 0) SettingsShape.Item else SettingsShape.Inner,
                                                     color = if (index == 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -574,7 +574,7 @@ fun SettingsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        Surface(
+                                        ExpressiveSurface(
                                             shape = SettingsShape.Item,
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                             border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
@@ -600,7 +600,7 @@ fun SettingsScreen(
                                         }
                                         peekFonts.forEach { fid ->
                                             val fam = remember(fid) { viewModel.resolveFontFamily(fid) }
-                                            Surface(
+                                            ExpressiveSurface(
                                                 shape = SettingsShape.Inner,
                                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
@@ -765,7 +765,7 @@ fun SettingsScreen(
                                     ) {
                                         DashboardDensity.options.forEach { density ->
                                             val isSelected = dashboardDensity == density
-                                            Surface(
+                                            ExpressiveSurface(
                                                 onClick = {
                                                     vibrationManager?.vibrateClick()
                                                     viewModel.setDashboardDensity(density)
@@ -827,7 +827,7 @@ fun SettingsScreen(
                                         ) {
                                             (1..4).forEach { rows ->
                                                 val isSelected = recentToolsRows == rows
-                                                Surface(
+                                                ExpressiveSurface(
                                                     onClick = {
                                                         vibrationManager?.vibrateClick()
                                                         viewModel.setRecentToolsRows(rows)
@@ -1850,7 +1850,7 @@ fun AdvancedThemeDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .wrapContentHeight()
@@ -1960,7 +1960,7 @@ fun ThemeHexInput(
                     .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
             )
 
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = value,
                 onValueChange = {
                     if (it.length <= 7) onValueChange(it.uppercase())
@@ -2032,7 +2032,7 @@ fun SettingsExpandableSection(
                         .padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(44.dp),
                         shape = SettingsShape.Inner,
                         color = Color.White.copy(alpha = 0.12f)
@@ -2074,7 +2074,7 @@ fun SettingsExpandableSection(
             }
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = SettingsShape.Section,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
@@ -2091,7 +2091,7 @@ fun SettingsExpandableSection(
                         .padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(44.dp),
                         shape = SettingsShape.Inner,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -2206,7 +2206,7 @@ fun SearchField(
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
+                ExpressiveIconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.st_SettingsScreen_a7b8), modifier = Modifier.size(20.dp))
                 }
             }
@@ -2344,7 +2344,7 @@ fun AboutSection(
             }
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 16.dp),
@@ -2459,7 +2459,7 @@ private fun HudGroupHeader(title: String) {
 @Composable
 fun SettingsScreenPreview() {
     MaterialTheme {
-        Surface(color = Color(0xFF121212)) {
+        ExpressiveSurface(color = Color(0xFF121212)) {
             Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                 SettingsExpandableSection(
                     title = stringResource(R.string.st_Settings_Preview_AppSkin),
@@ -2549,7 +2549,7 @@ fun SettingsItem(
     // Last so existing trailing-lambda call sites bind to extraContent.
     extraContent: @Composable (ColumnScope.() -> Unit)? = null
 ) {
-    Surface(
+    ExpressiveSurface(
             onClick = { onClick?.invoke() },
             modifier = Modifier.fillMaxWidth(),
             enabled = onClick != null,
@@ -2567,7 +2567,7 @@ fun SettingsItem(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(40.dp),
                         shape = SettingsShape.Inner,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
@@ -2615,7 +2615,7 @@ fun SettingsToggleItem(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = { if (enabled) onCheckedChange(!checked) },
         modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.6f),
         enabled = enabled,
@@ -2629,7 +2629,7 @@ fun SettingsToggleItem(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(40.dp),
                     shape = SettingsShape.Inner,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -2682,7 +2682,7 @@ fun PillTweaksPopup(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .fillMaxHeight(0.85f)
@@ -2714,7 +2714,7 @@ fun PillTweaksPopup(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onDismiss()

@@ -77,6 +77,8 @@ import com.frerox.toolz.ui.theme.toolzBackground
 import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import java.nio.ByteBuffer
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,17 +183,17 @@ fun ScannerScreen(
                 title = { },
                 titleHorizontalAlignment = Alignment.Start,
                 navigationIcon = {
-                    FilledTonalIconButton(onClick = onBack) {
+                    ToolzTonalExpressiveIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_ScannerScreen_f1a2))
                     }
                 },
                 actions = {
                     if (onNavigateToGenerator != null) {
-                        FilledTonalIconButton(onClick = onNavigateToGenerator) {
+                        ToolzTonalExpressiveIconButton(onClick = onNavigateToGenerator) {
                             Icon(Icons.Rounded.QrCode, contentDescription = stringResource(R.string.st_ScannerScreen_3d5b))
                         }
                     }
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = {
                             // Never fire the real torch from the sandbox.
                             if (!qrSandboxActive) {
@@ -499,7 +501,7 @@ fun ResultCard(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                ExpressiveIconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.st_ScannerScreen_7c4d),

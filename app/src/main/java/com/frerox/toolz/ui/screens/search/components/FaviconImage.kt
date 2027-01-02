@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.frerox.toolz.data.browser.FaviconResolver
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Multi-tier favicon resolution that avoids leaking every visited domain to
@@ -78,7 +79,7 @@ fun FaviconImage(url: String, size: Dp, modifier: Modifier = Modifier) =
 /** A boxed, rounded-corner favicon — e.g. for tab strips or list leading icons. */
 @Composable
 fun FaviconDisplay(url: String, modifier: Modifier = Modifier) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = RoundedCornerShape(4.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),

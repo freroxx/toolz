@@ -113,6 +113,8 @@ import com.frerox.toolz.ui.screens.webtoapp.components.PrivilegedStatusSheet
 import com.frerox.toolz.ui.screens.webtoapp.components.RemoteControlSheet
 import com.frerox.toolz.ui.screens.webtoapp.components.WebsiteCompatibilityDialog
 import java.io.File
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -214,7 +216,7 @@ fun WebToAppScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
+                    ExpressiveIconButton(onClick = {
                         when {
                             showEditorPreview -> showEditorPreview = false
                             showBuildSettingsSheet -> showBuildSettingsSheet = false
@@ -228,14 +230,14 @@ fun WebToAppScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showBuildSettingsSheet = true }) {
+                    ExpressiveIconButton(onClick = { showBuildSettingsSheet = true }) {
                         Icon(
                             Icons.Rounded.Tune,
                             contentDescription = stringResource(R.string.w2a_build_settings),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = {
+                    ExpressiveIconButton(onClick = {
                         viewModel.refreshPrivilegedStatus()
                         showPrivilegedSheet = true
                     }) {
@@ -246,7 +248,7 @@ fun WebToAppScreen(
                         )
                     }
                     if (activeProject == null && selectedTab == 1) {
-                        IconButton(onClick = { viewModel.refreshDetectedApps() }) {
+                        ExpressiveIconButton(onClick = { viewModel.refreshDetectedApps() }) {
                             Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.w2a_rescan))
                         }
                     }
@@ -439,18 +441,18 @@ fun WebToAppScreen(
                                             )
                                         }
                                         if (installed != null) {
-                                            IconButton(onClick = { viewModel.launchInstalledApp(installed.packageName) }) {
+                                            ExpressiveIconButton(onClick = { viewModel.launchInstalledApp(installed.packageName) }) {
                                                 Icon(Icons.Rounded.OpenInNew, contentDescription = "Open App", tint = Color(0xFF10B981))
                                             }
                                         } else if (builtFile != null) {
-                                            IconButton(onClick = { viewModel.installApk(builtFile) }) {
+                                            ExpressiveIconButton(onClick = { viewModel.installApk(builtFile) }) {
                                                 Icon(Icons.Rounded.InstallMobile, contentDescription = "Install APK", tint = Color(0xFF10B981))
                                             }
                                         }
-                                        IconButton(onClick = { viewModel.duplicateProject(proj) }) {
+                                        ExpressiveIconButton(onClick = { viewModel.duplicateProject(proj) }) {
                                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate")
                                         }
-                                        IconButton(onClick = { viewModel.deleteProject(proj.id) }) {
+                                        ExpressiveIconButton(onClick = { viewModel.deleteProject(proj.id) }) {
                                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete")
                                         }
                                     }
@@ -526,7 +528,7 @@ fun WebToAppScreen(
                         .padding(start = 16.dp, end = 88.dp, bottom = 16.dp),
                 ) {
                     pendingUpdateProject?.let { pending ->
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(22.dp),
                             tonalElevation = 6.dp,
                             shadowElevation = 6.dp,

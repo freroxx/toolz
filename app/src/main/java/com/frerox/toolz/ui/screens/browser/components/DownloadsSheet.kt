@@ -45,6 +45,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,7 +59,7 @@ fun DownloadsSheet(
     onDeleteFile: (DownloadItem) -> Unit,
     glassBackdrop: GlassScope? = null
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.browserGlassSheet(glassBackdrop),
         dragHandle = { BrowserSheetHandle() },
@@ -128,7 +131,7 @@ fun DownloadItemRow(
 ) {
     val isDownloading = item.status == android.app.DownloadManager.STATUS_RUNNING ||
         item.status == android.app.DownloadManager.STATUS_PENDING
-    Surface(
+    ExpressiveSurface(
         shape = DashShape.Tile,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
@@ -189,13 +192,13 @@ fun DownloadItemRow(
                 }
             }
 
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onShare,
                 enabled = item.status == android.app.DownloadManager.STATUS_SUCCESSFUL,
             ) {
                 Icon(Icons.Rounded.Share, "Share ${item.fileName}", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onDelete) {
+            ExpressiveIconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.Delete, "Delete ${item.fileName}", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
             }
         }

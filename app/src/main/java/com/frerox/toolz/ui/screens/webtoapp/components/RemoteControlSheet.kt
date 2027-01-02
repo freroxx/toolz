@@ -61,6 +61,8 @@ import com.frerox.toolz.ui.components.ExpressiveSwitch
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,7 +100,7 @@ fun RemoteControlSheet(
         onPing()
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -246,7 +248,7 @@ fun RemoteControlSheet(
                     }
 
                     // Safe HTTPS-only navigate
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = navigateUrl,
                         onValueChange = { navigateUrl = it },
                         label = { Text("Navigate (https:// allowed hosts only)") },
@@ -263,7 +265,7 @@ fun RemoteControlSheet(
 
                     // Separate JS Injection opt-in
                     if (app.jsInjectionEnabled) {
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = jsSnippet,
                             onValueChange = { jsSnippet = it },
                             label = { Text("Live JavaScript Snippet") },

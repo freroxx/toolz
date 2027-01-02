@@ -53,6 +53,10 @@ import com.frerox.toolz.R
 import com.frerox.toolz.data.webtoapp.DiagnosticStatus
 import com.frerox.toolz.data.webtoapp.WebToAppBuildSettings
 import com.frerox.toolz.data.webtoapp.WebsiteCompatibilityReport
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,7 +67,7 @@ fun BuildSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
@@ -98,7 +102,7 @@ fun BuildSettingsSheet(
                 }
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(18.dp),
                 tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
@@ -128,7 +132,7 @@ fun BuildSettingsSheet(
                 }
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(18.dp),
                 tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
@@ -159,7 +163,7 @@ fun BuildSettingsSheet(
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -188,7 +192,7 @@ fun BuildSettingsSheet(
                 }
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(18.dp),
                 tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
@@ -253,7 +257,7 @@ private fun SdkStepperRow(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        IconButton(
+        ExpressiveIconButton(
             onClick = { onChange((value - 1).coerceAtLeast(min)) },
             enabled = value > min,
             modifier = Modifier.size(32.dp),
@@ -266,7 +270,7 @@ private fun SdkStepperRow(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
-        IconButton(
+        ExpressiveIconButton(
             onClick = { onChange((value + 1).coerceAtMost(max)) },
             enabled = value < max,
             modifier = Modifier.size(32.dp),

@@ -213,7 +213,7 @@ fun KaraokeTab(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            FilledTonalIconButton(
+            ToolzTonalExpressiveIconButton(
                 onClick = onShowSettings,
                 modifier = Modifier.size(36.dp),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -328,7 +328,7 @@ private fun KaraokeEmptyState(onStartSession: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(32.dp)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(88.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -434,7 +434,7 @@ private fun RecordingCard(
                 }
 
                 if (score >= 0) {
-                    Surface(
+                    ExpressiveSurface(
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -452,7 +452,7 @@ private fun RecordingCard(
             }
         }
 
-        DropdownMenu(
+        ExpressiveDropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
             shape = RoundedCornerShape(16.dp),
@@ -524,7 +524,7 @@ fun SongPickerDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.85f),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -551,7 +551,7 @@ fun SongPickerDialog(
                     }
                 }
 
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -559,7 +559,7 @@ fun SongPickerDialog(
                     leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(20.dp)) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { query = "" }
                             ) {
                                 Icon(Icons.Rounded.Clear, null, modifier = Modifier.size(18.dp))

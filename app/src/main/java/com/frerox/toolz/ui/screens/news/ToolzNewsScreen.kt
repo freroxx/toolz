@@ -115,6 +115,8 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /** Filter chips share the priority codes of the engine. */
 private val NEWS_FILTERS = listOf("all", "critical", "feature", "fix", "promo", "info")
@@ -239,7 +241,7 @@ fun ToolzNewsScreen(
         modifier = Modifier.toolzBackground(),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 0.dp,
@@ -249,7 +251,7 @@ fun ToolzNewsScreen(
                     title = stringResource(R.string.st_News_title),
                     subtitle = stringResource(R.string.st_News_subtitle),
                     navigationIcon = {
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             haptic.click()
                             onBack()
                         }) {
@@ -269,7 +271,7 @@ fun ToolzNewsScreen(
                                 label = "syncRotationAngle"
                             )
                         } else null
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             haptic.click()
                             viewModel.refreshNow()
                         }) {
@@ -312,7 +314,7 @@ fun ToolzNewsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.padding(32.dp)
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(28.dp),
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                         ) {
@@ -357,7 +359,7 @@ fun ToolzNewsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.padding(32.dp)
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(28.dp),
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                         ) {
@@ -454,7 +456,7 @@ fun ToolzNewsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Surface(
+                                        ExpressiveSurface(
                                             shape = RoundedCornerShape(16.dp),
                                             color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
                                             modifier = Modifier.size(40.dp)
@@ -531,7 +533,7 @@ fun ToolzNewsScreen(
                                 },
                                 trailingIcon = {
                                     if (query.isNotEmpty()) {
-                                        IconButton(
+                                        ExpressiveIconButton(
                                             onClick = {
                                                 haptic.click()
                                                 query = ""
@@ -625,7 +627,7 @@ fun ToolzNewsScreen(
                                 )
                             }
                             if (searchResults != null && listing.isEmpty()) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = RoundedCornerShape(24.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
@@ -716,7 +718,7 @@ private fun NewsSkeletonCard() {
             label = "newsSkeletonAlpha"
         ).value
     }
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha),
         modifier = Modifier.fillMaxWidth()
@@ -726,28 +728,28 @@ private fun NewsSkeletonCard() {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha),
                     modifier = Modifier.size(width = 64.dp, height = 18.dp)
                 ) {}
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha),
                     modifier = Modifier.size(width = 90.dp, height = 12.dp)
                 ) {}
             }
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha),
                 modifier = Modifier.size(width = 220.dp, height = 18.dp)
             ) {}
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha),
                 modifier = Modifier.fillMaxWidth().height(12.dp)
             ) {}
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha),
                 modifier = Modifier.fillMaxWidth(0.6f).height(12.dp)
@@ -811,7 +813,7 @@ fun NewsHistoryCard(
             // Meta row: unread dot, colored priority pill, pin, freshness, date.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!seen) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(8.dp)
@@ -830,7 +832,7 @@ fun NewsHistoryCard(
                     )
                 }
                 if (expired) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.surfaceContainerHighest
                     ) {
@@ -843,7 +845,7 @@ fun NewsHistoryCard(
                         )
                     }
                 } else if (isNew) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
@@ -875,7 +877,7 @@ fun NewsHistoryCard(
             )
             if (!item.imageUrl.isNullOrBlank() && !imageBroken) {
                 Spacer(Modifier.height(10.dp))
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.fillMaxWidth()
@@ -961,7 +963,7 @@ fun NewsHistoryCard(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(
+                ExpressiveIconButton(
                     onClick = {
                         haptic.click()
                         onShare(item)

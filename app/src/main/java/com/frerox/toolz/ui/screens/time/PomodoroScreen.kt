@@ -123,6 +123,7 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -324,7 +325,7 @@ private fun PomodoroTimerDial(state: PomodoroState, activeColor: Color) {
             modifier = Modifier.size(dialSize),
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(22.dp),
@@ -449,7 +450,7 @@ private fun StatCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(shape = SmallExpressiveShape, color = accent.copy(alpha = 0.14f), contentColor = accent) {
+                ExpressiveSurface(shape = SmallExpressiveShape, color = accent.copy(alpha = 0.14f), contentColor = accent) {
                     Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
                         icon()
                     }

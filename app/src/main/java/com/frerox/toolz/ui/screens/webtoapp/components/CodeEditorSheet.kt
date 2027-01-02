@@ -71,6 +71,9 @@ import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private val QUICK_SNIPPETS = listOf(
     "<div>" to "<div class=\"\">\n  \n</div>",
@@ -128,7 +131,7 @@ fun CodeEditorDialog(
         },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth(0.96f)
                 .fillMaxHeight(0.86f)
@@ -158,23 +161,23 @@ fun CodeEditorDialog(
                         )
                     }
                     if (undoStack.isNotEmpty()) {
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             draft = undoStack.removeAt(undoStack.lastIndex)
                             isDirty = draft != initialContent
                         }) {
                             Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
                         }
                     }
-                    IconButton(onClick = { applyEdit(CodeFormatter.format(draft, ext)) }) {
+                    ExpressiveIconButton(onClick = { applyEdit(CodeFormatter.format(draft, ext)) }) {
                         Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Format Code")
                     }
-                    IconButton(onClick = { showFindBar = !showFindBar }) {
+                    ExpressiveIconButton(onClick = { showFindBar = !showFindBar }) {
                         Icon(Icons.Rounded.Search, contentDescription = "Find & Replace")
                     }
-                    IconButton(onClick = onPreviewLive) {
+                    ExpressiveIconButton(onClick = onPreviewLive) {
                         Icon(Icons.Rounded.Visibility, contentDescription = "Live Preview")
                     }
-                    IconButton(onClick = {
+                    ExpressiveIconButton(onClick = {
                         if (isDirty) showUnsavedDialog = true else onDismiss()
                     }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close Editor")
@@ -187,7 +190,7 @@ fun CodeEditorDialog(
                         if (findQuery.isEmpty()) 0 else draft.windowed(findQuery.length) { it == findQuery }.count { it }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = findQuery,
                             onValueChange = { findQuery = it },
                             label = { Text("Find ($matchCount matches)") },
@@ -200,7 +203,7 @@ fun CodeEditorDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = replaceQuery,
                                 onValueChange = { replaceQuery = it },
                                 label = { Text("Replace with") },

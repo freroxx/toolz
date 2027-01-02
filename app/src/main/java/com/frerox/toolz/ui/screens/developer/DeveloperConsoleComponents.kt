@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.ui.screens.developer.components.DevCard
 import com.frerox.toolz.ui.screens.developer.components.DevLeadIcon
+import com.frerox.toolz.ui.components.ExpressiveDivider
 
 /**
  * Master switch plus the two reversible bulk actions. [onToggle] only ever
@@ -86,7 +87,7 @@ fun DeveloperMasterCard(
             )
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
 
         Text(
             text = if (activeCount == 0) {

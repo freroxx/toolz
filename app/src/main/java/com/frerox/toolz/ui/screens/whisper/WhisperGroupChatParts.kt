@@ -156,6 +156,12 @@ import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveIconButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveRadioButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Feed model
@@ -210,7 +216,7 @@ internal fun GroupChatTopBar(
             // the title slot, filled-circle exit button on the nav slot.
             ExpressiveTopAppBar(
                 title = {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
                         placeholder = {
@@ -231,7 +237,7 @@ internal fun GroupChatTopBar(
                         ),
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                ExpressiveIconButton(onClick = { onSearchQueryChange("") }) {
                                     Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch), modifier = Modifier.size(20.dp))
                                 }
                             }
@@ -333,7 +339,7 @@ internal fun GroupChatTopBar(
                         }) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = GroupCd.more())
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        ExpressiveDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -377,7 +383,7 @@ internal fun GroupChatTopBar(
 internal fun DayChip(label: String, modifier: Modifier = Modifier) {
     if (label.isBlank()) return
     Box(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
@@ -413,8 +419,8 @@ internal fun UnreadDivider(count: Int) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        HorizontalDivider(modifier = Modifier.weight(1f), color = scheme.primary.copy(alpha = 0.5f))
-        Surface(shape = CircleShape, color = scheme.primaryContainer) {
+        ExpressiveDivider(modifier = Modifier.weight(1f), color = scheme.primary.copy(alpha = 0.5f))
+        ExpressiveSurface(shape = CircleShape, color = scheme.primaryContainer) {
             Text(
                 stringResource(R.string.st_Whisper_Groups_NewMessagesDivider, count),
                 style = MaterialTheme.typography.labelMedium,
@@ -423,7 +429,7 @@ internal fun UnreadDivider(count: Int) {
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
             )
         }
-        HorizontalDivider(modifier = Modifier.weight(1f), color = scheme.primary.copy(alpha = 0.5f))
+        ExpressiveDivider(modifier = Modifier.weight(1f), color = scheme.primary.copy(alpha = 0.5f))
     }
 }
 
@@ -685,7 +691,7 @@ private fun MessageBubble(
                     onRetry = onRetryImage,
                     overlay = if (msg.body.isBlank() && !imageExpired) {
                         {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.45f),
                                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
@@ -728,7 +734,7 @@ private fun MessageBubble(
         exit = scaleOut(targetScale = 1.35f) + fadeOut(),
         modifier = Modifier.align(Alignment.Center),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
             shadowElevation = 6.dp,
@@ -994,7 +1000,7 @@ private fun ReactionRow(
                 else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 label = "group_reaction_border",
             )
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = containerColor,
                 border = BorderStroke(1.dp, borderColor),
@@ -1058,7 +1064,7 @@ private fun PollCard(
                 modifier = Modifier.weight(1f),
             )
             if (closed) {
-                Surface(shape = CircleShape, color = fg.copy(alpha = 0.12f)) {
+                ExpressiveSurface(shape = CircleShape, color = fg.copy(alpha = 0.12f)) {
                     Text(
                         stringResource(R.string.st_Whisper_Groups_PollClosed),
                         style = MaterialTheme.typography.labelSmall,
@@ -1238,7 +1244,7 @@ internal fun GroupSearchResults(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(list, key = { it.id }) { msg ->
-                Surface(
+                ExpressiveSurface(
                     onClick = { onPick(msg) },
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1447,7 +1453,7 @@ internal fun GroupComposer(
             ) {
                 // 1. Main pill container (attachment + text input).
                 val isGlassInput = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier
                         .weight(1f)
                         .whisperGlassChrome(shape = RoundedCornerShape(26.dp)),
@@ -1469,7 +1475,7 @@ internal fun GroupComposer(
                                     ToolzWavyCircularProgressIndicator(modifier = Modifier.size(20.dp), color = scheme.primary)
                                 }
                             } else {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = onAttach,
                                     modifier = Modifier.size(38.dp),
                                 ) {
@@ -1527,7 +1533,7 @@ internal fun GroupComposer(
                     }
                 }
                 // 2. Floating circular send (1:1 parity: rises on text).
-                Surface(
+                ExpressiveSurface(
                     onClick = onSend,
                     enabled = canSend,
                     shape = CircleShape,
@@ -1589,7 +1595,7 @@ private fun MentionSuggestions(
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     shown.forEach { (id, name) ->
                         Row(
@@ -1646,7 +1652,7 @@ private fun ReplyPreviewBar(sender: String, text: String, onCancel: () -> Unit) 
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onCancel) {
+        ExpressiveIconButton(onClick = onCancel) {
             Icon(Icons.Rounded.Close, contentDescription = GroupCd.clear(), modifier = Modifier.size(18.dp))
         }
     }
@@ -1698,7 +1704,7 @@ internal fun StickyDayPill(visible: Boolean, label: String, modifier: Modifier =
         exit = fadeOut() + slideOutVertically { -it / 2 },
         modifier = modifier,
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
             shadowElevation = 2.dp,
@@ -1759,7 +1765,7 @@ internal fun MessageActionsSheet(
                 },
             )
         }
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
@@ -1781,7 +1787,7 @@ internal fun MessageActionsSheet(
                         animationSpec = spring(dampingRatio = 0.55f, stiffness = 450f),
                         label = "group_quick_react_scale",
                     )
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { onReact(emoji); close() },
                         shape = CircleShape,
                         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
@@ -1798,7 +1804,7 @@ internal fun MessageActionsSheet(
                         }
                     }
                 }
-                Surface(
+                ExpressiveSurface(
                     onClick = { showMoreReactions = true },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -1815,7 +1821,7 @@ internal fun MessageActionsSheet(
                 }
             }
         }
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        ExpressiveDivider(modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         GroupActionRow(
             icon = Icons.AutoMirrored.Rounded.Reply,
             label = stringResource(R.string.st_Whisper_Groups_Reply),
@@ -1955,7 +1961,7 @@ internal fun CreatePollSheet(onDismiss: () -> Unit, onSend: (String, List<String
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = question,
                 onValueChange = { if (it.length <= 140) question = it },
                 label = { Text(stringResource(R.string.st_Whisper_Groups_PollQuestionHint)) },
@@ -1964,7 +1970,7 @@ internal fun CreatePollSheet(onDismiss: () -> Unit, onSend: (String, List<String
                 modifier = Modifier.fillMaxWidth(),
             )
             options.forEachIndexed { idx, opt ->
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = opt,
                     onValueChange = { if (it.length <= 60) options[idx] = it },
                     label = { Text(stringResource(R.string.st_Whisper_Groups_PollOptionHint, idx + 1)) },
@@ -1972,7 +1978,7 @@ internal fun CreatePollSheet(onDismiss: () -> Unit, onSend: (String, List<String
                     shape = RoundedCornerShape(18.dp),
                     trailingIcon = if (options.size > 2) {
                         {
-                            IconButton(onClick = { options.removeAt(idx) }) {
+                            ExpressiveIconButton(onClick = { options.removeAt(idx) }) {
                                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.st_Whisper_Groups_Remove))
                             }
                         }
@@ -2061,7 +2067,7 @@ internal fun ImageSendSheet(bytes: ByteArray, onDismiss: () -> Unit, onSend: (Lo
                     .padding(horizontal = 24.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = expiry == value, onClick = null)
+                ExpressiveRadioButton(selected = expiry == value, onClick = null)
                 Spacer(Modifier.width(14.dp))
                 Text(label, style = MaterialTheme.typography.bodyLarge)
             }

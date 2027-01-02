@@ -502,7 +502,7 @@ private fun ChartTooltip(
         else -> "%,d steps".format(entry.steps)
     }
 
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.inverseSurface,
         shadowElevation = 8.dp,

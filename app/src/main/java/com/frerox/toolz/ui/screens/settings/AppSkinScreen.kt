@@ -99,6 +99,10 @@ import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Dedicated App Skin screen: icon presets + appearance + community skins.
@@ -308,7 +312,7 @@ fun AppSkinScreen(
                 title = stringResource(R.string.st_AppSkin_screen_title),
                 subtitle = stringResource(R.string.st_AppSkin_screen_subtitle),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -395,7 +399,7 @@ fun AppSkinScreen(
                         }
                     }
                 } else {
-                    Surface(
+                    ExpressiveSurface(
                         shape = SettingsShape.Section,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)),
@@ -496,7 +500,7 @@ fun AppSkinScreen(
                             val selected = spec.id == presetId
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp)) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = SettingsShape.Item,
                                     color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                     border = BorderStroke(
@@ -609,7 +613,7 @@ fun AppSkinScreen(
                         ).forEach { (s, label) ->
                             val sel = com.frerox.toolz.data.skin.IconShape.parse(shape) == com.frerox.toolz.data.skin.IconShape.parse(s)
                             if (liquidGlassModeEnabled) {
-                                Surface(
+                                ExpressiveSurface(
                                     onClick = {
                                         vibrationManager?.vibrateClick()
                                         viewModel.setAppIconShape(s)
@@ -624,7 +628,7 @@ fun AppSkinScreen(
                                     }
                                 }
                             } else {
-                                Surface(
+                                ExpressiveSurface(
                                     onClick = {
                                         vibrationManager?.vibrateClick()
                                         viewModel.setAppIconShape(s)
@@ -670,7 +674,7 @@ fun AppSkinScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                         @Suppress("DEPRECATION")
                                         Text(stringResource(R.string.st_SettingsScreen_y1z2), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.5.sp)
-                                        IconButton(onClick = {
+                                        ExpressiveIconButton(onClick = {
                                             vibrationManager?.vibrateClick()
                                             viewModel.setCustomPrimaryColor(null)
                                         }, modifier = Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))) {
@@ -693,7 +697,7 @@ fun AppSkinScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                         @Suppress("DEPRECATION")
                                         Text(stringResource(R.string.st_SettingsScreen_a3b5), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.secondary, letterSpacing = 1.5.sp)
-                                        IconButton(onClick = {
+                                        ExpressiveIconButton(onClick = {
                                             vibrationManager?.vibrateClick()
                                             viewModel.setCustomSecondaryColor(null)
                                         }, modifier = Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.1f))) {
@@ -726,7 +730,7 @@ fun AppSkinScreen(
                                 }
                             }
                         }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                        ExpressiveDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                         // Adapt works on every preset now: the icon dims its body in dark
                         // mode, and (with Dynamic colors off) the app accents follow the
                         // icon's tuned light/dark theme unless custom colors override it.
@@ -837,7 +841,7 @@ fun AppSkinScreen(
                         if (mySubmissions.isNotEmpty()) {
                             mySubmissions.forEach { sub ->
                                 val st = submissionStatuses[sub.id]
-                                Surface(
+                                ExpressiveSurface(
                                     shape = SettingsShape.Item,
                                     color = if (liquidGlassModeEnabled) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                                     border = BorderStroke(1.dp, if (liquidGlassModeEnabled) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
@@ -934,7 +938,7 @@ fun AppSkinScreen(
         var author by remember(userName) { mutableStateOf(userName) }
         var submitting by remember { mutableStateOf(false) }
         androidx.compose.ui.window.Dialog(onDismissRequest = { if (!submitting) showShare = false }) {
-            Surface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
+            ExpressiveSurface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
@@ -997,7 +1001,7 @@ fun AppSkinScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = name,
                         onValueChange = { name = it.take(32) },
                         placeholder = { Text(stringResource(R.string.st_AppSkin_share_name_hint)) },
@@ -1005,7 +1009,7 @@ fun AppSkinScreen(
                         shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = author,
                         onValueChange = { author = it.take(32) },
                         placeholder = { Text(stringResource(R.string.st_AppSkin_share_author_hint)) },
@@ -1046,7 +1050,7 @@ fun AppSkinScreen(
 
     shareResult?.let { r ->
         androidx.compose.ui.window.Dialog(onDismissRequest = { shareResult = null }) {
-            Surface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
+            ExpressiveSurface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1130,7 +1134,7 @@ private fun SkinMiniNote(title: String, desc: String) {
 @Composable
 private fun SkinMiniAction(title: String, desc: String, onClick: () -> Unit) {
     val glassInMiniAction = LocalLiquidGlassEnabled.current
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = SettingsShape.Inner,
         color = if (glassInMiniAction) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
@@ -1194,7 +1198,7 @@ private fun IconPackInfoCard() {
             }
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             shape = SettingsShape.Item,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f)),
@@ -1264,7 +1268,7 @@ private fun PhotoIconCard(
         else -> stringResource(R.string.st_AppSkin_custom_pick)
     }
 
-    Surface(
+    ExpressiveSurface(
         shape = SettingsShape.Section,
         color = scheme.surfaceVariant.copy(alpha = 0.2f),
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.12f)),
@@ -1278,7 +1282,7 @@ private fun PhotoIconCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = SettingsShape.Item,
                     color = if (isActive) scheme.primary.copy(alpha = 0.14f)
                     else scheme.surface.copy(alpha = 0.55f),
@@ -1347,7 +1351,7 @@ private fun PhotoIconCard(
                 if (hasPhoto) {
                     // Icon-only keeps the primary label from squeezing on
                     // narrow screens; TalkBack still reads "Remove photo".
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onRemove()
@@ -1396,7 +1400,7 @@ private fun PhotoIconCard(
 /** Small tonal pill that marks a developer-mode experiment. */
 @Composable
 private fun ExperimentalBadge() {
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,

@@ -18,10 +18,17 @@
 package com.frerox.toolz.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -379,6 +386,7 @@ fun ToolzElevatedExpressiveToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
+    val noMotion = LocalPerformanceMode.current || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
     val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
@@ -394,12 +402,22 @@ fun ToolzElevatedExpressiveToggleButton(
             disabledContainerColor = Color.Transparent,
         )
     } else baseColors
+    val animTint by animateColorAsState(
+        targetValue = if (checked) glassSurfaceTint(MaterialTheme.colorScheme.primary, 0.58f, 0.86f, 1.9f)
+        else glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerLow, 0.34f, 0.62f, 1.35f),
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "elevatedToggleTint",
+    )
+    val animRim by animateFloatAsState(
+        targetValue = if (checked) 0.50f else 0.34f,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "elevatedToggleRim",
+    )
     val glassMod = if (glassActive) {
         Modifier.materialGlassSurface(
             shape = resolvedShape,
-            tint = if (checked) glassSurfaceTint(MaterialTheme.colorScheme.primary, 0.58f, 0.86f, 1.9f)
-            else glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerLow, 0.34f, 0.62f, 1.35f),
-            rimStrength = if (checked) 0.48f else 0.36f,
+            tint = animTint,
+            rimStrength = animRim,
             bevelScale = 0.82f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
         )
@@ -550,6 +568,7 @@ fun ToolzTonalExpressiveIconToggleButton(
 
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val noMotion = LocalPerformanceMode.current || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
 
     val effectiveColors = if (glassActive) {
         colors.copy(
@@ -558,15 +577,26 @@ fun ToolzTonalExpressiveIconToggleButton(
             disabledContainerColor = Color.Transparent,
         )
     } else colors
+    val targetTint = if (checked) {
+        glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.58f, maxAlpha = 0.85f, multiplier = 1.9f)
+    } else {
+        glassSurfaceTint(colors.containerColor, minAlpha = 0.34f, maxAlpha = 0.62f, multiplier = 1.35f)
+    }
+    val animTint by animateColorAsState(
+        targetValue = targetTint,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "tonalIconToggleTint",
+    )
+    val animRim by animateFloatAsState(
+        targetValue = if (checked) 0.50f else 0.34f,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "tonalIconToggleRim",
+    )
     val toggleGlassMod = if (glassActive) {
         Modifier.materialGlassSurface(
             shape = if (checked) shapes.checkedShape else shapes.shape,
-            tint = if (checked) {
-                glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.58f, maxAlpha = 0.85f, multiplier = 1.9f)
-            } else {
-                glassSurfaceTint(colors.containerColor, minAlpha = 0.34f, maxAlpha = 0.62f, multiplier = 1.35f)
-            },
-            rimStrength = if (checked) 0.48f else 0.36f,
+            tint = animTint,
+            rimStrength = animRim,
             bevelScale = 0.82f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
         )
@@ -652,6 +682,7 @@ fun ToolzExpressiveIconToggleButton(
 
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val glassActive = liquidGlassEnabled && !LocalPerformanceMode.current && !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
+    val noMotion = LocalPerformanceMode.current || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
 
     val effectiveColors = if (glassActive) {
         colors.copy(
@@ -660,15 +691,26 @@ fun ToolzExpressiveIconToggleButton(
             disabledContainerColor = Color.Transparent,
         )
     } else colors
+    val targetTint = if (checked) {
+        glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.60f, maxAlpha = 0.86f, multiplier = 1.9f)
+    } else {
+        glassSurfaceTint(colors.containerColor, minAlpha = 0.34f, maxAlpha = 0.62f, multiplier = 1.35f)
+    }
+    val animTint by animateColorAsState(
+        targetValue = targetTint,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "filledIconToggleTint",
+    )
+    val animRim by animateFloatAsState(
+        targetValue = if (checked) 0.50f else 0.34f,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "filledIconToggleRim",
+    )
     val toggleGlassMod = if (glassActive) {
         Modifier.materialGlassSurface(
             shape = if (checked) shapes.checkedShape else shapes.shape,
-            tint = if (checked) {
-                glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.60f, maxAlpha = 0.86f, multiplier = 1.9f)
-            } else {
-                glassSurfaceTint(colors.containerColor, minAlpha = 0.34f, maxAlpha = 0.62f, multiplier = 1.35f)
-            },
-            rimStrength = if (checked) 0.48f else 0.36f,
+            tint = animTint,
+            rimStrength = animRim,
             bevelScale = 0.82f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
         )
@@ -1092,6 +1134,7 @@ fun ToolzOutlinedExpressiveIconToggleButton(
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
 
+    val noMotion = LocalPerformanceMode.current || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
     val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
@@ -1102,15 +1145,25 @@ fun ToolzOutlinedExpressiveIconToggleButton(
             disabledContainerColor = Color.Transparent,
         )
     } else colors
+    val animTint by animateColorAsState(
+        targetValue = if (checked) {
+            glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.58f, maxAlpha = 0.85f, multiplier = 1.8f)
+        } else {
+            colors.contentColor.copy(alpha = 0.08f)
+        },
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "outlinedIconToggleTint",
+    )
+    val animRim by animateFloatAsState(
+        targetValue = if (checked) 0.48f else 0.34f,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "outlinedIconToggleRim",
+    )
     val toggleGlassMod = if (glassActive) {
         Modifier.materialGlassSurface(
             shape = if (checked) shapes.checkedShape else shapes.shape,
-            tint = if (checked) {
-                glassSurfaceTint(colors.checkedContainerColor, minAlpha = 0.58f, maxAlpha = 0.85f, multiplier = 1.8f)
-            } else {
-                colors.contentColor.copy(alpha = 0.08f)
-            },
-            rimStrength = 0.40f,
+            tint = animTint,
+            rimStrength = animRim,
             bevelScale = 0.82f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
         )
@@ -1147,18 +1200,29 @@ fun ToolzExpressiveToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
+    val noMotion = LocalPerformanceMode.current || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
     val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
     val effectiveColors = if (glassActive) {
         colors.copy(containerColor = Color.Transparent, checkedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
     } else colors
+    val animTint by animateColorAsState(
+        targetValue = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.86f, 1.9f)
+        else glassSurfaceTint(colors.containerColor, 0.34f, 0.62f, 1.35f),
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "toggleBtnTint",
+    )
+    val animRim by animateFloatAsState(
+        targetValue = if (checked) 0.50f else 0.34f,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "toggleBtnRim",
+    )
     val glassMod = if (glassActive) {
         Modifier.materialGlassSurface(
             shape = if (checked) shapes.checkedShape else shapes.shape,
-            tint = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.86f, 1.9f)
-            else glassSurfaceTint(colors.containerColor, 0.34f, 0.62f, 1.35f),
-            rimStrength = if (checked) 0.48f else 0.36f,
+            tint = animTint,
+            rimStrength = animRim,
             bevelScale = 0.82f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
         )
@@ -1194,18 +1258,29 @@ fun ToolzFilledTonalToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
+    val noMotion = LocalPerformanceMode.current || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
     val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
     val effectiveColors = if (glassActive) {
         colors.copy(containerColor = Color.Transparent, checkedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
     } else colors
+    val animTint by animateColorAsState(
+        targetValue = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.86f, 1.9f)
+        else glassSurfaceTint(colors.containerColor, 0.34f, 0.62f, 1.35f),
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "toggleBtnTint",
+    )
+    val animRim by animateFloatAsState(
+        targetValue = if (checked) 0.50f else 0.34f,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "toggleBtnRim",
+    )
     val glassMod = if (glassActive) {
         Modifier.materialGlassSurface(
             shape = if (checked) shapes.checkedShape else shapes.shape,
-            tint = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.86f, 1.9f)
-            else glassSurfaceTint(colors.containerColor, 0.34f, 0.62f, 1.35f),
-            rimStrength = if (checked) 0.48f else 0.36f,
+            tint = animTint,
+            rimStrength = animRim,
             bevelScale = 0.82f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
         )
@@ -1242,18 +1317,29 @@ fun ToolzOutlinedToggleButton(
     val haptic = rememberToolzHapticFeedback()
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
+    val noMotion = LocalPerformanceMode.current || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
     val glassActive = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current &&
         !LocalPerformanceMode.current &&
         !com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current.performanceMode
     val effectiveColors = if (glassActive) {
         colors.copy(containerColor = Color.Transparent, checkedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent)
     } else colors
+    val animTint by animateColorAsState(
+        targetValue = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.85f, 1.8f)
+        else colors.contentColor.copy(alpha = 0.08f),
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "outlinedToggleTint",
+    )
+    val animRim by animateFloatAsState(
+        targetValue = if (checked) 0.48f else 0.34f,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "outlinedToggleRim",
+    )
     val glassMod = if (glassActive) {
         Modifier.materialGlassSurface(
             shape = if (checked) shapes.checkedShape else shapes.shape,
-            tint = if (checked) glassSurfaceTint(colors.checkedContainerColor, 0.58f, 0.85f, 1.8f)
-            else colors.contentColor.copy(alpha = 0.08f),
-            rimStrength = 0.40f,
+            tint = animTint,
+            rimStrength = animRim,
             bevelScale = 0.82f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
         )

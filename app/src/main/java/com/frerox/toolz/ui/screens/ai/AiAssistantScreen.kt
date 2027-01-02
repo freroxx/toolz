@@ -332,7 +332,7 @@ fun AiAssistantScreen(
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(
+            ExpressiveModalDrawerSheet(
                 drawerContainerColor = AiDesign.surfaceColor(),
                 drawerTonalElevation = 0.dp,
                 modifier = Modifier.width(320.dp),
@@ -513,7 +513,7 @@ private fun CatalogUpdateSnackbar(
         stringResource(R.string.st_AiSettings_catalog_update_message, notice.version)
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -528,7 +528,7 @@ private fun CatalogUpdateSnackbar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(40.dp),
                 shape = SquircleShape,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
@@ -616,7 +616,7 @@ private fun AiTopBar(
             ) {
                 // Animated provider chip (applied provider only)
                 if (uiState.isCoachMode) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = SmallExpressiveShape,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
@@ -640,7 +640,7 @@ private fun AiTopBar(
                         }
                     }
                 } else {
-                    Surface(
+                    ExpressiveSurface(
                         shape = SmallExpressiveShape,
                         color = titleColor.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, titleColor.copy(alpha = 0.22f)),
@@ -886,7 +886,7 @@ fun ChatMessageList(
             exit  = scaleOut(tween(200)) + fadeOut(),
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 onClick = onScrollBottom,
                 modifier = Modifier.size(40.dp),
                 shape = MediumExpressiveShape,
@@ -937,7 +937,7 @@ fun ActiveAiBubble(
     ) {
         AiAvatar(currentConfig, 32.dp, performanceMode = performanceMode)
 
-        Surface(
+        ExpressiveSurface(
             shape  = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
             color  = AiDesign.glassColor(),
             border = BorderStroke(1.dp, AiDesign.glassBorder()),
@@ -1001,7 +1001,7 @@ fun ActiveAiBubble(
                             }.getOrElse { emptyList() }
                         }
                         if (parsedStreamingSources.isNotEmpty() && onShowStreamingSources != null) {
-                            HorizontalDivider(
+                            ExpressiveDivider(
                                 Modifier.padding(vertical = 10.dp), 0.5.dp,
                                 AiDesign.textColor().copy(alpha = 0.12f),
                             )
@@ -1107,7 +1107,7 @@ fun EmptyChatState(
                         .background(MaterialTheme.colorScheme.primary, CircleShape),
                 )
             }
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(80.dp), shape = SquircleShape,
                 color    = MaterialTheme.colorScheme.primaryContainer,
                 shadowElevation = if (performanceMode) 0.dp else 18.dp,
@@ -1125,18 +1125,18 @@ fun EmptyChatState(
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(shape = SmallExpressiveShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), modifier = Modifier.size(22.dp)) {
+                ExpressiveSurface(shape = SmallExpressiveShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), modifier = Modifier.size(22.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary) }
                 }
                 Text(stringResource(R.string.st_AiAssistantScreen_5f6e), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 2.sp)
             }
             Row {
-                IconButton(onClick = onReset, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp), tint = AiDesign.textColor(0.35f)) }
+                ExpressiveIconButton(onClick = onReset, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp), tint = AiDesign.textColor(0.35f)) }
                 AnimatedContent(isGeneratingPrompts, label = "refreshBtn") { gen ->
-                    if (gen) IconButton({}, Modifier.size(36.dp), enabled = false) {
+                    if (gen) ExpressiveIconButton({}, Modifier.size(36.dp), enabled = false) {
                         ToolzWavyCircularProgressIndicator(Modifier.size(16.dp), color = MaterialTheme.colorScheme.primary, trackColor = Color.Transparent)
                     }
-                    else IconButton(onRefresh, Modifier.size(36.dp)) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp), tint = AiDesign.textColor(0.35f)) }
+                    else ExpressiveIconButton(onRefresh, Modifier.size(36.dp)) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp), tint = AiDesign.textColor(0.35f)) }
                 }
             }
         }
@@ -1155,7 +1155,7 @@ fun EmptyChatState(
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(prompt, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = AiDesign.textColor(0.82f), fontWeight = FontWeight.Medium, lineHeight = 22.sp)
                             Spacer(Modifier.width(8.dp))
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = { showPromptActions = prompt },
                                 modifier = Modifier.size(28.dp),
                                 shape = SmallExpressiveShape,
@@ -1196,7 +1196,7 @@ fun AiHistoryDrawer(
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp)) {
         // Header
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 20.dp)) {
-            Surface(modifier = Modifier.size(32.dp), shape = SmallExpressiveShape, color = MaterialTheme.colorScheme.primaryContainer) {
+            ExpressiveSurface(modifier = Modifier.size(32.dp), shape = SmallExpressiveShape, color = MaterialTheme.colorScheme.primaryContainer) {
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.History, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
             }
             Text(stringResource(R.string.st_AiAssistantScreen_2b8a), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 2.sp)
@@ -1230,7 +1230,7 @@ fun AiHistoryDrawer(
                     }
                     items(groupChats, key = { it.id }) { chat ->
                         val isSelected = chat.id == currentChatId
-                        Surface(
+                        ExpressiveSurface(
                             onClick = { onChatSelect(chat.id) },
                             shape   = MediumExpressiveShape,
                             color   = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else Color.Transparent,
@@ -1250,7 +1250,7 @@ fun AiHistoryDrawer(
                                     color = if (isSelected) AiDesign.textColor() else AiDesign.textColor(0.75f),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
-                                Surface(
+                                ExpressiveSurface(
                                     onClick = { onDeleteChat(chat) },
                                     modifier = Modifier.size(28.dp), shape = SmallExpressiveShape,
                                     color = Color.Transparent,
@@ -1275,9 +1275,9 @@ fun AiHistoryDrawer(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ActionRow(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MediumExpressiveShape, color = Color.Transparent, modifier = Modifier.bouncyClick(onClick = onClick)) {
+    ExpressiveSurface(onClick = onClick, shape = MediumExpressiveShape, color = Color.Transparent, modifier = Modifier.bouncyClick(onClick = onClick)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Surface(modifier = Modifier.size(40.dp), shape = SmallExpressiveShape, color = color.copy(alpha = 0.1f)) {
+            ExpressiveSurface(modifier = Modifier.size(40.dp), shape = SmallExpressiveShape, color = color.copy(alpha = 0.1f)) {
                 Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), tint = color) }
             }
             Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = AiDesign.textColor())
@@ -1301,7 +1301,7 @@ private fun OfflineGate(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(80.dp), shape = SquircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = if (performanceMode) 0.dp else 18.dp,
@@ -1343,7 +1343,7 @@ private fun OfflineGate(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ErrorMessage(error: String, onRetry: (() -> Unit)? = null) {
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), LargeExpressiveShape, MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f), border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.2f))) {
+    ExpressiveSurface(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), LargeExpressiveShape, MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f), border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.2f))) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
@@ -1351,7 +1351,7 @@ fun ErrorMessage(error: String, onRetry: (() -> Unit)? = null) {
             }
             if (onRetry != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
+                    ExpressiveSurface(
                         onClick = onRetry,
                         shape = MediumExpressiveShape,
                         color = MaterialTheme.colorScheme.error,
@@ -1383,7 +1383,7 @@ fun ErrorMessage(error: String, onRetry: (() -> Unit)? = null) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChatSummarySheet(summary: String?, isSummarizing: Boolean, onDismiss: () -> Unit, onRefresh: () -> Unit) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor  = AiDesign.surfaceColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1396,17 +1396,17 @@ fun ChatSummarySheet(summary: String?, isSummarizing: Boolean, onDismiss: () -> 
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 40.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(modifier = Modifier.size(28.dp), shape = SmallExpressiveShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)) {
+                    ExpressiveSurface(modifier = Modifier.size(28.dp), shape = SmallExpressiveShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)) {
                         Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(14.dp), MaterialTheme.colorScheme.primary) }
                     }
                     Text(stringResource(R.string.st_AiAssistantScreen_w9x1), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 2.sp)
                 }
-                IconButton(onRefresh, enabled = !isSummarizing) {
+                ExpressiveIconButton(onRefresh, enabled = !isSummarizing) {
                     if (isSummarizing) ToolzWavyCircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary, trackColor = Color.Transparent)
                     else Icon(Icons.Rounded.Refresh, null, Modifier.size(20.dp), tint = AiDesign.textColor(0.45f))
                 }
             }
-            HorizontalDivider(color = AiDesign.glassBorder())
+            ExpressiveDivider(color = AiDesign.glassBorder())
             Spacer(Modifier.height(16.dp))
 
             AnimatedContent(
@@ -1419,7 +1419,7 @@ fun ChatSummarySheet(summary: String?, isSummarizing: Boolean, onDismiss: () -> 
                         ToolzWavyCircularProgressIndicator(Modifier.size(44.dp), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
                         Text(stringResource(R.string.st_AiAssistantScreen_y1z2), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium, color = AiDesign.textColor(0.55f), fontWeight = FontWeight.Medium)
                     }
-                    hasSummary -> Surface(Modifier.fillMaxWidth(), LargeExpressiveShape, MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+                    hasSummary -> ExpressiveSurface(Modifier.fillMaxWidth(), LargeExpressiveShape, MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, AiDesign.glassBorder())) {
                         Text(text ?: "", Modifier.padding(18.dp), style = MaterialTheme.typography.bodyLarge, color = AiDesign.textColor(), lineHeight = 26.sp, fontWeight = FontWeight.Medium)
                     }
                     else -> Text(stringResource(R.string.st_AiAssistantScreen_a3b4), color = AiDesign.textColor(0.38f), style = MaterialTheme.typography.bodyMedium)
@@ -1455,7 +1455,7 @@ fun MessageActionsSheet(
         }.getOrDefault(0)
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1467,7 +1467,7 @@ fun MessageActionsSheet(
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 36.dp)) {
             // Snippet preview
-            Surface(Modifier.fillMaxWidth().padding(bottom = 18.dp), LargeExpressiveShape, MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+            ExpressiveSurface(Modifier.fillMaxWidth().padding(bottom = 18.dp), LargeExpressiveShape, MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, AiDesign.glassBorder())) {
                 Text(message.text.take(120) + if (message.text.length > 120) "…" else "", Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = AiDesign.textColor(0.6f), lineHeight = 18.sp)
             }
             // Provenance: exact model that replied + wall-clock inference time.
@@ -1495,7 +1495,7 @@ fun MessageActionsSheet(
                 }
             }
             Text(stringResource(R.string.st_AiAssistantScreen_m3n4_v2), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 12.dp, start = 4.dp))
-            HorizontalDivider(Modifier.padding(bottom = 12.dp), color = AiDesign.glassBorder())
+            ExpressiveDivider(Modifier.padding(bottom = 12.dp), color = AiDesign.glassBorder())
 
             ActionRow(Icons.Rounded.ContentCopy, stringResource(R.string.st_AiAssistantScreen_6a1b), MaterialTheme.colorScheme.onSurface) {
                 clipboard.setText(AnnotatedString(message.text)); onDismiss()
@@ -1534,7 +1534,7 @@ fun MessageSourcesSheet(message: AiMessage, onDismiss: () -> Unit, onLinkClick: 
         }.getOrElse { emptyList() }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1547,7 +1547,7 @@ fun MessageSourcesSheet(message: AiMessage, onDismiss: () -> Unit, onLinkClick: 
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 36.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(modifier = Modifier.size(28.dp), shape = SmallExpressiveShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)) {
+                    ExpressiveSurface(modifier = Modifier.size(28.dp), shape = SmallExpressiveShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)) {
                         Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Language, null, Modifier.size(14.dp), MaterialTheme.colorScheme.primary) }
                     }
                     Text(stringResource(R.string.st_AiAssistantScreen_7e8f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
@@ -1578,7 +1578,7 @@ fun MessageSourcesSheet(message: AiMessage, onDismiss: () -> Unit, onLinkClick: 
                     }
                 }
                 itemsIndexed(sources, key = { i, s -> "${s.url}_$i" }) { _, source ->
-                    Surface(shape = LargeExpressiveShape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+                    ExpressiveSurface(shape = LargeExpressiveShape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, AiDesign.glassBorder())) {
                         Column(Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 SourceFavicon(source.url, 22.dp)
@@ -1632,15 +1632,15 @@ fun PromptActionSheet(prompt: String, onDismiss: () -> Unit, onNeverShow: (Strin
     var editedText by remember { mutableStateOf(prompt) }
     val clipboard  = LocalClipboardManager.current
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = AiDesign.surfaceColor(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = AiDesign.surfaceColor(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.padding(bottom = 36.dp).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AnimatedContent(isEditing, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) }, label = "promptEdit") { editing ->
                 if (editing) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(editedText, { editedText = it }, Modifier.fillMaxWidth(), shape = MediumExpressiveShape, label = { Text(stringResource(R.string.st_AiAssistantScreen_e5f6)) }, colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = AiDesign.glassColor(), unfocusedContainerColor = AiDesign.glassColor()))
+                    ExpressiveOutlinedTextField(editedText, { editedText = it }, Modifier.fillMaxWidth(), shape = MediumExpressiveShape, label = { Text(stringResource(R.string.st_AiAssistantScreen_e5f6)) }, colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = AiDesign.glassColor(), unfocusedContainerColor = AiDesign.glassColor()))
                     ToolzExpressiveButton({ onEdit(prompt, editedText) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.st_AiAssistantScreen_g7h8), fontWeight = FontWeight.Black) }
                 }
                 else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Surface(Modifier.fillMaxWidth().padding(bottom = 12.dp), LargeExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+                    ExpressiveSurface(Modifier.fillMaxWidth().padding(bottom = 12.dp), LargeExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
                         Text(prompt, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = AiDesign.textColor(0.8f), fontWeight = FontWeight.Medium)
                     }
                     ActionRow(Icons.Rounded.ContentCopy, stringResource(R.string.st_AiAssistantScreen_i9j0), MaterialTheme.colorScheme.primary) { clipboard.setText(AnnotatedString(prompt)); onDismiss() }
@@ -1661,9 +1661,9 @@ fun PromptActionSheet(prompt: String, onDismiss: () -> Unit, onNeverShow: (Strin
 @Composable
 fun ModernAiDialog(title: String, icon: ImageVector, iconColor: Color, description: String, supportingText: String, primaryButtonText: String, onPrimaryClick: () -> Unit, secondaryButtonText: String? = null, onSecondaryClick: (() -> Unit)? = null, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.padding(24.dp).fillMaxWidth(), SquircleShape, AiDesign.surfaceColor(), border = BorderStroke(1.dp, AiDesign.glassBorder()), shadowElevation = 24.dp) {
+        ExpressiveSurface(Modifier.padding(24.dp).fillMaxWidth(), SquircleShape, AiDesign.surfaceColor(), border = BorderStroke(1.dp, AiDesign.glassBorder()), shadowElevation = 24.dp) {
             Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(modifier = Modifier.size(80.dp), shape = SquircleShape, color = iconColor.copy(alpha = 0.12f)) {
+                ExpressiveSurface(modifier = Modifier.size(80.dp), shape = SquircleShape, color = iconColor.copy(alpha = 0.12f)) {
                     Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(38.dp), tint = iconColor) }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -1693,9 +1693,9 @@ fun ModernAiDialog(title: String, icon: ImageVector, iconColor: Color, descripti
 fun GroqKeyRequiredDialog(onDismiss: () -> Unit, onSave: (String) -> Unit, onGetLink: () -> Unit) {
     var key by remember { mutableStateOf("") }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.padding(24.dp).fillMaxWidth(), SquircleShape, AiDesign.surfaceColor(), border = BorderStroke(1.dp, AiDesign.glassBorder()), shadowElevation = 24.dp) {
+        ExpressiveSurface(Modifier.padding(24.dp).fillMaxWidth(), SquircleShape, AiDesign.surfaceColor(), border = BorderStroke(1.dp, AiDesign.glassBorder()), shadowElevation = 24.dp) {
             Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(modifier = Modifier.size(76.dp), shape = SquircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                ExpressiveSurface(modifier = Modifier.size(76.dp), shape = SquircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.VpnKey, null, Modifier.size(36.dp), MaterialTheme.colorScheme.primary) }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -1705,7 +1705,7 @@ fun GroqKeyRequiredDialog(onDismiss: () -> Unit, onSave: (String) -> Unit, onGet
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.st_AiAssistantScreen_w3x4), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = AiDesign.textColor(0.58f), lineHeight = 22.sp)
                 Spacer(Modifier.height(20.dp))
-                OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.st_AiAssistantScreen_y5z6)) }, placeholder = { Text(stringResource(R.string.st_AiAssistantScreen_a7b8)) }, singleLine = true, shape = MediumExpressiveShape, colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = AiDesign.glassColor(), unfocusedContainerColor = AiDesign.glassColor()))
+                ExpressiveOutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.st_AiAssistantScreen_y5z6)) }, placeholder = { Text(stringResource(R.string.st_AiAssistantScreen_a7b8)) }, singleLine = true, shape = MediumExpressiveShape, colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = AiDesign.glassColor(), unfocusedContainerColor = AiDesign.glassColor()))
                 Spacer(Modifier.height(28.dp))
                 ToolzExpressiveButton({ if (key.isNotBlank()) onSave(key) }, Modifier.fillMaxWidth().height(56.dp), shape = BouncyShape, enabled = key.isNotBlank()) { Text(stringResource(R.string.st_AiAssistantScreen_c9d0), fontWeight = FontWeight.Black) }
                 Spacer(Modifier.height(10.dp))
@@ -1722,7 +1722,7 @@ private fun ApiKeyWarningBanner(
     onConfigureClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onConfigureClick,
         modifier = modifier
             .fillMaxWidth()

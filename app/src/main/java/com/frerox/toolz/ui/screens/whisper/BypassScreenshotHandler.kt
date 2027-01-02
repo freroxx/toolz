@@ -24,6 +24,7 @@ import com.frerox.toolz.R
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
 
 /**
  * V2-FIX: the 10-second hold requirement extracted from a magic literal so testers/admins
@@ -77,7 +78,7 @@ fun WhisperScreenshotBypassDialog(
             Text(stringResource(R.string.st_Whisper_Bypass_Title), fontWeight = FontWeight.Bold) 
         },
         text = {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
                 enabled = !isVerifying,

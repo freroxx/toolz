@@ -90,6 +90,8 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.util.QREngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // V3-FIX: single source of truth for the QR verification payload so the encoder below and
 // any future decoder can never drift apart.
@@ -212,7 +214,7 @@ internal fun WhisperVerifyQrDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color.White,
                 ) {
@@ -229,7 +231,7 @@ internal fun WhisperVerifyQrDialog(
                         }
                     }
                 }
-                Surface(
+                ExpressiveSurface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -361,7 +363,7 @@ internal fun WhisperQrScanDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
@@ -374,7 +376,7 @@ internal fun WhisperQrScanDialog(
                         modifier = Modifier.fillMaxSize(),
                     )
                     ScannerOverlay(performanceMode)
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
                         modifier = Modifier
@@ -432,7 +434,7 @@ internal fun WhisperQrScanDialog(
                         .statusBarsPadding()
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                 ) {
-                    IconButton(onClick = onDismiss) {
+                    ExpressiveIconButton(onClick = onDismiss) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.st_Whisper_Close),

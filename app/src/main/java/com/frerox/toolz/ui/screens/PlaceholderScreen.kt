@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import com.frerox.toolz.ui.components.ExpressiveIconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,7 +43,7 @@ fun PlaceholderScreen(
                 title = { Text(title) },
                 titleHorizontalAlignment = Alignment.Start,
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.st_PlaceholderScreen_4f2d)

@@ -56,6 +56,11 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import java.util.*
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveListItem
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,7 +80,7 @@ fun TipCalculatorScreen(
                 title = stringResource(R.string.st_TipCalculatorScreen_f1a2),
                 subtitle = stringResource(R.string.st_TipCalculatorScreen_3d5b),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onBack,
                         modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                     ) {
@@ -83,7 +88,7 @@ fun TipCalculatorScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { showCurrencySheet = true },
                         modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                     ) {
@@ -172,7 +177,7 @@ fun TipCalculatorScreen(
                     elevation = 0.dp
                 ) {
                     Column(modifier = Modifier.padding(28.dp)) {
-                        Surface(
+                        ExpressiveSurface(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -187,7 +192,7 @@ fun TipCalculatorScreen(
                         }
                         Spacer(Modifier.height(24.dp))
                         
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = state.billAmount,
                             onValueChange = { viewModel.onBillChange(it) },
                             modifier = Modifier.fillMaxWidth(),
@@ -214,7 +219,7 @@ fun TipCalculatorScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(stringResource(R.string.st_TipCalculatorScreen_6a1b), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.outline)
-                            Surface(
+                            ExpressiveSurface(
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
@@ -259,7 +264,7 @@ fun TipCalculatorScreen(
                         Spacer(Modifier.height(24.dp))
 
                         // Custom Tip Percentage
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = state.customTip,
                             onValueChange = { viewModel.onCustomTipChange(it) },
                             modifier = Modifier.fillMaxWidth(),
@@ -357,7 +362,7 @@ fun CurrencySelectorSheet(onDismiss: () -> Unit, onSelect: (String, String) -> U
         ).sortedBy { it.first }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -379,11 +384,11 @@ fun CurrencySelectorSheet(onDismiss: () -> Unit, onSelect: (String, String) -> U
             Box(modifier = Modifier.heightIn(max = 400.dp)) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     currencies.forEach { (code, symbol) ->
-                        ListItem(
+                        ExpressiveListItem(
                             headlineContent = { Text(code, fontWeight = FontWeight.Bold) },
                             supportingContent = { Text(symbol) },
                             leadingContent = {
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier.size(40.dp),
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)

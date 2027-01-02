@@ -104,7 +104,7 @@ fun SdkBlockedPopup(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.errorContainer,
                     ) {
@@ -128,7 +128,7 @@ fun SdkBlockedPopup(
                         }
                     }
 
-                    IconButton(onClick = onDismiss) {
+                    ExpressiveIconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Close",
@@ -155,7 +155,7 @@ fun SdkBlockedPopup(
                 )
 
                 Spacer(Modifier.height(14.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Spacer(Modifier.height(12.dp))
 
                 val context = LocalContext.current

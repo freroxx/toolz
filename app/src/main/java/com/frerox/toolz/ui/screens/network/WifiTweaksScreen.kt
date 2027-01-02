@@ -88,6 +88,14 @@ import rikka.shizuku.Shizuku
 import java.text.DateFormat
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveAssistChip
+import com.frerox.toolz.ui.components.ExpressiveCheckbox
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,7 +106,7 @@ internal fun BenchmarkSelectionSheet(
     onDismiss: () -> Unit
 ) {
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 32.dp)) {
             Text(stringResource(R.string.st_WifiTweaksScreen_select_benchmark), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
             Spacer(Modifier.height(16.dp))
@@ -106,7 +114,7 @@ internal fun BenchmarkSelectionSheet(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(providers) { (id, name, host) ->
                     val selected = id in state.selectedBenchmarkProviders
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { onToggle(id, !selected) },
                         shape = RoundedCornerShape(16.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else Color.Transparent,
@@ -121,7 +129,7 @@ internal fun BenchmarkSelectionSheet(
                                 Text(name, fontWeight = FontWeight.Bold)
                                 Text(host, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Checkbox(checked = selected, onCheckedChange = { onToggle(id, it) })
+                            ExpressiveCheckbox(checked = selected, onCheckedChange = { onToggle(id, it) })
                         }
                     }
                 }
@@ -136,7 +144,7 @@ internal fun DiagnosticLogSheet(
     logs: List<DiagnosticLog>,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 32.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -144,14 +152,14 @@ internal fun DiagnosticLogSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.st_WifiTweaksScreen_diag_terminal), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                IconButton(onClick = onDismiss) {
+                ExpressiveIconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, null)
                 }
             }
             
             Spacer(Modifier.height(16.dp))
             
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth().height(400.dp),
                 color = Color.Black.copy(alpha = 0.05f),
                 shape = RoundedCornerShape(16.dp),
@@ -203,7 +211,7 @@ internal fun PermissionGate(onGrant: () -> Unit) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(76.dp),
                 shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.errorContainer
@@ -387,7 +395,7 @@ internal fun OverviewTab(
                         Spacer(Modifier.width(8.dp))
                         Text(if (state.isScanning) "Scanning…" else stringResource(R.string.st_WifiTweaksScreen_c3d4))
                     }
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = onOpenWifiSettings,
                         shape = RoundedCornerShape(50)
                     ) {
@@ -404,7 +412,7 @@ internal fun OverviewTab(
                 subtitle = state.advice.recommendation.ifBlank { "Tap Run fixes to diagnose and apply safe optimizations." },
                 icon = Icons.Rounded.AutoFixHigh,
                 trailing = {
-                    IconButton(onClick = { showQuickFixInfo = true }) {
+                    ExpressiveIconButton(onClick = { showQuickFixInfo = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Info,
                             contentDescription = "Quick Fixes info",
@@ -515,7 +523,7 @@ internal fun OverviewTab(
                         peak?.let { NetPill("peak $it dBm") }
                         avg?.let { NetPill("avg $it dBm", emphasized = false) }
                     }
-                    Surface(shape = RoundedCornerShape(50), color = qualityTint.copy(alpha = 0.12f), modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+                    ExpressiveSurface(shape = RoundedCornerShape(50), color = qualityTint.copy(alpha = 0.12f), modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)) {
                         Text("$current dBm", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = qualityTint)
                     }
                 }
@@ -537,7 +545,7 @@ internal fun OverviewTab(
             com.frerox.toolz.ui.components.ExpressiveAlertDialog(
                 onDismissRequest = { showQuickFixInfo = false },
                 icon = {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(56.dp)
@@ -670,13 +678,13 @@ internal fun AnalyzerTab(
 
         // Search — expressive, clear, 16dp radius, single line
         item {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Search SSID or BSSID…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = { if (searchQuery.isNotBlank()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear") } },
+                trailingIcon = { if (searchQuery.isNotBlank()) ExpressiveIconButton(onClick = { searchQuery = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear") } },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp)
             )
@@ -720,7 +728,7 @@ internal fun AnalyzerTab(
                 if (recommended.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         recommended.take(3).forEach { rec ->
-                            AssistChip(onClick = {}, enabled = false, label = { Text("Ch ${rec.channel} • ${rec.band}") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp)) }, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer))
+                            ExpressiveAssistChip(onClick = {}, enabled = false, label = { Text("Ch ${rec.channel} • ${rec.band}") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp)) }, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer))
                         }
                     }
                 }
@@ -746,7 +754,7 @@ internal fun AnalyzerTab(
             item {
                 NetCard(contentPadding = NetTokens.SpacingXL) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(28.dp)) } }
+                        ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(28.dp)) } }
                         Text(stringResource(R.string.st_Net_NoNetworksHint), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(stringResource(R.string.st_Net_TapScanHint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(onClick = onScan, shape = RoundedCornerShape(50)) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Scan now") }
@@ -839,7 +847,7 @@ private fun ChannelSpectrumCard(state: WifiTweaksUiState) {
                     Text(stringResource(R.string.st_Net_SpectrumMap), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
                     Text("${state.scanResults.size} networks • ${state.congestion.count { it.isRecommended }} recommended", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                     Icon(Icons.Rounded.Hub, null, modifier = Modifier.padding(10.dp).size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
@@ -850,7 +858,7 @@ private fun ChannelSpectrumCard(state: WifiTweaksUiState) {
             // Expressive band pills
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.congestion.filter { it.isRecommended }.forEach { rec ->
-                    AssistChip(
+                    ExpressiveAssistChip(
                         onClick = {},
                         enabled = false,
                         label = { Text("Ch ${rec.channel} • ${rec.band} ✓") },
@@ -859,7 +867,7 @@ private fun ChannelSpectrumCard(state: WifiTweaksUiState) {
                     )
                 }
                 if (state.congestion.none { it.isRecommended }) {
-                    AssistChip(onClick = {}, label = { Text("Scanning…") }, enabled = false)
+                    ExpressiveAssistChip(onClick = {}, label = { Text("Scanning…") }, enabled = false)
                 }
             }
         }
@@ -1163,7 +1171,7 @@ internal fun DnsEngineTab(
                 icon = Icons.Rounded.Bolt,
                 trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onShowSelection) {
+                        ExpressiveIconButton(onClick = onShowSelection) {
                             Icon(Icons.Rounded.Tune, contentDescription = "Select servers")
                         }
                         com.frerox.toolz.ui.components.ToolzTonalExpressiveButton(
@@ -1202,7 +1210,7 @@ internal fun DnsEngineTab(
                 subtitle = "Custom DoT hostname",
                 icon = Icons.Rounded.Public
             ) {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = customHost,
                     onValueChange = { customHost = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -1210,7 +1218,7 @@ internal fun DnsEngineTab(
                     supportingText = { Text("NextDNS users: paste your assigned hostname from nextdns.io → Setup") },
                     shape = RoundedCornerShape(16.dp),
                     trailingIcon = {
-                        IconButton(onClick = { onApplyCustom(customHost) }, enabled = customHost.isNotBlank()) {
+                        ExpressiveIconButton(onClick = { onApplyCustom(customHost) }, enabled = customHost.isNotBlank()) {
                             Icon(Icons.Rounded.Check, contentDescription = "Apply")
                         }
                     }
@@ -1299,7 +1307,7 @@ private fun groupOf(id: String): String = when {
 
 @Composable
 private fun DnsBenchmarkRow(result: WifiDnsBenchmarkResult) {
-    Surface(
+    ExpressiveSurface(
         shape = NetTokens.InnerShape,
         color = if (result.isRecommended) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
         else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1311,7 +1319,7 @@ private fun DnsBenchmarkRow(result: WifiDnsBenchmarkResult) {
             horizontalArrangement = Arrangement.spacedBy(NetTokens.SpacingM)
         ) {
             if (result.isRecommended) {
-                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
+                ExpressiveSurface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
                     Text(
                         "★ BEST",
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1467,7 +1475,7 @@ internal fun DiagnosticsTab(
                     }
                 }
             ) {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = traceTarget,
                     onValueChange = { traceTarget = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -1476,7 +1484,7 @@ internal fun DiagnosticsTab(
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     trailingIcon = {
-                        if (traceTarget.isNotBlank()) IconButton(onClick = { traceTarget = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear") }
+                        if (traceTarget.isNotBlank()) ExpressiveIconButton(onClick = { traceTarget = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear") }
                     }
                 )
                 if (state.isTracing) {
@@ -1490,7 +1498,7 @@ internal fun DiagnosticsTab(
                     if (state.isTracing) {
                         Text("Probing… first hop is your gateway, then upstream. This takes ~5–8s.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        Surface(shape = NetTokens.InnerShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                        ExpressiveSurface(shape = NetTokens.InnerShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Icons.Rounded.Route, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                 Text("Run a trace to see each hop on the path. Requires Shizuku for raw TTL probes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1500,9 +1508,9 @@ internal fun DiagnosticsTab(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         state.traceHops.forEach { hop ->
-                            Surface(shape = NetTokens.InnerShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                            ExpressiveSurface(shape = NetTokens.InnerShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = RoundedCornerShape(50), color = if (hop.latencyMs == null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(28.dp)) {
+                                    ExpressiveSurface(shape = RoundedCornerShape(50), color = if (hop.latencyMs == null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(28.dp)) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text("${hop.hop}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (hop.latencyMs == null) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
                                         }
@@ -1644,7 +1652,7 @@ private fun TrafficProcessCard(process: ProcessNetworkUsage) {
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(44.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
@@ -1735,14 +1743,14 @@ private fun ProfileCard(
     totalCount: Int,
     onApply: () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = NetTokens.CardShape,
         color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(NetTokens.SpacingL), verticalArrangement = Arrangement.spacedBy(NetTokens.SpacingM)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NetTokens.SpacingM)) {
-                Surface(
+                ExpressiveSurface(
                     shape = NetTokens.InnerShape,
                     color = if (active) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(48.dp)
@@ -1802,7 +1810,7 @@ private fun TweakCard(
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(52.dp),
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
@@ -1844,7 +1852,7 @@ private fun TweakCard(
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(shape = RoundedCornerShape(50), color = if (pillEmphasized) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    ExpressiveSurface(shape = RoundedCornerShape(50), color = if (pillEmphasized) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
                         Text(pillText, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = if (pillEmphasized) MaterialTheme.colorScheme.onSecondaryContainer else pillColor)
                     }
                     if (!isRunning && !isFailed && result?.message?.isNotBlank() == true && pillText != result.message) {
@@ -1894,7 +1902,7 @@ private fun TweakCard(
 
             AnimatedVisibility(visible = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HorizontalDivider()
+                    ExpressiveDivider()
                     if (tweak.manualSteps.isNotEmpty()) {
                         Text("Manual path", style = MaterialTheme.typography.labelLarge)
                         tweak.manualSteps.forEachIndexed { index, step ->
@@ -1904,7 +1912,7 @@ private fun TweakCard(
                     if (tweak.applyCommands.isNotEmpty()) {
                         Text("Command path", style = MaterialTheme.typography.labelLarge)
                         tweak.applyCommands.forEach { command ->
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                             ) {
@@ -1929,7 +1937,7 @@ private fun PresetDnsRow(
     enabled: Boolean,
     onApply: () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = NetTokens.InnerShape,
         color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = if (active) 2.dp else 0.dp,
@@ -1941,7 +1949,7 @@ private fun PresetDnsRow(
             horizontalArrangement = Arrangement.spacedBy(NetTokens.SpacingM)
         ) {
             // radio indicator
-            Surface(shape = RoundedCornerShape(50), color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(18.dp)) {
+            ExpressiveSurface(shape = RoundedCornerShape(50), color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(18.dp)) {
                 if (active) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.onPrimary, RoundedCornerShape(50)))
@@ -1992,7 +2000,7 @@ private fun ConfigGrid(config: NetworkConfigInfo) {
 
 @Composable
 private fun NetworkResultCard(result: WifiScanResult, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = NetTokens.InnerShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2035,7 +2043,7 @@ private fun NetworkResultCard(result: WifiScanResult, onClick: () -> Unit) {
 @Composable
 private fun CongestionRow(item: ChannelCongestion) {
     val accent = if (item.isRecommended) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(20.dp),
         color = accent.copy(alpha = if (item.isRecommended) 0.12f else 0.06f)
     ) {
@@ -2057,7 +2065,7 @@ private fun CongestionRow(item: ChannelCongestion) {
                 )
             }
             if (item.isRecommended) {
-                AssistChip(
+                ExpressiveAssistChip(
                     onClick = {},
                     enabled = false,
                     label = { Text("Recommended") },
@@ -2084,7 +2092,7 @@ private fun DetailRow(label: String, value: String) {
 
 @Composable
 private fun InsightChip(icon: ImageVector, text: String) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
@@ -2101,7 +2109,7 @@ private fun InsightChip(icon: ImageVector, text: String) {
 
 @Composable
 private fun StatusPill(label: String, value: String) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
@@ -2216,7 +2224,7 @@ private fun SignalBars(rssi: Int) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun APDetailSheet(result: WifiScanResult, onDismiss: () -> Unit, onPing: (String) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(result.ssid, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
             
@@ -2251,7 +2259,7 @@ fun APDetailSheet(result: WifiScanResult, onDismiss: () -> Unit, onPing: (String
 
 @Composable
 private fun DetailBox(label: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
         shape = RoundedCornerShape(16.dp)
@@ -2391,7 +2399,7 @@ private fun SmartFixHeaderCard(
                         )
                     }
 
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.tertiary,
                         contentColor = MaterialTheme.colorScheme.onTertiary
@@ -2452,7 +2460,7 @@ internal fun SpeedHistoryCard(
                     Text(stringResource(R.string.st_Net_SpeedHistory), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
                     Text(stringResource(R.string.st_Net_Runs90d, history.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onClear, enabled = history.isNotEmpty()) {
+                ExpressiveIconButton(onClick = onClear, enabled = history.isNotEmpty()) {
                     Icon(Icons.Rounded.Delete, contentDescription = "Clear history")
                 }
             }
@@ -2516,7 +2524,7 @@ private fun QuickFixInfoBullet(title: String, description: String) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
             modifier = Modifier.size(28.dp)

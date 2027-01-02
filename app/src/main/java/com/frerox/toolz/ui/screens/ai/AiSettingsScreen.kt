@@ -213,7 +213,7 @@ fun AiSettingsContent(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
@@ -475,7 +475,7 @@ private fun SettingsModelSection(
     SettingsSection(stringResource(R.string.st_AiAssistantScreen_u7v8)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box {
-                Surface(
+                ExpressiveSurface(
                     onClick = { onShowModelMenuChange(true) },
                     shape = MediumExpressiveShape,
                     color = AiDesign.glassColor(),
@@ -490,7 +490,7 @@ private fun SettingsModelSection(
                         Icon(Icons.Rounded.UnfoldMore, null, tint = AiDesign.textColor(0.6f))
                     }
                 }
-                DropdownMenu(
+                ExpressiveDropdownMenu(
                     expanded = showModelMenu,
                     onDismissRequest = { onShowModelMenuChange(false) },
                     containerColor = AiDesign.cardColor(),
@@ -507,19 +507,19 @@ private fun SettingsModelSection(
                         onClick = {},
                         enabled = false,
                     )
-                    HorizontalDivider(color = AiDesign.glassBorder())
+                    ExpressiveDivider(color = AiDesign.glassBorder())
                     AiSettingsHelper.getModels(provider).forEach { m ->
                         DropdownMenuItem(
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(m, modifier = Modifier.weight(1f, fill = false))
                                     if (AiSettingsHelper.isFreeModel(provider, m)) {
-                                        Surface(shape = CircleShape, color = Color(0xFF4CAF50).copy(alpha = 0.15f)) {
+                                        ExpressiveSurface(shape = CircleShape, color = Color(0xFF4CAF50).copy(alpha = 0.15f)) {
                                             Text("FREE", Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = Color(0xFF2E7D32), fontSize = 9.sp)
                                         }
                                     }
                                     if (m == AiSettingsHelper.getRecommendedModel(provider)) {
-                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) {
+                                        ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) {
                                             Text("FAST", Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, fontSize = 9.sp)
                                         }
                                     }
@@ -535,7 +535,7 @@ private fun SettingsModelSection(
             }
 
             // Custom Model Input
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = selectedModel,
                 onValueChange = onModelChange,
                 modifier = Modifier.fillMaxWidth(),
@@ -589,7 +589,7 @@ private fun SettingsApiKeySection(
     var isKeyMasked by remember { mutableStateOf(true) }
 
     SettingsSection(stringResource(R.string.st_AiAssistantScreen_g7h9)) {
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = apiKey,
             onValueChange = onApiKeyChange,
             modifier = Modifier.fillMaxWidth(),
@@ -598,7 +598,7 @@ private fun SettingsApiKeySection(
             placeholder = { Text(AiSettingsHelper.getApiKeyPlaceholder(provider), color = AiDesign.textColor(0.3f)) },
             trailingIcon = {
                 if (apiKey.isNotEmpty()) {
-                    IconButton(onClick = { onApiKeyChange("") }) {
+                    ExpressiveIconButton(onClick = { onApiKeyChange("") }) {
                         Icon(Icons.Rounded.Close, null, tint = AiDesign.textColor(0.5f))
                     }
                 }
@@ -703,7 +703,7 @@ private fun SettingsIdentitySection(
                 val isExpanded = expandedIdentityId == identity.id
                 val hasPrompt = identity.prompt.isNotBlank()
 
-                Surface(
+                ExpressiveSurface(
                     onClick = { onSelectIdentity(identity.id) },
                     shape = MediumExpressiveShape,
                     color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else AiDesign.glassColor(),
@@ -718,7 +718,7 @@ private fun SettingsIdentitySection(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            RadioButton(
+                            ExpressiveRadioButton(
                                 selected = isSelected,
                                 onClick = { onSelectIdentity(identity.id) },
                                 colors = RadioButtonDefaults.colors(
@@ -748,7 +748,7 @@ private fun SettingsIdentitySection(
 
                             // Expand/collapse chevron
                             if (hasPrompt) {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = {
                                         expandedIdentityId = if (isExpanded) null else identity.id
                                     },
@@ -765,7 +765,7 @@ private fun SettingsIdentitySection(
 
                             // Edit/delete for custom identities
                             if (!identity.isBuiltIn) {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = { onEditCustomIdentity(identity) },
                                     modifier = Modifier.size(28.dp)
                                 ) {
@@ -776,7 +776,7 @@ private fun SettingsIdentitySection(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = { onDeleteCustomIdentity(identity.id) },
                                     modifier = Modifier.size(28.dp)
                                 ) {
@@ -796,7 +796,7 @@ private fun SettingsIdentitySection(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = SmallExpressiveShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
                                 modifier = Modifier
@@ -854,7 +854,7 @@ private fun CustomIdentityDialog(
     val isEditing = initialIdentity != null
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
+        ExpressiveSurface(
             shape = SquircleShape,
             color = AiDesign.surfaceColor(),
             tonalElevation = 6.dp,
@@ -870,7 +870,7 @@ private fun CustomIdentityDialog(
                     fontWeight = FontWeight.Black
                 )
 
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.st_AiSettings_identity_name)) },
@@ -884,7 +884,7 @@ private fun CustomIdentityDialog(
                     )
                 )
 
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it },
                     label = { Text(stringResource(R.string.st_AiSettings_identity_prompt)) },
@@ -937,7 +937,7 @@ private fun SettingsPromptsSection(
     onPromptFormatChange: (String) -> Unit
 ) {
     SettingsSection(stringResource(R.string.st_AiAssistantScreen_k1l3)) {
-        Surface(Modifier.fillMaxWidth(), MediumExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+        ExpressiveSurface(Modifier.fillMaxWidth(), MediumExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
             Row(Modifier.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.st_AiAssistantScreen_m3n5), fontWeight = FontWeight.Bold)
@@ -972,7 +972,7 @@ private fun SettingsAdvancedSection(
     onRefreshCatalog: () -> Unit,
 ) {
     SettingsSection(stringResource(R.string.st_AiAssistantScreen_y5z7)) {
-        Surface(Modifier.fillMaxWidth(), MediumExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+        ExpressiveSurface(Modifier.fillMaxWidth(), MediumExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
             Row(Modifier.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.st_AiAssistantScreen_a7b9), fontWeight = FontWeight.Bold)
@@ -982,7 +982,7 @@ private fun SettingsAdvancedSection(
             }
         }
         // Live catalog updates
-        Surface(Modifier.fillMaxWidth(), MediumExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+        ExpressiveSurface(Modifier.fillMaxWidth(), MediumExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
             Row(Modifier.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.st_AiSettings_live_catalog_title), fontWeight = FontWeight.Bold)
@@ -992,7 +992,7 @@ private fun SettingsAdvancedSection(
             }
         }
         // Server model catalog
-        Surface(Modifier.fillMaxWidth(), MediumExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+        ExpressiveSurface(Modifier.fillMaxWidth(), MediumExpressiveShape, AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -1008,7 +1008,7 @@ private fun SettingsAdvancedSection(
                     if (isRefreshingCatalog) {
                         ToolzWavyCircularProgressIndicator(modifier = Modifier.size(22.dp))
                     } else {
-                        IconButton(onClick = onRefreshCatalog, modifier = Modifier.size(40.dp)) {
+                        ExpressiveIconButton(onClick = onRefreshCatalog, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Rounded.Refresh, "Refresh model catalog", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -1052,7 +1052,7 @@ private fun SettingsTestSaveSection(
             }
         }
         if (testResult != null) {
-            Surface(
+            ExpressiveSurface(
                 color = if (testResult.startsWith("✓")) Color(0xFF4CAF50).copy(alpha = 0.14f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
                 shape = MediumExpressiveShape,
                 modifier = Modifier.fillMaxWidth()
@@ -1089,7 +1089,7 @@ private fun SettingsPresetEditSection(
     onSaveConfig: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = configName,
             onValueChange = onConfigNameChange,
             modifier = Modifier.fillMaxWidth(),
@@ -1111,7 +1111,7 @@ private fun SettingsPresetEditSection(
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Surface(
+                ExpressiveSurface(
                     onClick = onCustomIconClick,
                     modifier = Modifier.size(48.dp),
                     shape = MediumExpressiveShape,
@@ -1126,7 +1126,7 @@ private fun SettingsPresetEditSection(
             }
             items(listOf("AUTO","GEMINI","CHATGPT","GROQ","CLAUDE","DEEPSEEK","OPENCODE_ZEN","OPENCODE_GO","BOT","SPARKLE")) { ik ->
                 val isSelected = selectedIcon == ik
-                Surface(
+                ExpressiveSurface(
                     onClick = { onIconChange(ik) },
                     modifier = Modifier.size(48.dp),
                     shape = MediumExpressiveShape,
@@ -1169,7 +1169,7 @@ private fun SettingsPresetsList(
         if (savedConfigs.isEmpty()) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(modifier = Modifier.size(64.dp), shape = SquircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    ExpressiveSurface(modifier = Modifier.size(64.dp), shape = SquircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Bookmarks, null, Modifier.size(28.dp).alpha(0.3f), tint = AiDesign.textColor()) }
                     }
                     Text(stringResource(R.string.st_AiAssistantScreen_q3r5), color = AiDesign.textColor(0.4f), modifier = Modifier.padding(top = 12.dp), fontWeight = FontWeight.Medium)
@@ -1179,7 +1179,7 @@ private fun SettingsPresetsList(
         items(savedConfigs, key = { it.name }) { config ->
             val isActive = (activeConfigName != null && config.name == activeConfigName) ||
                     (activeConfigName == null && config.provider == currentProvider && config.model == currentModel)
-            Surface(
+            ExpressiveSurface(
                 onClick = { onSelectConfig(config) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MediumExpressiveShape,
@@ -1195,7 +1195,7 @@ private fun SettingsPresetsList(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(config.name, fontWeight = FontWeight.Black, color = AiDesign.textColor())
                             if (isActive) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                                 ) {
@@ -1255,7 +1255,7 @@ fun GuideDialog(onDismiss: () -> Unit) {
     val pagerState = rememberPagerState { providers.size }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = SquircleShape, color = AiDesign.surfaceColor()) {
+        ExpressiveSurface(shape = SquircleShape, color = AiDesign.surfaceColor()) {
             Column(Modifier.padding(24.dp)) {
                 Text(stringResource(R.string.st_AiAssistantScreen_s5t7), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
                 Spacer(Modifier.height(16.dp))
@@ -1273,7 +1273,7 @@ fun GuideDialog(onDismiss: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(modifier = Modifier.size(36.dp), shape = SmallExpressiveShape, color = pColor.copy(alpha = 0.12f)) {
+                            ExpressiveSurface(modifier = Modifier.size(36.dp), shape = SmallExpressiveShape, color = pColor.copy(alpha = 0.12f)) {
                                 Box(contentAlignment = Alignment.Center) { Icon(getIconForConfig("AUTO", provider), null, Modifier.size(18.dp), pColor) }
                             }
                             Text(provider, fontWeight = FontWeight.Black, color = pColor, style = MaterialTheme.typography.titleMedium)
@@ -1288,7 +1288,7 @@ fun GuideDialog(onDismiss: () -> Unit) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 steps.forEachIndexed { i, step ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                                        Surface(
+                                        ExpressiveSurface(
                                             modifier = Modifier.size(22.dp),
                                             shape = CircleShape,
                                             color = pColor.copy(alpha = 0.14f),
@@ -1332,7 +1332,7 @@ fun GuideDialog(onDismiss: () -> Unit) {
                             // Don't show redundant/useless placeholder chip for OpenCode Zen / Go
                             val placeholder = AiSettingsHelper.getApiKeyPlaceholder(provider)
                             if (!isOpencode && placeholder.isNotBlank() && !placeholder.contains("Paste key", ignoreCase = true)) {
-                                Surface(shape = SmallExpressiveShape, color = AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
+                                ExpressiveSurface(shape = SmallExpressiveShape, color = AiDesign.glassColor(), border = BorderStroke(1.dp, AiDesign.glassBorder())) {
                                     Text(
                                         placeholder,
                                         Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

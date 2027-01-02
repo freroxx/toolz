@@ -31,6 +31,7 @@ import com.frerox.toolz.R
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 fun hasWhisperNotificationPermission(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -56,7 +57,7 @@ fun WhisperPermissionBanner(
         exit = shrinkVertically() + fadeOut(),
         modifier = modifier
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.primaryContainer,
             tonalElevation = 0.dp,
@@ -68,7 +69,7 @@ fun WhisperPermissionBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(44.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary
@@ -122,7 +123,7 @@ fun WhisperPermissionBanner(
 fun WhisperPermissionBannerGranted(
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
@@ -133,7 +134,7 @@ fun WhisperPermissionBannerGranted(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(38.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
@@ -146,7 +147,7 @@ fun WhisperPermissionBannerGranted(
                 Text(stringResource(R.string.st_Whisper_NotifBanner_GrantedTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.st_Whisper_NotifBanner_GrantedDesc), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
             }
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) {
+            ExpressiveSurface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) {
                 Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(stringResource(R.string.st_Whisper_NotifBanner_Active), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)

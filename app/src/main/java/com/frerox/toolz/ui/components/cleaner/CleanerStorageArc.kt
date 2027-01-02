@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.data.cleaner.StorageInfo
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun CleanerStorageArc(storageInfo: StorageInfo, cleanableBytes: Long = storageInfo.cleanableBytes, modifier: Modifier = Modifier) {
@@ -75,7 +76,7 @@ fun CleanerStorageArc(storageInfo: StorageInfo, cleanableBytes: Long = storageIn
                         Formatter.formatFileSize(context, storageInfo.usedBytes),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     )
-                    Surface(
+                    ExpressiveSurface(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -94,7 +95,7 @@ fun CleanerStorageArc(storageInfo: StorageInfo, cleanableBytes: Long = storageIn
                 )
             }
             if (cleanableBytes > 0) {
-                Surface(
+                ExpressiveSurface(
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
                     shape = RoundedCornerShape(12.dp)
                 ) {

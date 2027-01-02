@@ -133,6 +133,12 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.frerox.toolz.ui.components.ExpressiveCheckbox
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 /** Hard stop mirrored from the preprocessor (12 MiB pipeline boundary). */
 private const val DAILY_UP_SOURCE_MAX_BYTES = 12 * 1024 * 1024
@@ -226,7 +232,7 @@ fun WhisperDailyUpsComposer(
         )
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
@@ -411,7 +417,7 @@ private fun PhotoReview(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) {
+            ExpressiveIconButton(onClick = onClose) {
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = GroupCd.close(),
@@ -630,7 +636,7 @@ private fun LiveCameraStep(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) {
+            ExpressiveIconButton(onClick = onClose) {
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = GroupCd.close(),
@@ -641,7 +647,7 @@ private fun LiveCameraStep(
             StepPill(step = 1)
             Spacer(Modifier.weight(1f))
             if (hasFlashUnit) {
-                IconButton(
+                ExpressiveIconButton(
                     onClick = { flashOn = !flashOn },
                     enabled = permissionGranted && !cameraFailed,
                 ) {
@@ -677,7 +683,7 @@ private fun LiveCameraStep(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Gallery shortcut on the left, shutter centred, flip on the right.
-                FilledTonalIconButton(
+                ToolzTonalExpressiveIconButton(
                     onClick = onPick,
                     modifier = Modifier.size(52.dp),
                 ) {
@@ -752,7 +758,7 @@ private fun LiveCameraStep(
                     },
                 )
                 Spacer(Modifier.weight(1f))
-                FilledTonalIconButton(
+                ToolzTonalExpressiveIconButton(
                     onClick = {
                         lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
                             CameraSelector.LENS_FACING_FRONT
@@ -969,7 +975,7 @@ private fun ShutterButton(
 
 @Composable
 private fun StepPill(step: Int) {
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = Color.Black.copy(alpha = 0.45f),
         contentColor = Color.White,
@@ -1015,7 +1021,7 @@ private fun AudienceStep(
                     Text(stringResource(R.string.st_Whisper_DailyUp_StepTwoSubtitle))
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = GroupCd.back(),
@@ -1023,13 +1029,13 @@ private fun AudienceStep(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onSettings) {
+                    ExpressiveIconButton(onClick = onSettings) {
                         Icon(
                             Icons.Rounded.Settings,
                             contentDescription = stringResource(R.string.st_Whisper_DailyUp_SettingsCd),
                         )
                     }
-                    IconButton(onClick = onClose) {
+                    ExpressiveIconButton(onClick = onClose) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = GroupCd.close(),
@@ -1119,7 +1125,7 @@ private fun AudienceStep(
             )
 
             if (state.friendsFailed) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -1211,7 +1217,7 @@ private fun PhotoStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier
@@ -1351,13 +1357,13 @@ private fun ComposerShareBar(
         !state.publishing &&
         !state.published
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    ExpressiveSurface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding(),
         ) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1426,7 +1432,7 @@ private fun ComposerSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1456,7 +1462,7 @@ private fun ComposerSettingsSheet(
                 checked = saveToDevice,
                 onCheckedChange = onSaveToDevice,
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1544,7 +1550,7 @@ private fun CustomAudienceSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1668,7 +1674,7 @@ private fun CustomAudienceSheet(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Checkbox(checked = included, onCheckedChange = null)
+                                ExpressiveCheckbox(checked = included, onCheckedChange = null)
                             }
                         }
                         if (filtered.isEmpty()) {
@@ -1709,7 +1715,7 @@ private fun CloseFriendsSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1826,7 +1832,7 @@ private fun CloseFriendsSheet(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                 }
-                                Checkbox(checked = close, onCheckedChange = null)
+                                ExpressiveCheckbox(checked = close, onCheckedChange = null)
                             }
                         }
                         if (filtered.isEmpty()) {

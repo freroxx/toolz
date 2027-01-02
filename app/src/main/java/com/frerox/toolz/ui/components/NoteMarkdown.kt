@@ -169,7 +169,7 @@ fun NoteMarkdownBody(
                     baseFontSize = (baseStyle.fontSize.value * 0.9f).sp,
                     textColor = baseColor,
                 )
-                MdSegment.Divider -> HorizontalDivider(
+                MdSegment.Divider -> ExpressiveDivider(
                     Modifier.padding(vertical = 2.dp),
                     thickness = 0.5.dp,
                     color = baseColor.copy(0.2f),

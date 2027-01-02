@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import com.frerox.toolz.R
 import com.frerox.toolz.data.media.BackgroundModel
 import com.frerox.toolz.ui.theme.SquircleShape
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * AI model picker. One card per model, one action per card — the trailing icon
@@ -70,7 +72,7 @@ fun ModelHubContent(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = SquircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.size(36.dp),
@@ -92,7 +94,7 @@ fun ModelHubContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onProceed) {
+            ExpressiveIconButton(onClick = onProceed) {
                 Icon(Icons.Rounded.Close, stringResource(R.string.st_Common_Close))
             }
         }
@@ -136,7 +138,7 @@ private fun ModelCard(
     onCancel: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = SquircleShape,
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f)
@@ -146,7 +148,7 @@ private fun ModelCard(
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
+                ExpressiveSurface(
                     shape = SquircleShape,
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.size(42.dp),
@@ -171,7 +173,7 @@ private fun ModelCard(
                         )
                         if (model.id == BackgroundModel.default().id) {
                             Spacer(Modifier.width(6.dp))
-                            Surface(shape = SquircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                            ExpressiveSurface(shape = SquircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                                 Text(
                                     stringResource(R.string.st_BackgroundRemover_Default),
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -201,11 +203,11 @@ private fun ModelCard(
                 }
 
                 if (isDownloading) {
-                    IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
+                    ExpressiveIconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Rounded.Close, stringResource(R.string.st_Common_Cancel), modifier = Modifier.size(18.dp))
                     }
                 } else if (isDownloaded) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                    ExpressiveIconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Rounded.DeleteOutline, stringResource(R.string.st_BackgroundRemover_RemoveModel, model.shortName),
                             modifier = Modifier.size(18.dp),
@@ -213,7 +215,7 @@ private fun ModelCard(
                         )
                     }
                 } else {
-                    IconButton(onClick = onDownload, modifier = Modifier.size(44.dp)) {
+                    ExpressiveIconButton(onClick = onDownload, modifier = Modifier.size(44.dp)) {
                         Icon(
                             Icons.Rounded.CloudDownload, stringResource(R.string.st_BackgroundRemover_DownloadSize, model.sizeLabel),
                             modifier = Modifier.size(22.dp),

@@ -127,7 +127,7 @@ fun BackupRestoreScreen(
 
     Scaffold(
         topBar = {
-            Surface(
+            ExpressiveSurface(
                 shape = topBarShape,
                 color = if (liquidGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 0.dp,
@@ -138,7 +138,7 @@ fun BackupRestoreScreen(
                     title = stringResource(R.string.st_Backup_Title),
                     subtitle = stringResource(R.string.st_Backup_Subtitle),
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        ExpressiveIconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_SettingsScreen_u1v2))
                         }
                     },
@@ -185,7 +185,7 @@ fun BackupRestoreScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { viewModel.clearError() },
                                 modifier = Modifier.size(28.dp),
                             ) {
@@ -317,7 +317,7 @@ private fun BackupProtectionDialog(
     val needsSecret = choice != ProtectionChoice.NONE
     val canSubmit = !needsSecret || (assessment.valid && secret == confirm)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -334,7 +334,7 @@ private fun BackupProtectionDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(42.dp),
@@ -363,7 +363,7 @@ private fun BackupProtectionDialog(
             }
 
             if (secretRequired) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.fillMaxWidth(),
@@ -439,7 +439,7 @@ private fun BackupProtectionDialog(
             }
 
             if (needsSecret) {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = secret,
                     onValueChange = {
                         secret = if (choice == ProtectionChoice.PASSWORD) {
@@ -462,7 +462,7 @@ private fun BackupProtectionDialog(
                     singleLine = true,
                     visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        IconButton(onClick = { showSecret = !showSecret }) {
+                        ExpressiveIconButton(onClick = { showSecret = !showSecret }) {
                             Icon(
                                 if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = null,
@@ -479,7 +479,7 @@ private fun BackupProtectionDialog(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = confirm,
                     onValueChange = {
                         confirm = if (choice == ProtectionChoice.PASSWORD) {
@@ -569,7 +569,7 @@ private fun BackupUnlockDialog(
     var secret by remember { mutableStateOf("") }
     var showSecret by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -586,7 +586,7 @@ private fun BackupUnlockDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(42.dp),
@@ -614,14 +614,14 @@ private fun BackupUnlockDialog(
                 }
             }
 
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = secret,
                 onValueChange = { secret = it.take(256) },
                 label = { Text(stringResource(R.string.st_Backup_Unlock_Label)) },
                 singleLine = true,
                 visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
-                    IconButton(onClick = { showSecret = !showSecret }) {
+                    ExpressiveIconButton(onClick = { showSecret = !showSecret }) {
                         Icon(
                             if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                             contentDescription = null,
@@ -718,7 +718,7 @@ private fun CategorySelectionCard(
                     BackupCategory.WHISPER -> Icons.Rounded.Shield
                     BackupCategory.SYSTEM -> Icons.Rounded.SettingsSuggest
                 }
-                Surface(
+                ExpressiveSurface(
                     color = if (isAllSelected) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.medium
@@ -929,7 +929,7 @@ private fun ActionSection(
 
                         // Real confirmation, not just an action button — reflects what
                         // actually just happened on this screen, if anything did.
-                        Surface(
+                        ExpressiveSurface(
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             shape = CircleShape
                         ) {
@@ -996,7 +996,7 @@ private fun ExpressiveTriStateCheckbox(
         label = "tri_scale",
     )
 
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = CircleShape,
         color = containerColor,
@@ -1068,7 +1068,7 @@ private fun AutoBackupSection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
                         shape = MaterialTheme.shapes.medium
                     ) {
@@ -1134,7 +1134,7 @@ private fun AutoBackupSection(
                         )
 
                         Spacer(Modifier.height(24.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         Spacer(Modifier.height(20.dp))
 
                         Row(
@@ -1191,7 +1191,7 @@ private fun CustomIntervalDialog(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
+                ExpressiveSurface(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     shape = CircleShape
                 ) {

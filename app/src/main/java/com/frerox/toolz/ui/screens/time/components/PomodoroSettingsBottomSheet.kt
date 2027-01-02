@@ -59,7 +59,7 @@ fun PomodoroSettingsBottomSheet(
     onRingtoneChanged: ((String) -> Unit)? = null,
     onClearQuoteError: (() -> Unit)? = null,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = ExtraLargeExpressiveShape,
@@ -121,7 +121,7 @@ fun PomodoroSettingsBottomSheet(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Reset session progress back to 0 — enabled whenever any
                         // session is done, so the goal can always go back to 0/goal.
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = onResetGoal,
                             enabled = state.sessionsCompleted > 0
                         ) {
@@ -130,7 +130,7 @@ fun PomodoroSettingsBottomSheet(
                         // FIX (user report goal "stuck at 1"): clamp in UI too — no-op
                         // writes at the bounds left users tapping dead buttons with no
                         // feedback while the VM silently coerced. Bounds match repo 1..12.
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { onGoalChanged(state.sessionsGoal - 1) },
                             enabled = state.sessionsGoal > 1
                         ) {
@@ -141,7 +141,7 @@ fun PomodoroSettingsBottomSheet(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { onGoalChanged(state.sessionsGoal + 1) },
                             enabled = state.sessionsGoal < 12
                         ) {
@@ -206,7 +206,7 @@ fun PomodoroSettingsBottomSheet(
                 if (state.showQuotes) {
                     var editingQuotes by remember(state.quotes) { mutableStateOf(state.quotes) }
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = editingQuotes,
                         onValueChange = { editingQuotes = it.take(8000) },
                         modifier = Modifier.fillMaxWidth().height(150.dp),
@@ -354,7 +354,7 @@ private fun PreferenceRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Surface(
+            ExpressiveSurface(
                 color = activeColor.copy(alpha = 0.1f),
                 shape = SmallExpressiveShape,
                 modifier = Modifier.size(40.dp)

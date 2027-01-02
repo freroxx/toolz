@@ -81,6 +81,9 @@ import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.QREngine
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun QRGeneratorScreen(
@@ -192,7 +195,7 @@ fun QRGeneratorScreen(
                         )
                     },
                     navigationIcon = {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 vibrationManager?.vibrateClick()
                                 onBack()
@@ -206,7 +209,7 @@ fun QRGeneratorScreen(
                         }
                     },
                     actions = {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 vibrationManager?.vibrateClick()
                                 onNavigateToScanner()
@@ -301,7 +304,7 @@ fun QRGeneratorScreen(
                     // SMART CLIPBOARD CHIP
                     AnimatedVisibility(visible = clipboardSuggestion != null) {
                         clipboardSuggestion?.let { (text, type) ->
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = {
                                     vibrationManager?.vibrateClick()
                                     viewModel.updateInputText(text)
@@ -329,7 +332,7 @@ fun QRGeneratorScreen(
 
                     // CONTRAST ALARM
                     AnimatedVisibility(visible = !isContrastSafe) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
@@ -348,7 +351,7 @@ fun QRGeneratorScreen(
                     // MAIN INPUT
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader("PAYLOAD", Icons.AutoMirrored.Rounded.Article)
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = inputText,
                             onValueChange = { viewModel.updateInputText(it) },
                             modifier = Modifier.fillMaxWidth().animateContentSize(),
@@ -459,7 +462,7 @@ fun QRGeneratorScreen(
                         
                         AnimatedVisibility(visible = isNoteEnabled) {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = noteText,
                                     onValueChange = { viewModel.updateNoteText(it) },
                                     modifier = Modifier.fillMaxWidth(),
@@ -626,7 +629,7 @@ fun QRGeneratorScreen(
                             Text(stringResource(R.string.st_QRGeneratorScreen_save_png), fontWeight = FontWeight.Black)
                         }
                         
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 viewModel.exportSvg(context, inputText, { uri ->
                                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -655,7 +658,7 @@ fun QRGeneratorScreen(
 @Composable
 fun SectionHeader(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(color = MaterialTheme.colorScheme.primary.copy(0.1f), shape = RoundedCornerShape(10.dp)) {
+        ExpressiveSurface(color = MaterialTheme.colorScheme.primary.copy(0.1f), shape = RoundedCornerShape(10.dp)) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(6.dp).size(18.dp))
         }
         Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface, letterSpacing = 1.sp)
@@ -688,7 +691,7 @@ fun ColorSelector(
         }
         
         var hexInput by remember { mutableStateOf(String.format("#%06X", (0xFFFFFF and selectedColor.getPrimaryColor()))) }
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = hexInput,
             onValueChange = { 
                 hexInput = it
@@ -742,7 +745,7 @@ fun GradientCircle(selected: Boolean, colors: List<Color>, onClick: () -> Unit) 
 
 @Composable
 fun ChoiceChip(selected: Boolean, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = modifier.height(68.dp).width(90.dp),
         shape = RoundedCornerShape(20.dp),
@@ -783,7 +786,7 @@ fun QRPlaceholder() {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.scale(scale)
         ) {
-            Surface(
+            ExpressiveSurface(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.size(80.dp)

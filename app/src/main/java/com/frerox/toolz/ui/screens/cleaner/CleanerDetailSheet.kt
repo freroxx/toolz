@@ -26,6 +26,13 @@ import com.frerox.toolz.ui.components.cleaner.FolderThumb
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 enum class CleanerSortOption(val label: String) {
     SIZE_DESC("Largest"),
@@ -144,7 +151,7 @@ fun CleanerDetailSheet(
     }
     val selectedCount = remember(category.items) { category.selectedCount() }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -156,7 +163,7 @@ fun CleanerDetailSheet(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(48.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
@@ -181,7 +188,7 @@ fun CleanerDetailSheet(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                ExpressiveIconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.Close, null, Modifier.size(18.dp))
                 }
             }
@@ -210,13 +217,13 @@ fun CleanerDetailSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(16.dp)) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
+                            ExpressiveIconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Rounded.Close, null, Modifier.size(16.dp))
                             }
                         }
@@ -229,7 +236,7 @@ fun CleanerDetailSheet(
 
                 // Select All / Deselect All Chip
                 if (filtered.isNotEmpty() && onSetItemsSelected != null) {
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = {
                             val ids = filtered.map { it.stableId() }.toSet()
                             onSetItemsSelected(ids, !allFilteredSelected)
@@ -247,14 +254,14 @@ fun CleanerDetailSheet(
 
                 // Sort Dropdown
                 Box {
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = { showSortMenu = true },
                         modifier = Modifier.size(42.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(Icons.Rounded.Sort, contentDescription = "Sort", modifier = Modifier.size(18.dp))
                     }
-                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                    ExpressiveDropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                         CleanerSortOption.entries.forEach { option ->
                             DropdownMenuItem(
                                 text = { Text(option.label, style = MaterialTheme.typography.labelMedium) },
@@ -285,10 +292,10 @@ fun CleanerDetailSheet(
             }
 
             Spacer(Modifier.height(4.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.08f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.08f))
 
             if (category.id == "app_cache" && category.items.isNotEmpty()) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
@@ -297,7 +304,7 @@ fun CleanerDetailSheet(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(38.dp)
@@ -327,7 +334,7 @@ fun CleanerDetailSheet(
             }
 
             if (category.id == "dupes" && category.items.isNotEmpty()) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
@@ -400,7 +407,7 @@ fun CleanerDetailSheet(
 
             // Sticky footer: clean without closing the sheet first
             if (onClean != null && category.selectedSize > 0) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.08f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.08f))
                 com.frerox.toolz.ui.components.ToolzExpressiveButton(
                     onClick = onClean,
                     shape = RoundedCornerShape(20.dp),
@@ -480,7 +487,7 @@ private fun SimpleRow(
         is CleanItem.UnusedApp -> "${Formatter.formatFileSize(context, item.entry.sizeBytes)} • ${item.entry.packageName}"
         is CleanItem.Duplicate -> ""
     }
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().clickable {
@@ -512,7 +519,7 @@ private fun SimpleRow(
                     Text(name, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                     if (item is CleanItem.ApkFile && item.entry.isRedundant) {
                         Spacer(Modifier.width(6.dp))
-                        Surface(
+                        ExpressiveSurface(
                             color = MaterialTheme.colorScheme.primaryContainer,
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -539,10 +546,10 @@ private fun SimpleRow(
             }
             if (item is CleanItem.AppCache && (onAutoClearApp != null || onOpenAppSettings != null || onExcludeApp != null)) {
                 Box {
-                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = { showMenu = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.MoreVert, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    ExpressiveDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         if (onAutoClearApp != null) DropdownMenuItem(
                             text = { Text("Auto-clear this app") },
                             leadingIcon = { Icon(Icons.Rounded.Cached, null, Modifier.size(18.dp)) },
@@ -577,7 +584,7 @@ private fun DuplicateGroupRow(
     val reclaimable = (g.files.size - 1).coerceAtLeast(0) * g.sizeBytes
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
             modifier = Modifier.fillMaxWidth()
@@ -598,14 +605,14 @@ private fun DuplicateGroupRow(
         }
         g.files.forEachIndexed { idx, f ->
             val keep = idx == 0
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().clickable { onOpen(f.path) }
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (keep) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(26.dp)

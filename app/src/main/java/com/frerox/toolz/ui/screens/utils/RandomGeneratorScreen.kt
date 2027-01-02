@@ -60,6 +60,9 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.password.VaultClipboard
 import com.frerox.toolz.util.password.VaultPasswordEngine
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -77,7 +80,7 @@ fun RandomGeneratorScreen(
             com.frerox.toolz.ui.components.ExpressiveTopAppBar(
                 title = { Text(stringResource(R.string.st_RandomGeneratorScreen_a1b2), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge, letterSpacing = 3.sp) },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onBack,
                         modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                     ) {
@@ -85,7 +88,7 @@ fun RandomGeneratorScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { viewModel.clearHistory() },
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
@@ -127,7 +130,7 @@ fun RandomGeneratorScreen(
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut()
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
@@ -222,7 +225,7 @@ fun RandomGeneratorScreen(
                     )
                     
                     AnimatedVisibility(visible = state.randomNumber.isNotEmpty(), enter = expandVertically() + fadeIn()) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clickable { clipboardManager.setText(AnnotatedString(state.randomNumber)) },
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
@@ -279,7 +282,7 @@ fun RandomGeneratorScreen(
 
                 // --- LIST ANALYTICS ---
                 RandomSection(title = stringResource(R.string.st_RandomGeneratorScreen_i9j1), icon = Icons.AutoMirrored.Rounded.List) {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = state.itemsToPick,
                         onValueChange = { viewModel.onItemsToPickChange(it) },
                         label = { Text(stringResource(R.string.st_RandomGeneratorScreen_k1l3)) },
@@ -361,7 +364,7 @@ fun RandomGeneratorScreen(
                     if (state.generatedTeams.isNotEmpty()) {
                         Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             state.generatedTeams.forEachIndexed { index, team ->
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     shape = RoundedCornerShape(16.dp),
@@ -418,7 +421,7 @@ fun RandomGeneratorScreen(
 
                 // --- DICE & WORDS ---
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(28.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -444,7 +447,7 @@ fun RandomGeneratorScreen(
                         }
                     }
                     
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(28.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -484,7 +487,7 @@ fun RandomGeneratorScreen(
 
 @Composable
 fun EntropyTextField(value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
-    OutlinedTextField(
+    ExpressiveOutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
@@ -534,7 +537,7 @@ fun EntropyButton(
 
 @Composable
 fun QuickActionChip(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -590,7 +593,7 @@ fun SectionHeader(title: String, icon: ImageVector) {
 
 @Composable
 fun SmallToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Surface(
+    ExpressiveSurface(
         onClick = { onCheckedChange(!checked) },
         modifier = Modifier.height(40.dp).bouncyClick(onClick = { onCheckedChange(!checked) }),
         color = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
@@ -619,7 +622,7 @@ fun HistoryItem(result: RandomResult) {
         else -> MaterialTheme.colorScheme.tertiary
     }
     
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth().clickable { clipboardManager.setText(AnnotatedString(result.value)) },
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f),
@@ -658,7 +661,7 @@ fun HistoryItem(result: RandomResult) {
                 Text(result.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
-            IconButton(onClick = { clipboardManager.setText(AnnotatedString(result.value)) }) {
+            ExpressiveIconButton(onClick = { clipboardManager.setText(AnnotatedString(result.value)) }) {
                 Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
             }
         }

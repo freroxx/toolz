@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frerox.toolz.data.cleaner.trash.CleanerTrashEntity
 import com.frerox.toolz.ui.components.cleaner.CircleSelect
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,7 +161,7 @@ fun CleanerTrashSheet(
         )
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -175,7 +179,7 @@ fun CleanerTrashSheet(
                     .padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(46.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
@@ -207,7 +211,7 @@ fun CleanerTrashSheet(
                         color = if (selectedIds.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                ExpressiveIconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
                 }
             }
@@ -221,7 +225,7 @@ fun CleanerTrashSheet(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.size(72.dp)
@@ -355,7 +359,7 @@ fun CleanerTrashSheet(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.weight(1f),
@@ -363,7 +367,7 @@ fun CleanerTrashSheet(
                         leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = "" }, modifier = Modifier.size(24.dp)) {
+                                ExpressiveIconButton(onClick = { query = "" }, modifier = Modifier.size(24.dp)) {
                                     Icon(Icons.Rounded.Close, null, Modifier.size(14.dp))
                                 }
                             }
@@ -372,7 +376,7 @@ fun CleanerTrashSheet(
                         shape = RoundedCornerShape(14.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             selectedIds = if (selectedIds.size == filtered.size) emptySet() else filtered.map { it.id }.toSet()
                         },
@@ -441,7 +445,7 @@ private fun TrashItemRow(
         (diffMs / (24 * 60 * 60 * 1000L)).coerceAtLeast(0L).toInt()
     }
 
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(16.dp),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
@@ -462,7 +466,7 @@ private fun TrashItemRow(
 
             Spacer(Modifier.width(10.dp))
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                 modifier = Modifier.size(38.dp)
@@ -509,7 +513,7 @@ private fun TrashItemRow(
             Spacer(Modifier.width(6.dp))
 
             // Restore action
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onRestore,
                 modifier = Modifier.size(32.dp)
             ) {
@@ -522,7 +526,7 @@ private fun TrashItemRow(
             }
 
             // Delete permanently action
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onDeletePermanently,
                 modifier = Modifier.size(32.dp)
             ) {

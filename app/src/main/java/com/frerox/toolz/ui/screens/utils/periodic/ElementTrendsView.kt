@@ -102,6 +102,7 @@ import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Interactive periodic trends chart answering a specific chemistry question per
@@ -275,7 +276,7 @@ fun ElementTrendsView(
 
         // Main interactive chart card
         val chartCardShape = RoundedCornerShape(24.dp)
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
@@ -660,7 +661,7 @@ fun ElementTrendsView(
             label = "selectedTrendPoint",
         ) { point ->
             if (point == null) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)),
@@ -794,7 +795,7 @@ private fun SummaryStatCard(
     )
     val shape = RoundedCornerShape(corner)
     val baseColor = MaterialTheme.colorScheme.surfaceContainerLow
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale

@@ -278,7 +278,7 @@ fun ClipboardPopup(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
@@ -312,7 +312,7 @@ fun ClipboardPopup(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             haptic.click()
                             onDismiss()
@@ -424,7 +424,7 @@ private fun PopupClipRow(
     val isImage = entry.type == ClipboardType.IMAGE
     val isFile = entry.type == ClipboardType.FILE
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-    Surface(
+    ExpressiveSurface(
         onClick = onCopy,
         shape = RoundedCornerShape(18.dp),
         color = if (liquidGlassEnabled) {

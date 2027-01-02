@@ -111,7 +111,7 @@ fun BubbleLevelScreen(
                 title = "BUBBLE LEVEL",
                 subtitle = "Precision Equilibrium",
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()

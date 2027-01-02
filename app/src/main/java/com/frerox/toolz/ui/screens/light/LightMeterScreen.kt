@@ -209,7 +209,7 @@ fun LightMeterScreen(
 
                     // Status Chip
                     StaggeredEntrance(index = 1) {
-                        Surface(
+                        ExpressiveSurface(
                             color = animatedColor.copy(alpha = 0.1f),
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, animatedColor.copy(alpha = 0.2f))
@@ -414,7 +414,7 @@ fun NoSensorState() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(120.dp),
             shape = RoundedCornerShape(40.dp),
             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),

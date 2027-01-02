@@ -84,6 +84,12 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveCheckbox
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun CalendarSettingsSheet(
@@ -137,7 +143,7 @@ fun CalendarSettingsSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -254,7 +260,7 @@ fun CalendarSettingsSheet(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { viewModel.clearSettingsMessage() },
                             modifier = Modifier.size(48.dp)
                         ) {
@@ -487,7 +493,7 @@ fun CalendarSettingsSheet(
                                                         }
                                                     }
                                                 }
-                                                Checkbox(
+                                                ExpressiveCheckbox(
                                                     checked = isSelected,
                                                     onCheckedChange = { viewModel.togglePhoneCalendar(pCal.id) }
                                                 )
@@ -745,7 +751,7 @@ fun CalendarSettingsSheet(
                                     }
                                 }
 
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -822,7 +828,7 @@ fun CalendarSettingsSheet(
                                     )
                                 }
 
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1064,7 +1070,7 @@ private fun CreateCalendarCard(
                         style = MaterialTheme.typography.titleSmall
                     )
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = calName,
                         onValueChange = { calName = it },
                         label = { Text("Calendar Name") },
@@ -1199,7 +1205,7 @@ private fun AddCalDavCard(
                         style = MaterialTheme.typography.titleSmall
                     )
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = displayName,
                         onValueChange = { displayName = it },
                         label = { Text("Display Name (optional)") },
@@ -1209,7 +1215,7 @@ private fun AddCalDavCard(
                         shape = SmallExpressiveShape
                     )
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
                         label = { Text("Server URL") },
@@ -1220,7 +1226,7 @@ private fun AddCalDavCard(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                     )
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
                         label = { Text("Username") },
@@ -1229,7 +1235,7 @@ private fun AddCalDavCard(
                         shape = SmallExpressiveShape
                     )
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
                         label = { Text("Password or App Token") },
@@ -1238,7 +1244,7 @@ private fun AddCalDavCard(
                         shape = SmallExpressiveShape,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            ExpressiveIconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     imageVector = if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                                     contentDescription = if (passwordVisible) "Hide password" else "Show password"
@@ -1249,7 +1255,7 @@ private fun AddCalDavCard(
 
                     testResult?.let { msg ->
                         val isSuccess = msg.startsWith("Connected")
-                        Surface(
+                        ExpressiveSurface(
                             color = if (isSuccess) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
                             shape = SmallExpressiveShape,
                             modifier = Modifier.fillMaxWidth()

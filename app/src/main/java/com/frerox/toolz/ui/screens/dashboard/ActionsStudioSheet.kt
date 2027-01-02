@@ -98,6 +98,13 @@ import com.frerox.toolz.ui.theme.LocalVibrationManager
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveAssistChip
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private const val ACTION_TITLE_MAX_LENGTH = 48
 private const val ACTION_TEXT_PARAM_MAX_LENGTH = 500
@@ -653,7 +660,7 @@ fun ActionsStudioSheet(
     }
 
     val studioSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = {
             if (selectedTemplate != null && isConfigureDirty) {
                 pendingDiscardDismiss = true
@@ -689,7 +696,7 @@ fun ActionsStudioSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (selectedTemplate != null || selectedToolNameRes != 0) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 vibrationManager?.vibrateTick()
                                 handleBack()
@@ -864,7 +871,7 @@ fun ActionsStudioSheet(
                                     )
                                     Box(modifier = Modifier.fillMaxWidth()) {
                                         when (placementMode) {
-                                            "WIDGET" -> Surface(
+                                            "WIDGET" -> ExpressiveSurface(
                                                 shape = DashShape.Card,
                                                 color = animatedPreviewFill,
                                                 modifier = Modifier
@@ -897,7 +904,7 @@ fun ActionsStudioSheet(
                                                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                             )
                                                         }
-                                                        Surface(
+                                                        ExpressiveSurface(
                                                             shape = CircleShape,
                                                             color = animatedPreviewGlyph.copy(alpha = 0.18f),
                                                             modifier = Modifier.size(36.dp),
@@ -914,7 +921,7 @@ fun ActionsStudioSheet(
                                                     }
                                                 }
                                             }
-                                            "SAVED_ONLY" -> Surface(
+                                            "SAVED_ONLY" -> ExpressiveSurface(
                                                 shape = DashShape.Card,
                                                 color = animatedPreviewFill,
                                                 modifier = Modifier.fillMaxWidth(),
@@ -923,7 +930,7 @@ fun ActionsStudioSheet(
                                                     modifier = Modifier.padding(12.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    Surface(
+                                                    ExpressiveSurface(
                                                         shape = DashShape.Tile,
                                                         color = animatedPreviewAccent.copy(alpha = 0.16f),
                                                         modifier = Modifier.size(44.dp),
@@ -954,7 +961,7 @@ fun ActionsStudioSheet(
                                                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                         )
                                                     }
-                                                    Surface(
+                                                    ExpressiveSurface(
                                                         shape = CircleShape,
                                                         color = animatedPreviewAccent.copy(alpha = 0.16f),
                                                         modifier = Modifier.size(36.dp),
@@ -977,7 +984,7 @@ fun ActionsStudioSheet(
                                                         .height(128.dp),
                                                     contentAlignment = Alignment.Center,
                                                 ) {
-                                                    Surface(
+                                                    ExpressiveSurface(
                                                         shape = DashShape.Tile,
                                                         color = animatedPreviewFill,
                                                         modifier = Modifier.size(96.dp),
@@ -1008,7 +1015,7 @@ fun ActionsStudioSheet(
                                             } else {
                                                 // Wide (2×1-style) mock for non-dense
                                                 // densities: glyph left, title+subtitle.
-                                                Surface(
+                                                ExpressiveSurface(
                                                     shape = DashShape.Tile,
                                                     color = animatedPreviewFill,
                                                     modifier = Modifier
@@ -1094,7 +1101,7 @@ fun ActionsStudioSheet(
                                     else -> null
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
+                                    ExpressiveOutlinedTextField(
                                         value = customTitle,
                                         onValueChange = {
                                             customTitle = it.take(ACTION_TITLE_MAX_LENGTH)
@@ -1109,7 +1116,7 @@ fun ActionsStudioSheet(
                                         ),
                                         trailingIcon = {
                                             if (customTitle.isNotEmpty()) {
-                                                IconButton(
+                                                ExpressiveIconButton(
                                                     onClick = {
                                                         customTitle = ""
                                                         titleAuto = false
@@ -1142,7 +1149,7 @@ fun ActionsStudioSheet(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     if (showUseSuggested) {
-                                        AssistChip(
+                                        ExpressiveAssistChip(
                                             onClick = {
                                                 vibrationManager?.vibrateTick()
                                                 customTitle = suggestedTitle
@@ -1265,7 +1272,7 @@ fun ActionsStudioSheet(
                                     }
                                     is ActionParamSpec.TextValue -> {
                                         val textValue = stringParams[spec.key] ?: ""
-                                        OutlinedTextField(
+                                        ExpressiveOutlinedTextField(
                                             value = textValue,
                                             onValueChange = {
                                                 stringParams = stringParams + (
@@ -1291,7 +1298,7 @@ fun ActionsStudioSheet(
                             }
 
                             item {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = DashShape.Card,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth(),
@@ -1409,7 +1416,7 @@ fun ActionsStudioSheet(
                                                     stringResource(contrastStateLabelRes(wellRatio)),
                                                 ),
                                             ).forEach { badgeText ->
-                                                Surface(
+                                                ExpressiveSurface(
                                                     shape = DashShape.Pill,
                                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                                     modifier = Modifier.border(
@@ -1490,7 +1497,7 @@ fun ActionsStudioSheet(
                                                                 DashShape.Tile,
                                                             ),
                                                     )
-                                                    OutlinedTextField(
+                                                    ExpressiveOutlinedTextField(
                                                         value = customHexInput,
                                                         onValueChange = { raw ->
                                                             val clean = raw
@@ -1575,7 +1582,7 @@ fun ActionsStudioSheet(
                                 val effectiveIconName = selectedIconName.ifBlank { template.iconName }
                                 val orphanIcon = effectiveIconName.isNotBlank() &&
                                     DashboardIconCatalog.canonical(effectiveIconName) == null
-                                Surface(
+                                ExpressiveSurface(
                                     shape = DashShape.Card,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth(),
@@ -1591,7 +1598,7 @@ fun ActionsStudioSheet(
                                             modifier = Modifier.semantics { heading() },
                                         )
                                         if (orphanIcon) {
-                                            Surface(
+                                            ExpressiveSurface(
                                                 shape = DashShape.Tile,
                                                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
                                                 modifier = Modifier.fillMaxWidth(),
@@ -1662,7 +1669,7 @@ fun ActionsStudioSheet(
                             }
 
                             item {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = DashShape.Card,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth(),
@@ -1690,7 +1697,7 @@ fun ActionsStudioSheet(
                                                 Triple("SAVED_ONLY", R.string.st_Actions_PlacementSaveOnly, R.string.st_Actions_PlacementSaveOnlyHint),
                                             ).forEach { (key, labelRes, sublabelRes) ->
                                                 val selectedMode = placementMode == key
-                                                Surface(
+                                                ExpressiveSurface(
                                                     shape = DashShape.Tile,
                                                     color = if (selectedMode) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
                                                     modifier = Modifier.weight(1f).clip(DashShape.Tile)
@@ -1770,7 +1777,7 @@ fun ActionsStudioSheet(
                                 val pinFull = otherPinned >= maxPinned
                                 val pinEnabled = pillActionsEnabled && (!pinFull || pinToPill)
                                 val pinnedMeterCount = otherPinned + if (pinToPill) 1 else 0
-                                Surface(
+                                ExpressiveSurface(
                                     shape = DashShape.Card,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth(),
@@ -1815,7 +1822,7 @@ fun ActionsStudioSheet(
                                             }
                                             com.frerox.toolz.ui.components.ExpressiveSwitchDisplay(checked = pinToPill, enabled = pinEnabled)
                                         }
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                        ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                                         if (template.supportsSilentExecution) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth()
@@ -1869,7 +1876,7 @@ fun ActionsStudioSheet(
                             items(toolTemplates, key = { it.id }) { tpl ->
                                 val accent = resolvedAccent(tpl.defaultColorHex)
                                 val variants = existingActions.filter { it.actionTypeId == tpl.id }
-                                Surface(
+                                ExpressiveSurface(
                                     shape = DashShape.Card,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier
@@ -1905,7 +1912,7 @@ fun ActionsStudioSheet(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 variants.forEach { variant ->
-                                                    AssistChip(
+                                                    ExpressiveAssistChip(
                                                         onClick = {
                                                             vibrationManager?.vibrateTick()
                                                             startEditing(variant)
@@ -1975,14 +1982,14 @@ fun ActionsStudioSheet(
                                 ),
                         ) {
                             item {
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
                                     label = { Text(stringResource(R.string.st_Grid_SearchActions)) },
                                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
                                     trailingIcon = {
                                         if (searchQuery.isNotEmpty()) {
-                                            IconButton(onClick = { searchQuery = "" }) {
+                                            ExpressiveIconButton(onClick = { searchQuery = "" }) {
                                                 Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch))
                                             }
                                         }
@@ -2032,7 +2039,7 @@ fun ActionsStudioSheet(
                                             ),
                                         )
                                     }.orEmpty()
-                                    Surface(
+                                    ExpressiveSurface(
                                         shape = DashShape.Card,
                                         color = accent.copy(alpha = 0.10f),
                                         modifier = Modifier
@@ -2094,7 +2101,7 @@ fun ActionsStudioSheet(
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                 )
                                             }
-                                            IconButton(
+                                            ExpressiveIconButton(
                                                 onClick = {
                                                     vibrationManager?.vibrateTick()
                                                     // Dismiss first: execution may navigate
@@ -2115,7 +2122,7 @@ fun ActionsStudioSheet(
                                                 }
                                             }
                                             Box {
-                                                IconButton(
+                                                ExpressiveIconButton(
                                                     onClick = { menuForId = saved.id },
                                                     enabled = !isExecuting,
                                                 ) {
@@ -2125,7 +2132,7 @@ fun ActionsStudioSheet(
                                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
-                                                DropdownMenu(
+                                                ExpressiveDropdownMenu(
                                                     expanded = menuForId == saved.id,
                                                     onDismissRequest = { menuForId = null },
                                                 ) {
@@ -2290,7 +2297,7 @@ fun ActionsStudioSheet(
                                             catalog.route.substringBefore('?') + "?",
                                         )
                                 }
-                                Surface(
+                                ExpressiveSurface(
                                     shape = DashShape.Card,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier
@@ -2346,7 +2353,7 @@ fun ActionsStudioSheet(
                 val tpl = configureTemplateForFooter
                 val paramsSummary = actionParamsSummary(tpl, footerSanitized)
                 Spacer(Modifier.height(12.dp))
-                Surface(
+                ExpressiveSurface(
                     shape = DashShape.Card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier

@@ -1967,7 +1967,7 @@ private fun TopBarButton(icon: ImageVector, description: String, onClick: () -> 
             Icon(icon, description, modifier = Modifier.size(20.dp))
         }
     } else {
-        IconButton(
+        ExpressiveIconButton(
             onClick = onClick,
             modifier = Modifier
                 .size(48.dp)
@@ -2137,7 +2137,7 @@ fun SmartSearchBar(
                 trailingIcon = {
                     Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         PopVisibility(visible = query.isNotEmpty()) {
-                            IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
+                            ExpressiveIconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Rounded.Close, stringResource(R.string.cd_Whisper_ClearSearch), modifier = Modifier.size(20.dp))
                             }
                         }
@@ -2217,9 +2217,9 @@ private fun DropdownSurface(
         MaterialTheme.colorScheme.primary.copy(alpha = if (glass) 0.35f else borderAlpha)
     )
     if (onClick != null) {
-        Surface(modifier = mod, shape = DashShape.Card, color = color, border = border, onClick = onClick, content = content)
+        ExpressiveSurface(modifier = mod, shape = DashShape.Card, color = color, border = border, onClick = onClick, content = content)
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = mod, shape = DashShape.Card, color = color,
             tonalElevation = if (glass) 0.dp else 4.dp, border = border, content = content
         )
@@ -2246,7 +2246,7 @@ private fun UrlSuggestionRow(query: String, onNavigate: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DashSpace.M)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(40.dp),
                 shape = CircleShape,
                 color = if (glass) Color.White.copy(alpha = 0.12f)
@@ -2323,7 +2323,7 @@ fun AiSearchResponseDropdown(
                     )
                 }
                 PopVisibility(visible = !isThinking) {
-                    IconButton(onClick = onTransfer, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = onTransfer, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.st_Dashboard_ContinueInAi),
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
@@ -2413,7 +2413,7 @@ private fun SearchDropdown(
                     onClick = { onNavigate(tool.route) },
                     onLongClick = { onLongClick(tool) },
                 )
-                if (i < tools.lastIndex || actions.isNotEmpty()) HorizontalDivider(
+                if (i < tools.lastIndex || actions.isNotEmpty()) ExpressiveDivider(
                     modifier = Modifier.padding(horizontal = DashSpace.L),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f),
                 )
@@ -2424,7 +2424,7 @@ private fun SearchDropdown(
                     onClick = { onActionClick(action) },
                     isExecuting = executingActionIds.contains(action.id),
                 )
-                if (i < actions.lastIndex) HorizontalDivider(
+                if (i < actions.lastIndex) ExpressiveDivider(
                     modifier = Modifier.padding(horizontal = DashSpace.L),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f),
                 )
@@ -2569,7 +2569,7 @@ private fun PrivilegedSetupWarningRow(
         exit = DashMotion.shrinkOut,
     ) {
         shownCandidate?.let { shown ->
-            Surface(
+            ExpressiveSurface(
                 onClick = {
                     vibrationManager?.vibrateTick()
                     onOpenPrivilegedAccess()
@@ -2662,7 +2662,7 @@ fun DashboardHeader(
         }
 
         // One grouped capsule instead of three loose circles.
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = cs.surfaceContainerHigh.copy(alpha = 0.55f),
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.1f)),
@@ -2738,7 +2738,7 @@ private fun HeaderChip(
         if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.55f),
         DashMotion.effects(), label = "chipTint"
     )
-    Surface(onClick = onClick, shape = CircleShape, color = container) {
+    ExpressiveSurface(onClick = onClick, shape = CircleShape, color = container) {
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             Crossfade(targetState = icon, animationSpec = DashMotion.effects(180), label = "chipIcon") { ic ->
                 Icon(ic, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
@@ -2895,7 +2895,7 @@ private fun ExpressiveStatCard(
 
                 Spacer(Modifier.width(DashSpace.S))
 
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(44.dp),
                     shape = SquircleShape,
                     color = accentColor.copy(alpha = 0.13f),
@@ -3289,7 +3289,7 @@ private fun QuickNoteCard(
 
     // Plain container: tap zones are explicit siblings below, so attachment
     // pills can never trigger navigation.
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxSize(),
         shape = NoteCardShape,
         color = noteColor.copy(alpha = cardAlpha),
@@ -3448,7 +3448,7 @@ private fun AudioAttachmentPill(
 
     // The pill itself is the progress indicator: a darker twin of the note
     // color fills it left → right behind the icon + title.
-    Surface(
+    ExpressiveSurface(
         onClick = {
             vibrationManager?.vibrateClick()
             if (isCurrent) {
@@ -3512,7 +3512,7 @@ private fun PdfAttachmentPill(
     pdfViewModel: PdfViewModel
 ) {
     val vibrationManager = LocalVibrationManager.current
-    Surface(
+    ExpressiveSurface(
         onClick = {
             vibrationManager?.vibrateClick()
             pdfViewModel.openPdf(uri.toUri(), title)
@@ -3568,7 +3568,7 @@ fun AllToolsHeader(
                 fontWeight = FontWeight.Bold
             )
         }
-        FilledTonalIconButton(
+        ToolzTonalExpressiveIconButton(
             onClick = onViewToggle,
             modifier = Modifier.size(48.dp),
             shape = CircleShape,
@@ -3863,7 +3863,7 @@ fun UpdateBannerRich(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(DashSpace.L),
                 ) {
-                    Surface(Modifier.size(48.dp), DashShape.Tile, color = if (isCritical) cs.error else cs.primary) {
+                    ExpressiveSurface(Modifier.size(48.dp), DashShape.Tile, color = if (isCritical) cs.error else cs.primary) {
                         Box(contentAlignment = Alignment.Center) {
                             CurrentToolzMark(modifier = Modifier.size(48.dp).clip(DashShape.Tile))
                         }
@@ -3895,7 +3895,7 @@ fun UpdateBannerRich(
                         )
                     }
                 }
-                IconButton(
+                ExpressiveIconButton(
                     onClick = { vibrationManager?.vibrateClick(); onDismiss() },
                     modifier = Modifier.clip(CircleShape).background(onColor.copy(alpha = 0.08f)),
                 ) {
@@ -4506,7 +4506,7 @@ fun UniversalPill(
     } else {
         val (standalonePrimary, standalonePulseScale, standaloneSurface) =
             rememberStandalonePillVisuals(targetAccent, isActive, performanceMode)
-        Surface(
+        ExpressiveSurface(
             modifier = modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
@@ -4641,7 +4641,7 @@ private fun PillIcon(
     icon: ImageVector,
     pulse: Boolean = false,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.size(44.dp).breathing(pulse),
         shape = DashShape.Tile,
         color = container.copy(alpha = 0.6f),
@@ -4661,7 +4661,7 @@ private fun PillAction(
     onClick: () -> Unit,
     contentDescription: String? = null,
 ) {
-    FilledTonalIconButton(
+    ToolzTonalExpressiveIconButton(
         onClick = onClick,
         modifier = Modifier.size(48.dp),
         shape = CircleShape,
@@ -4682,7 +4682,7 @@ private fun PillPlayPause(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    FilledTonalIconButton(
+    ToolzTonalExpressiveIconButton(
         onClick = onClick,
         modifier = modifier.size(size),
         enabled = enabled,
@@ -4829,7 +4829,7 @@ fun CustomActionPillContent(
             onEdit(action)
         }),
         leading = {
-            Surface(Modifier.size(44.dp), DashShape.Tile, color = accent.copy(alpha = 0.16f)) {
+            ExpressiveSurface(Modifier.size(44.dp), DashShape.Tile, color = accent.copy(alpha = 0.16f)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         com.frerox.toolz.data.dashboard.DashboardIconCatalog.resolve(action.iconName, Icons.Rounded.Bolt),
@@ -4885,7 +4885,7 @@ fun BatteryPillContent(level: Int, isCharging: Boolean, onNavigate: (String) -> 
     PillRow(
         onClick = { vibrationManager?.vibrateTick(); onNavigate(Screen.BatteryInfo.route) },
         leading = {
-            Surface(
+            ExpressiveSurface(
                 Modifier.size(44.dp).breathing(isCharging || level <= 5, 0.06f),
                 DashShape.Tile, color = accent.copy(alpha = 0.16f)
             ) {
@@ -5188,7 +5188,7 @@ fun TimerPillContent(state: TimerState, vm: TimerViewModel, onNavigate: (String)
                 contentAlignment = Alignment.Center
             ) {
                 if (ringing) {
-                    Surface(Modifier.fillMaxSize(), DashShape.Tile, color = c.error) {
+                    ExpressiveSurface(Modifier.fillMaxSize(), DashShape.Tile, color = c.error) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.NotificationsActive, null, tint = c.onError, modifier = Modifier.size(22.dp))
                         }
@@ -5431,7 +5431,7 @@ fun CatalogDownloadPillContent(progress: Float, count: Int, onNavigate: (String)
             PillIcon(c.primaryContainer, c.primary, Icons.Rounded.FileDownload, pulse = true)
         },
         trailing = {
-            Surface(Modifier.size(28.dp), CircleShape, color = c.primary) {
+            ExpressiveSurface(Modifier.size(28.dp), CircleShape, color = c.primary) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         stringResource(R.string.st_Dashboard_DownloadCount, count),
@@ -5503,7 +5503,7 @@ private fun SheetActionRow(
     borderColor: Color,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(64.dp),
         shape = DashShape.Card,
@@ -5536,7 +5536,7 @@ fun ToolDetailSheet(
     }
     val spoofGate = rememberSpoofGate(tool.route, onNavigate)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = DashShape.Sheet,
@@ -5592,7 +5592,7 @@ fun ToolDetailSheet(
                     borderColor = cs.error.copy(alpha = 0.18f),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.L)) {
-                        Surface(Modifier.size(40.dp), CircleShape, color = cs.error.copy(alpha = 0.15f)) {
+                        ExpressiveSurface(Modifier.size(40.dp), CircleShape, color = cs.error.copy(alpha = 0.15f)) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Science, null, tint = cs.error, modifier = Modifier.size(20.dp))
                             }
@@ -5626,7 +5626,7 @@ fun ToolDetailSheet(
                 borderColor = cs.outlineVariant.copy(alpha = 0.18f),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.L)) {
-                    Surface(Modifier.size(40.dp), CircleShape, color = cs.primary.copy(alpha = 0.15f)) {
+                    ExpressiveSurface(Modifier.size(40.dp), CircleShape, color = cs.primary.copy(alpha = 0.15f)) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Rounded.PushPin, null,
@@ -5670,7 +5670,7 @@ fun ToolDetailSheet(
                 borderColor = cs.tertiary.copy(alpha = 0.18f),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DashSpace.L)) {
-                    Surface(Modifier.size(40.dp), CircleShape, color = cs.tertiary.copy(alpha = 0.15f)) {
+                    ExpressiveSurface(Modifier.size(40.dp), CircleShape, color = cs.tertiary.copy(alpha = 0.15f)) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.AddToHomeScreen, null, tint = cs.tertiary, modifier = Modifier.size(20.dp))
                         }
@@ -5717,7 +5717,7 @@ fun ToolDetailSheet(
 fun OfflineSheet(onDismiss: () -> Unit, onGoOnline: () -> Unit) {
     val vibrationManager = LocalVibrationManager.current
     val cs = MaterialTheme.colorScheme
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = DashShape.Sheet,
@@ -5729,7 +5729,7 @@ fun OfflineSheet(onDismiss: () -> Unit, onGoOnline: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(DashSpace.L))
-            Surface(Modifier.size(80.dp), DashShape.Card, color = cs.surfaceContainerHigh) {
+            ExpressiveSurface(Modifier.size(80.dp), DashShape.Card, color = cs.surfaceContainerHigh) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.CloudOff, null, modifier = Modifier.size(40.dp), tint = cs.primary)
                 }
@@ -5860,7 +5860,7 @@ private fun PreviewScaffold() {
             }
         }
         // Static pill preview
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = DashSpace.Xl)
@@ -5875,7 +5875,7 @@ private fun PreviewScaffold() {
                 modifier = Modifier.fillMaxSize().padding(horizontal = DashSpace.L),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(Modifier.size(48.dp), DashShape.Tile, color = MaterialTheme.colorScheme.primaryContainer) {
+                ExpressiveSurface(Modifier.size(48.dp), DashShape.Tile, color = MaterialTheme.colorScheme.primaryContainer) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Rounded.AutoAwesome, null,

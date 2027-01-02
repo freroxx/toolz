@@ -164,6 +164,11 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 /* ───────────────────────────── Entry point ───────────────────────────── */
 
@@ -541,7 +546,7 @@ private fun prettyInput(raw: String): String =
 @Composable
 private fun EquationCard(form: SolverForm, invalidSlot: String?, actions: SolverActions) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = MediumExpressiveShape,
         color = cs.surfaceContainerHigh.copy(alpha = 0.42f),
@@ -741,7 +746,7 @@ private fun CoefficientSlot(
         else -> cs.onSurface
     }
 
-    Surface(
+    ExpressiveSurface(
         onClick = { haptic.tick(); onClick() },
         interactionSource = interaction,
         modifier = modifier
@@ -862,7 +867,7 @@ private fun ResultCard(report: SolveReport, fresh: Boolean, actions: SolverActio
         else -> cs.surfaceContainerHigh.copy(alpha = 0.42f)
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (fresh) 1f else 0.55f),
@@ -914,7 +919,7 @@ private fun ResultCard(report: SolveReport, fresh: Boolean, actions: SolverActio
                         outcome.rows.forEach { row -> RootRowItem(row, actions.onCopy) }
                     }
                     if (outcome.exact != null || outcome.factored != null || outcome.note != null) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(14.dp),
                             color = cs.surfaceContainerHighest.copy(alpha = 0.45f)
                         ) {
@@ -945,7 +950,7 @@ private fun ResultCard(report: SolveReport, fresh: Boolean, actions: SolverActio
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         outcome.rows.forEach { row ->
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = cs.primaryContainer.copy(alpha = 0.55f),
                                 modifier = Modifier.weight(1f)
@@ -1005,7 +1010,7 @@ private fun ResultCard(report: SolveReport, fresh: Boolean, actions: SolverActio
             }
 
             if (report.steps.isNotEmpty() || report.copyText.isNotEmpty()) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ExpressiveDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
                 ResultActions(report, actions)
             }
         }
@@ -1063,7 +1068,7 @@ private fun RootRowItem(row: RootRow, onCopy: (String) -> Unit) {
     val container = if (row.isComplex) cs.tertiaryContainer.copy(alpha = 0.55f) else cs.primaryContainer.copy(alpha = 0.55f)
     val onContainer = if (row.isComplex) cs.onTertiaryContainer else cs.onPrimaryContainer
 
-    Surface(
+    ExpressiveSurface(
         onClick = {
             haptic.longClick()
             onCopy(row.text.replace('−', '-'))
@@ -1105,7 +1110,7 @@ private fun RootRowItem(row: RootRow, onCopy: (String) -> Unit) {
                 Spacer(Modifier.width(8.dp))
             }
             if (row.mult > 1) {
-                Surface(shape = CircleShape, color = onContainer.copy(alpha = 0.12f)) {
+                ExpressiveSurface(shape = CircleShape, color = onContainer.copy(alpha = 0.12f)) {
                     Text(
                         "×${row.mult}",
                         style = MaterialTheme.typography.labelMedium,
@@ -1164,7 +1169,7 @@ private fun ResultActions(report: SolveReport, actions: SolverActions) {
             Spacer(Modifier.weight(1f))
         }
         if (canCopy) {
-            FilledTonalIconButton(
+            ToolzTonalExpressiveIconButton(
                 onClick = {
                     haptic.longClick()
                     actions.onCopy(report.copyText)
@@ -1179,7 +1184,7 @@ private fun ResultActions(report: SolveReport, actions: SolverActions) {
                     modifier = Modifier.size(18.dp)
                 )
             }
-            FilledTonalIconButton(
+            ToolzTonalExpressiveIconButton(
                 onClick = { haptic.tick(); actions.onShare(report.copyText) },
                 modifier = Modifier.size(40.dp),
                 shape = SmallExpressiveShape
@@ -1195,7 +1200,7 @@ private fun ResultActions(report: SolveReport, actions: SolverActions) {
 @Composable
 private fun GraphCard(graph: GraphData, fresh: Boolean) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ExpressiveSurface(
         shape = MediumExpressiveShape,
         color = cs.surfaceContainerHigh.copy(alpha = 0.38f),
         modifier = Modifier
@@ -1476,7 +1481,7 @@ private fun SolverStatusBar(
         else -> "$filled of $total filled"
     }
 
-    Surface(
+    ExpressiveSurface(
         color = cs.surfaceContainer,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
@@ -1550,7 +1555,7 @@ private fun SolverKeypad(
         listOf("0", ".", "C", "SOLVE")
     )
 
-    Surface(
+    ExpressiveSurface(
         color = cs.surfaceContainer,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         shadowElevation = 4.dp
@@ -1585,7 +1590,7 @@ private fun SolverKeypad(
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                IconButton(onClick = onHide, modifier = Modifier.size(40.dp)) {
+                ExpressiveIconButton(onClick = onHide, modifier = Modifier.size(40.dp)) {
                     Icon(
                         Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Hide keypad",
@@ -1742,7 +1747,7 @@ private fun PadKey(
 private fun TokenChip(token: Token, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         interactionSource = interaction,
         modifier = Modifier
@@ -1786,7 +1791,7 @@ private fun TokenChip(token: Token, onClick: () -> Unit) {
 @Composable
 fun StepsBottomSheet(equation: String, steps: List<Step>, onDismiss: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = cs.surfaceContainerLow,
@@ -1823,7 +1828,7 @@ fun StepsBottomSheet(equation: String, steps: List<Step>, onDismiss: () -> Unit)
                 )
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(14.dp),
                 color = cs.primaryContainer.copy(alpha = 0.35f),
                 modifier = Modifier.fillMaxWidth()
@@ -1869,7 +1874,7 @@ fun StepsBottomSheet(equation: String, steps: List<Step>, onDismiss: () -> Unit)
                             }
                         }
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.size(24.dp),
                             shape = CircleShape,
                             color = if (last) cs.primary else cs.primary.copy(alpha = 0.12f)
@@ -1894,7 +1899,7 @@ fun StepsBottomSheet(equation: String, steps: List<Step>, onDismiss: () -> Unit)
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                             if (step.body.isNotEmpty()) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = cs.surfaceContainerHigh.copy(alpha = 0.7f)
                                 ) {
@@ -1927,7 +1932,7 @@ fun HistoryBottomSheet(
     onClear: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = cs.surfaceContainerLow,
@@ -2006,7 +2011,7 @@ fun HistoryBottomSheet(
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     items(history, key = { it.id }) { item ->
-                        Surface(
+                        ExpressiveSurface(
                             onClick = { onSelect(item) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
@@ -2047,7 +2052,7 @@ fun HistoryBottomSheet(
                                         color = cs.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = { onDelete(item.id) }) {
+                                ExpressiveIconButton(onClick = { onDelete(item.id) }) {
                                     Icon(
                                         Icons.Rounded.Delete,
                                         contentDescription = "Delete",

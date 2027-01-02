@@ -87,6 +87,10 @@ import com.frerox.toolz.ui.screens.media.rememberDynamicColors
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import java.io.File
 import java.io.FileOutputStream
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Clean, restrained Material 3 Expressive tag editor sheet matching
@@ -142,7 +146,7 @@ fun TagEditorSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
         containerColor = sheetBg,
@@ -189,13 +193,13 @@ fun TagEditorSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onDismiss, enabled = !isSaving) {
+                ExpressiveIconButton(onClick = onDismiss, enabled = !isSaving) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
             // Cover art picker row
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = cardBg
@@ -257,7 +261,7 @@ fun TagEditorSheet(
             }
 
             // Grouped metadata fields
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = cardBg
@@ -271,7 +275,7 @@ fun TagEditorSheet(
                         placeholder = "Track title",
                         enabled = !isSaving
                     )
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         modifier = Modifier.padding(start = 52.dp, end = 16.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                     )
@@ -283,7 +287,7 @@ fun TagEditorSheet(
                         placeholder = "Artist name",
                         enabled = !isSaving
                     )
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         modifier = Modifier.padding(start = 52.dp, end = 16.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                     )
@@ -299,7 +303,7 @@ fun TagEditorSheet(
             }
 
             // Grouped lyrics editor
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = cardBg

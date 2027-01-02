@@ -107,6 +107,9 @@ import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.screens.webtoapp.WebToAppViewModel
 import java.io.File
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private val COLOR_SWATCHES = listOf(
     "#2563EB", "#06B6D4", "#10B981", "#7C3AED",
@@ -247,7 +250,7 @@ fun ForgeWizardContent(
                     )
                 }
             }
-            IconButton(onClick = { showResetDialog = true }) {
+            ExpressiveIconButton(onClick = { showResetDialog = true }) {
                 Icon(Icons.Rounded.RestartAlt, contentDescription = "Reset to Defaults")
             }
         }
@@ -311,7 +314,7 @@ fun ForgeWizardContent(
                         }
 
                         if (project.sourceMode == "URL") {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = project.sourceUrl,
                                 onValueChange = { url -> viewModel.updateActiveProject { it.copy(sourceUrl = url) } },
                                 label = { Text("Website URL (https://)") },
@@ -381,7 +384,7 @@ fun ForgeWizardContent(
                             }
 
                             if (workspaceFiles.isEmpty()) {
-                                Surface(
+                                ExpressiveSurface(
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.fillMaxWidth(),
@@ -399,7 +402,7 @@ fun ForgeWizardContent(
                                     it.name.lowercase().endsWith(".html") || it.name.lowercase().endsWith(".htm")
                                 }
                                 if (entryMissing) {
-                                    Surface(
+                                    ExpressiveSurface(
                                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.fillMaxWidth(),
@@ -485,7 +488,7 @@ fun ForgeWizardContent(
                                                         .padding(horizontal = 6.dp, vertical = 4.dp),
                                                 )
                                             }
-                                            IconButton(
+                                            ExpressiveIconButton(
                                                 onClick = { viewModel.deleteWorkspaceFile(item.relativePath) },
                                                 modifier = Modifier.size(28.dp),
                                             ) {
@@ -496,7 +499,7 @@ fun ForgeWizardContent(
                                 }
                             }
 
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = project.entryFile,
                                 onValueChange = { entry -> viewModel.updateActiveProject { it.copy(entryFile = entry) } },
                                 label = { Text("Entry HTML file") },
@@ -514,7 +517,7 @@ fun ForgeWizardContent(
                 ExpressiveCard(onClick = {}, enabled = false, compactGlass = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.w2a_app_identity), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = project.appName,
                             onValueChange = { name -> viewModel.updateActiveProject { it.copy(appName = name) } },
                             label = { Text("App Name") },
@@ -523,7 +526,7 @@ fun ForgeWizardContent(
                             shape = RoundedCornerShape(16.dp),
                         )
                         val pkgValid = PackageIdValidator.isValid(project.packageId)
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = project.packageId,
                             onValueChange = { pkg -> viewModel.updateActiveProject { it.copy(packageId = pkg) } },
                             label = { Text("Package ID (e.g. com.example.app)") },
@@ -544,7 +547,7 @@ fun ForgeWizardContent(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = project.versionName,
                                 onValueChange = { vn -> viewModel.updateActiveProject { it.copy(versionName = vn) } },
                                 label = { Text("Version Name") },
@@ -552,7 +555,7 @@ fun ForgeWizardContent(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(16.dp),
                             )
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = project.versionCode.toString(),
                                 onValueChange = { vc ->
                                     val num = vc.filter { it.isDigit() }.toIntOrNull() ?: 1
@@ -727,7 +730,7 @@ fun ForgeWizardContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (wvCfg.loadingScreen.style == LoadingScreenStyle.SPINNER_OVERLAY) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = wvCfg.loadingScreen.title,
                                 onValueChange = { t ->
                                     viewModel.updateActiveProject {
@@ -767,7 +770,7 @@ fun ForgeWizardContent(
                             }
                         }
                         if (wvCfg.loadingScreen.style == LoadingScreenStyle.CUSTOM_HTML) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = wvCfg.loadingScreen.customHtml,
                                 onValueChange = { html ->
                                     viewModel.updateActiveProject {
@@ -874,7 +877,7 @@ fun ForgeWizardContent(
 
                         AnimatedVisibility(visible = showAdvancedWebView) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = wvCfg.customUserAgent,
                                     onValueChange = { ua -> viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(customUserAgent = ua))) } },
                                     label = { Text("Custom User-Agent (optional)") },
@@ -882,7 +885,7 @@ fun ForgeWizardContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                 )
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = wvCfg.injectedCss,
                                     onValueChange = { css -> viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(injectedCss = css))) } },
                                     label = { Text("Injected CSS (optional)") },
@@ -890,7 +893,7 @@ fun ForgeWizardContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                 )
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = wvCfg.injectedJs,
                                     onValueChange = { js -> viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(injectedJs = js))) } },
                                     label = { Text("Injected JavaScript (optional)") },
@@ -898,7 +901,7 @@ fun ForgeWizardContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                 )
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = wvCfg.offlineHtml,
                                     onValueChange = { html -> viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(offlineHtml = html))) } },
                                     label = { Text("Custom Offline HTML (optional)") },
@@ -906,7 +909,7 @@ fun ForgeWizardContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                 )
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = wvCfg.errorHtml,
                                     onValueChange = { html -> viewModel.updateActiveProject { it.copy(webViewConfigJson = viewModel.encodeWebViewConfig(wvCfg.copy(errorHtml = html))) } },
                                     label = { Text("Custom Error HTML (optional)") },
@@ -944,7 +947,7 @@ fun ForgeWizardContent(
                             }
                         }
                         if (lrCfg.linkMode == "SUBDOMAINS" || lrCfg.linkMode == "ALLOWLIST") {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = lrCfg.allowedHosts.joinToString(", "),
                                 onValueChange = { raw ->
                                     val hosts = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
@@ -988,7 +991,7 @@ fun ForgeWizardContent(
                             viewModel.updateActiveProject { it.copy(nativeFeaturesJson = viewModel.encodeNativeConfig(nfCfg.copy(jsBridgeEnabled = c))) }
                         }
                         if (nfCfg.jsBridgeEnabled) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = nfCfg.bridgeAllowedOrigins.joinToString(", "),
                                 onValueChange = { raw ->
                                     val origins = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() && it != "*" && !it.contains("*") }
@@ -1069,7 +1072,7 @@ fun ForgeWizardContent(
                             }
                         } else {
                             if (hasReleaseKs) {
-                                Surface(
+                                ExpressiveSurface(
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.fillMaxWidth(),
@@ -1108,7 +1111,7 @@ fun ForgeWizardContent(
                                         ) { Text(stringResource(R.string.w2a_reset)) }
                                     }
                                 }
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = releasePassword,
                                     onValueChange = {
                                         releasePassword = it
@@ -1123,7 +1126,7 @@ fun ForgeWizardContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                 )
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = releaseAlias,
                                     onValueChange = {
                                         releaseAlias = it
@@ -1269,7 +1272,7 @@ fun ForgeWizardContent(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
+                                    ExpressiveIconButton(
                                         onClick = {
                                             val text = buildLogs.joinToString("\n") { "[${it.level}] [${it.stage}] ${it.message}" }
                                             clipboard.setText(AnnotatedString(text))
@@ -1402,7 +1405,7 @@ fun ForgeWizardContent(
             onDismissRequest = { showNewFileDialog = false },
             title = { Text("Create Workspace File") },
             text = {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = newFileName,
                     onValueChange = { newFileName = it },
                     label = { Text("Relative path (e.g. app.js, css/theme.css)") },
@@ -1451,9 +1454,9 @@ fun ForgeWizardContent(
             title = { Text("Generate Release Keystore (.p12)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = newKeyCn, onValueChange = { newKeyCn = it }, label = { Text("App / Author Name (CN)") }, singleLine = true)
-                    OutlinedTextField(value = newKeyOrg, onValueChange = { newKeyOrg = it }, label = { Text("Organization (O)") }, singleLine = true)
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(value = newKeyCn, onValueChange = { newKeyCn = it }, label = { Text("App / Author Name (CN)") }, singleLine = true)
+                    ExpressiveOutlinedTextField(value = newKeyOrg, onValueChange = { newKeyOrg = it }, label = { Text("Organization (O)") }, singleLine = true)
+                    ExpressiveOutlinedTextField(
                         value = newKeyPassword,
                         onValueChange = { newKeyPassword = it },
                         label = { Text("Password (min 6 chars)") },
@@ -1515,14 +1518,14 @@ fun ForgeWizardContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("The .p12 file will be encrypted with Android Keystore AES-GCM. Password is never persisted.")
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = releaseImportPassword,
                         onValueChange = { releaseImportPassword = it },
                         label = { Text("Keystore Password") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = releaseImportAlias,
                         onValueChange = { releaseImportAlias = it },
                         label = { Text("Key Alias (optional)") },
@@ -1645,7 +1648,7 @@ private fun ColorSwatchRow(
             onDismissRequest = { showHexDialog = false },
             title = { Text("Custom Hex Color") },
             text = {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = customHex,
                     onValueChange = { customHex = it },
                     label = { Text("#RRGGBB") },
@@ -1681,7 +1684,7 @@ private fun PasswordPromptDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = password,
                     onValueChange = onPasswordChange,
                     label = { Text("Password") },

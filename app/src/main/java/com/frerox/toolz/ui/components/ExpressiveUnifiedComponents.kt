@@ -50,7 +50,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,13 +91,35 @@ fun ExpressiveAlertDialog(
     properties: DialogProperties = DialogProperties(),
 ) {
     val backdrop = LocalLiquidGlassBackdrop.current
+    val noMotion = LocalPerformanceMode.current || com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
+    var visible by remember { androidx.compose.runtime.mutableStateOf(noMotion) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { visible = true }
+    val dialogScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (visible || noMotion) 1f else 0.90f,
+        animationSpec = if (noMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(
+            dampingRatio = 0.68f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+        ),
+        label = "expressiveDialogScale",
+    )
+    val dialogAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (visible || noMotion) 1f else 0f,
+        animationSpec = if (noMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(160),
+        label = "expressiveDialogAlpha",
+    )
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
     ) {
         LiquidGlassDialogContainer(
             backdrop = backdrop,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = dialogScale
+                    scaleY = dialogScale
+                    alpha = dialogAlpha
+                },
             shape = shape,
             containerColor = containerColor,
         ) {

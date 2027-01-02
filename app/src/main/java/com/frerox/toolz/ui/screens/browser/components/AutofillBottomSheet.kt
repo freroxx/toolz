@@ -45,6 +45,8 @@ import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
 import com.frerox.toolz.ui.screens.browser.browserGlassSheet
 import com.frerox.toolz.ui.screens.dashboard.DashShape
 import kotlinx.coroutines.delay
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,7 +56,7 @@ fun AutofillBottomSheet(
     onSelect: (PasswordEntity) -> Unit,
     glassBackdrop: GlassScope? = null
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.browserGlassSheet(glassBackdrop),
         dragHandle = { BrowserSheetHandle() },
@@ -76,7 +78,7 @@ fun AutofillBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.size(40.dp)
@@ -121,7 +123,7 @@ fun CredentialItem(
     onClick: () -> Unit
 ) {
     val isComplete = password.isComplete
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = Modifier.liquidGlassTile(
             shape = DashShape.Tile,
@@ -170,7 +172,7 @@ fun CredentialItem(
                     )
                     if (isComplete) {
                         Spacer(Modifier.width(8.dp))
-                        Surface(
+                        ExpressiveSurface(
                             color = MaterialTheme.colorScheme.primary,
                             shape = CircleShape,
                             modifier = Modifier.size(6.dp)
@@ -215,7 +217,7 @@ fun AutofillSuccessOverlay() {
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f)),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = DashShape.Card,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 8.dp,

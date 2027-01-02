@@ -152,6 +152,9 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 internal fun payloadDisplayName(payload: DeviceSpecResponse): String =
     payload.matchedDevice.trim().ifBlank {
@@ -283,7 +286,7 @@ internal fun HeroFactsStrip(facts: List<Pair<String, String>>, modifier: Modifie
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         facts.forEach { (label, value) ->
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.weight(1f),
@@ -404,7 +407,7 @@ internal fun EnrichedRowCard(
                     modifier = Modifier.size(36.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = if (inCompare) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -926,7 +929,7 @@ internal fun DetailView(
                         )
                     },
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(24.dp),
                         color = animatedBg,
                         modifier = Modifier
@@ -938,7 +941,7 @@ internal fun DetailView(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                                     modifier = Modifier.size(32.dp),
@@ -988,7 +991,7 @@ internal fun DetailView(
                                     )
                                 }
                                 if (rowIndex != category.items.lastIndex) {
-                                    HorizontalDivider(
+                                    ExpressiveDivider(
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                                     )
                                 }
@@ -1033,7 +1036,7 @@ internal fun DetailFooterPill(
             ) + fadeIn(tween(180))
         },
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = pillShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 3.dp,
@@ -1176,7 +1179,7 @@ internal fun CompareTray(
             contentAlignment = Alignment.BottomCenter,
         ) {
             val trayShape = RoundedCornerShape(28.dp)
-            Surface(
+            ExpressiveSurface(
                 shape = trayShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 3.dp,
@@ -1226,7 +1229,7 @@ internal fun CompareTray(
                                     fadeOut(tween(120)) + shrinkHorizontally(tween(120))
                                 },
                             ) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             ) {
@@ -1481,7 +1484,7 @@ internal fun CompareView(
                             },
                             trailingIcon = {
                                 if (compareQuery.isNotEmpty()) {
-                                    IconButton(onClick = {
+                                    ExpressiveIconButton(onClick = {
                                         haptic.tick()
                                         onCompareQueryChange("")
                                     }) {
@@ -1600,7 +1603,7 @@ internal fun CompareView(
             }
         }
 
-        Surface(
+        ExpressiveSurface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
@@ -1619,7 +1622,7 @@ internal fun CompareView(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.size(72.dp),
@@ -1651,7 +1654,7 @@ internal fun CompareView(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.size(72.dp),
@@ -1859,7 +1862,7 @@ internal fun CompareView(
                             }
                         }
 
-                        HorizontalDivider(
+                        ExpressiveDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
@@ -1962,7 +1965,7 @@ internal fun CompareView(
                                                 }
                                             }
                                         }
-                                        HorizontalDivider(
+                                        ExpressiveDivider(
                                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                                             modifier = Modifier.padding(start = 16.dp),
                                         )

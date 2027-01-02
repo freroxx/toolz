@@ -69,7 +69,7 @@ fun OfflineTransitionOverlay(
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)),
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(32.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 8.dp,

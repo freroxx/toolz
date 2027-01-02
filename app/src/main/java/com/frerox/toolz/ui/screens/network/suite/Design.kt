@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.components.ExpressiveCard
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * THE design system for the Network suite. Simple M3 Expressive:
@@ -106,7 +107,7 @@ fun NetCard(
                     horizontalArrangement = Arrangement.spacedBy(NetTokens.SpacingM)
                 ) {
                     if (icon != null) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = NetTokens.InnerShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(40.dp)
@@ -146,7 +147,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 /** Value-first metric tile — number leads, label whispers below. */
 @Composable
 fun StatTile(label: String, value: String, subvalue: String? = null, tint: Color? = null, modifier: Modifier = Modifier) {
-    Surface(
+    ExpressiveSurface(
         shape = NetTokens.InnerShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier
@@ -174,7 +175,7 @@ fun StatTile(label: String, value: String, subvalue: String? = null, tint: Color
 /** Compact status pill using tertiary/secondary containers — replaces ad-hoc StatusBadge hexes. */
 @Composable
 fun NetPill(text: String, emphasized: Boolean = false, modifier: Modifier = Modifier) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(50),
         color = if (emphasized) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = modifier

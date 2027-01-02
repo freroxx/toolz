@@ -90,7 +90,7 @@ fun QuickToolzBottomSheet(
         MaterialTheme.colorScheme.surfaceContainerLow
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
@@ -242,7 +242,7 @@ fun QuickActionItem(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(16.dp),
                 color = accent.copy(alpha = 0.12f)
@@ -300,7 +300,7 @@ fun QuickToolItem(tool: ToolItem, onNavigate: (String) -> Unit) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(16.dp),
                 color = tool.color.copy(alpha = 0.12f)

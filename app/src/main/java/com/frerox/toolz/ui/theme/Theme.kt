@@ -18,6 +18,7 @@
 package com.frerox.toolz.ui.theme
 
 import android.app.Activity
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -409,6 +410,40 @@ fun ToolzTheme(
         else -> LightColorScheme
     }
 
+    val reducedMotion = com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled()
+    val animatedColorScheme = if (performanceMode || reducedMotion) {
+        colorScheme
+    } else {
+        val spec = tween<Color>(durationMillis = 360, easing = FastOutSlowInEasing)
+        colorScheme.copy(
+            primary = animateColorAsState(colorScheme.primary, spec, label = "theme_primary").value,
+            onPrimary = animateColorAsState(colorScheme.onPrimary, spec, label = "theme_onPrimary").value,
+            primaryContainer = animateColorAsState(colorScheme.primaryContainer, spec, label = "theme_primaryContainer").value,
+            onPrimaryContainer = animateColorAsState(colorScheme.onPrimaryContainer, spec, label = "theme_onPrimaryContainer").value,
+            secondary = animateColorAsState(colorScheme.secondary, spec, label = "theme_secondary").value,
+            onSecondary = animateColorAsState(colorScheme.onSecondary, spec, label = "theme_onSecondary").value,
+            secondaryContainer = animateColorAsState(colorScheme.secondaryContainer, spec, label = "theme_secondaryContainer").value,
+            onSecondaryContainer = animateColorAsState(colorScheme.onSecondaryContainer, spec, label = "theme_onSecondaryContainer").value,
+            tertiary = animateColorAsState(colorScheme.tertiary, spec, label = "theme_tertiary").value,
+            onTertiary = animateColorAsState(colorScheme.onTertiary, spec, label = "theme_onTertiary").value,
+            tertiaryContainer = animateColorAsState(colorScheme.tertiaryContainer, spec, label = "theme_tertiaryContainer").value,
+            onTertiaryContainer = animateColorAsState(colorScheme.onTertiaryContainer, spec, label = "theme_onTertiaryContainer").value,
+            background = animateColorAsState(colorScheme.background, spec, label = "theme_background").value,
+            onBackground = animateColorAsState(colorScheme.onBackground, spec, label = "theme_onBackground").value,
+            surface = animateColorAsState(colorScheme.surface, spec, label = "theme_surface").value,
+            onSurface = animateColorAsState(colorScheme.onSurface, spec, label = "theme_onSurface").value,
+            surfaceVariant = animateColorAsState(colorScheme.surfaceVariant, spec, label = "theme_surfaceVariant").value,
+            onSurfaceVariant = animateColorAsState(colorScheme.onSurfaceVariant, spec, label = "theme_onSurfaceVariant").value,
+            surfaceContainerLowest = animateColorAsState(colorScheme.surfaceContainerLowest, spec, label = "theme_scLowest").value,
+            surfaceContainerLow = animateColorAsState(colorScheme.surfaceContainerLow, spec, label = "theme_scLow").value,
+            surfaceContainer = animateColorAsState(colorScheme.surfaceContainer, spec, label = "theme_sc").value,
+            surfaceContainerHigh = animateColorAsState(colorScheme.surfaceContainerHigh, spec, label = "theme_scHigh").value,
+            surfaceContainerHighest = animateColorAsState(colorScheme.surfaceContainerHighest, spec, label = "theme_scHighest").value,
+            outline = animateColorAsState(colorScheme.outline, spec, label = "theme_outline").value,
+            outlineVariant = animateColorAsState(colorScheme.outlineVariant, spec, label = "theme_outlineVariant").value,
+        )
+    }
+
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -442,7 +477,7 @@ fun ToolzTheme(
     ) {
         @OptIn(ExperimentalMaterial3ExpressiveApi::class)
         MaterialExpressiveTheme(
-            colorScheme = colorScheme,
+            colorScheme = animatedColorScheme,
             shapes = ToolzExpressiveShapes,
             typography = resolvedTypography,
             motionScheme = MotionScheme.expressive(),

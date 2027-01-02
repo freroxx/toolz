@@ -55,6 +55,7 @@ import com.frerox.toolz.R
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.util.haptics.HapticKind
 import kotlin.math.abs
+import com.frerox.toolz.ui.components.ExpressiveDivider
 
 @Composable
 fun HapticTuner(
@@ -237,7 +238,7 @@ fun HapticTuner(
             )
         }
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        ExpressiveDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
         SettingsToggleItem(
             title = stringResource(R.string.st_Haptic_WidgetTaps),

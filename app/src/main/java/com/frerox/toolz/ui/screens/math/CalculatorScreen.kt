@@ -194,6 +194,11 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // ROOT
@@ -283,7 +288,7 @@ fun CalculatorScreen(
 
     if (showHistorySheet) {
         val glass = LocalLiquidGlassEnabled.current
-        ModalBottomSheet(
+        ExpressiveModalBottomSheet(
             onDismissRequest = { showHistorySheet = false },
             sheetState = rememberBottomSheetState(
                 initialValue = SheetValue.Hidden,
@@ -349,7 +354,7 @@ private fun ToolSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = LocalLiquidGlassEnabled.current
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
@@ -514,7 +519,7 @@ private fun StatusChip(
     }
 
     if (onClick != null) {
-        Surface(
+        ExpressiveSurface(
             onClick = onClick,
             modifier = Modifier
                 .graphicsLayer {
@@ -539,7 +544,7 @@ private fun StatusChip(
             content = label,
         )
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.liquidGlassTile(
                 shape = CircleShape,
                 tint = glassTint,
@@ -558,7 +563,7 @@ private fun StatusChip(
 @Composable
 private fun StatusBadge(text: String, container: Color, content: Color) {
     val glass = LocalLiquidGlassEnabled.current
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.liquidGlassTile(
             shape = CircleShape,
             tint = container.copy(alpha = 0.72f),
@@ -614,7 +619,7 @@ private fun KeypadModeButton(scientific: Boolean, onClick: () -> Unit) {
         Color.White.copy(alpha = if (glassDark) 0.20f else 0.55f)
     }
 
-    Surface(
+    ExpressiveSurface(
         onClick = {
             vibrationManager?.vibrateTick()
             onClick()
@@ -775,7 +780,7 @@ private fun CalculatorDisplay(
     val glassDark = isSystemInDarkTheme()
     val shape = RoundedCornerShape(36.dp)
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.then(
             if (glass) {
                 Modifier.liquidGlassEffect(
@@ -843,7 +848,7 @@ private fun CalculatorDisplay(
                         .fillMaxWidth(),
                 )
 
-                HorizontalDivider(
+                ExpressiveDivider(
                     modifier = Modifier.padding(top = 10.dp),
                     color = scheme.outlineVariant.copy(alpha = 0.22f),
                 )
@@ -1105,7 +1110,7 @@ private fun CopyAction(copied: Boolean, onClick: () -> Unit) {
 
     val glass = LocalLiquidGlassEnabled.current
 
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = Modifier
             .size(38.dp)
@@ -1166,7 +1171,7 @@ private fun ErrorChip(text: String, modifier: Modifier = Modifier) {
             with(density) { 9.dp.toPx() }
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .offset { IntOffset(offsetX.roundToInt(), 0) }
             .semantics { liveRegion = LiveRegionMode.Polite },
@@ -1242,7 +1247,7 @@ private fun ResultText(
                         maxLines = 1,
                         softWrap = false,
                     )
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         modifier = Modifier.padding(vertical = 2.dp),
                         thickness = 2.dp,
                         color = color.copy(alpha = 0.75f),
@@ -1315,7 +1320,7 @@ private fun ToastPill(text: String?, modifier: Modifier = Modifier) {
             slideInVertically(tween(180)) { -it / 2 },
         exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.94f),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.inverseSurface,
@@ -1839,7 +1844,7 @@ private fun SheetSearchField(
     val scheme = MaterialTheme.colorScheme
     val glass = LocalLiquidGlassEnabled.current
     val searchShape = RoundedCornerShape(18.dp)
-    OutlinedTextField(
+    ExpressiveOutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier
@@ -1873,7 +1878,7 @@ private fun SheetSearchField(
                 enter = fadeIn(tween(100)) + scaleIn(initialScale = 0.7f),
                 exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.7f),
             ) {
-                IconButton(onClick = { onQueryChange("") }) {
+                ExpressiveIconButton(onClick = { onQueryChange("") }) {
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = "Clear search",
@@ -1956,7 +1961,7 @@ private fun DigitStepper(
     val scheme = MaterialTheme.colorScheme
     val glass = LocalLiquidGlassEnabled.current
     val stepperShape = RoundedCornerShape(22.dp)
-    Surface(
+    ExpressiveSurface(
         shape = stepperShape,
         color = if (glass) Color.Transparent else scheme.surfaceContainerHigh.copy(alpha = 0.65f),
         // A transparent Surface resolves its content colour to Unspecified,
@@ -2420,7 +2425,7 @@ private fun CalculatorHistoryContent(
                 null
             } else {
                 {
-                    Surface(
+                    ExpressiveSurface(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             confirmClear = true
@@ -2511,7 +2516,7 @@ private fun CalculatorHistoryContent(
                                 textAlign = TextAlign.End,
                                 modifier = Modifier.padding(end = 10.dp),
                             )
-                            HorizontalDivider(
+                            ExpressiveDivider(
                                 modifier = Modifier.padding(top = 10.dp),
                                 color = scheme.outlineVariant.copy(alpha = 0.18f),
                             )

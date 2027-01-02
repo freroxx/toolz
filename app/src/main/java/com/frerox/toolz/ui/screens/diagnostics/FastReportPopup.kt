@@ -78,6 +78,9 @@ import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzExpressiveTextButton
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -150,7 +153,7 @@ fun FastReportCrashPopup(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(52.dp),
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
@@ -184,7 +187,7 @@ fun FastReportCrashPopup(
                         )
                     }
                     if (!busy) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = onDismiss,
                             modifier = Modifier.size(32.dp),
                         ) {
@@ -210,7 +213,7 @@ fun FastReportCrashPopup(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
@@ -233,7 +236,7 @@ fun FastReportCrashPopup(
                     }
                 }
 
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
@@ -342,7 +345,7 @@ fun FastReportCrashPopup(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                HorizontalDivider(
+                ExpressiveDivider(
                     thickness = 1.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                 )
@@ -379,13 +382,13 @@ fun FastReportInfoButton(
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.size(size),
         shape = RoundedCornerShape(20.dp),
         color = containerColor,
         contentColor = contentColor,
     ) {
-        IconButton(
+        ExpressiveIconButton(
             onClick = {
                 haptic.tick()
                 onClick()
@@ -433,7 +436,7 @@ fun FastReportInfoDialog(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(56.dp),
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -478,7 +481,7 @@ fun FastReportInfoDialog(onDismiss: () -> Unit) {
                     text = stringResource(R.string.st_FastReport_info_point_discord),
                 )
 
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
@@ -545,7 +548,7 @@ private fun InfoPoint(icon: ImageVector, text: String) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(34.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer,

@@ -214,6 +214,11 @@ import com.frerox.toolz.ui.theme.toolzBackground
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveBasicAlertDialog
 
 /**
  * Onboarding, redesigned around Material 3 Expressive:
@@ -600,7 +605,7 @@ private fun OnboardingBackButton(visible: Boolean, onClick: () -> Unit) {
                 animationSpec = tween(160),
             ) + fadeOut(tween(160))
         ) {
-            IconButton(onClick = onClick) {
+            ExpressiveIconButton(onClick = onClick) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.st_OnboardingScreen_4f2d))
             }
         }
@@ -628,7 +633,7 @@ private fun SetupScoreBadge(progress: Float, onClick: () -> Unit) {
             .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        ExpressiveSurface(
             onClick = onClick,
             shape = CircleShape,
             color = Color.Transparent,
@@ -751,7 +756,7 @@ private fun WelcomePillarRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
             modifier = Modifier.size(40.dp),
@@ -830,7 +835,7 @@ fun UpdateStep(
                         )
                     }
                     is UpdateCheckResult.NewUpdate -> {
-                        Surface(
+                        ExpressiveSurface(
                             shape = SquircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
@@ -842,7 +847,7 @@ fun UpdateStep(
                         }
                     }
                     is UpdateCheckResult.UpToDate -> {
-                        Surface(
+                        ExpressiveSurface(
                             shape = SquircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
@@ -854,7 +859,7 @@ fun UpdateStep(
                         }
                     }
                     else -> {
-                        Surface(
+                        ExpressiveSurface(
                             shape = SquircleShape,
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
                             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
@@ -989,7 +994,7 @@ fun PersonaStep(
                 Column(modifier = Modifier.padding(24.dp)) {
                     CardEyebrow(stringResource(R.string.st_Onboarding_Persona_NameEyebrow))
                     Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = name,
                         onValueChange = onNameChange,
                         placeholder = { Text(stringResource(R.string.st_Onboarding_Persona_NamePlaceholder)) },
@@ -1108,7 +1113,7 @@ fun SystemStep(
             ExpressiveCard(shape = MediumExpressiveShape, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                             modifier = Modifier.size(36.dp)
@@ -1165,7 +1170,7 @@ fun SystemStep(
                     ) {
                         Column {
                             Spacer(Modifier.height(14.dp))
-                            Surface(
+                            ExpressiveSurface(
                                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
                                 shape = MediumExpressiveShape,
                                 modifier = Modifier.fillMaxWidth()
@@ -1227,7 +1232,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
                     CardEyebrow(stringResource(R.string.st_Onboarding_Intelligence_KeyEyebrow))
                     Spacer(Modifier.height(12.dp))
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = apiKey,
                         onValueChange = onApiKeyChange,
                         placeholder = { Text(stringResource(R.string.st_Onboarding_Intelligence_KeyPlaceholder)) },
@@ -1235,7 +1240,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
                         shape = SquircleShape,
                         singleLine = true,
                         trailingIcon = {
-                            IconButton(onClick = { showGuide = true }) {
+                            ExpressiveIconButton(onClick = { showGuide = true }) {
                                 Icon(Icons.AutoMirrored.Rounded.HelpOutline, null)
                             }
                         },
@@ -1262,7 +1267,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
 
                     Spacer(Modifier.height(20.dp))
 
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { showGuide = true },
                         shape = MediumExpressiveShape,
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
@@ -1302,7 +1307,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
     }
 
     if (showGuide) {
-        ModalBottomSheet(
+        ExpressiveModalBottomSheet(
             onDismissRequest = { showGuide = false },
             sheetState = sheetState,
             shape = ExtraLargeExpressiveShape
@@ -1320,7 +1325,7 @@ fun IntelligenceStep(apiKey: String, onApiKeyChange: (String) -> Unit, onNext: (
                 val steps = AiSettingsHelper.tutorials["Groq"] ?: emptyList()
                 steps.forEachIndexed { i, step ->
                     Row(Modifier.padding(vertical = 8.dp)) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(24.dp)
@@ -1824,7 +1829,7 @@ fun LanguageStep(
         ) {
             items(AppLanguages.all, key = { it.code }) { language ->
                 val isSelected = selected == language.code
-                Surface(
+                ExpressiveSurface(
                     onClick = {
                         // Store only: the locale is applied once onboarding finishes,
                         // so the activity is not recreated mid-flow (which reset the pager).
@@ -1836,7 +1841,7 @@ fun LanguageStep(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)
                                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
@@ -2063,7 +2068,7 @@ internal fun SectionHeader(eyebrow: String, title: String, trailing: String? = n
             )
         }
         if (trailing != null) {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
             ) {
@@ -2118,7 +2123,7 @@ fun OnboardingToggleExpressive(
         Modifier.fillMaxWidth()
     }
 
-    Surface(
+    ExpressiveSurface(
         onClick = { onCheckedChange(!checked) },
         shape = MediumExpressiveShape,
         color = if (liquidGlass) Color.Transparent else containerColor,
@@ -2153,7 +2158,7 @@ private fun AccessRow(
         .fillMaxWidth()
         .clip(SmallExpressiveShape)
         .then(if (clickable) Modifier.clickable { onClick.invoke() } else Modifier)
-    Surface(
+    ExpressiveSurface(
         shape = SmallExpressiveShape,
         color = Color.Transparent,
         modifier = rowModifier
@@ -2174,7 +2179,7 @@ private fun AccessRow(
             if (granted && trailing != null) {
                 trailing()
             } else if (granted) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)) {
+                ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)) {
                     Row(
                         Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2190,7 +2195,7 @@ private fun AccessRow(
                     }
                 }
             } else {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Text(
                         actionLabel ?: stringResource(R.string.st_PurgeShot_Permissions_Grant),
                         style = MaterialTheme.typography.labelMedium,
@@ -2226,7 +2231,7 @@ fun SkipConfirmationDialogExpressive(
             Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.tertiaryContainer,
                 modifier = Modifier.size(56.dp)
@@ -2257,7 +2262,7 @@ fun SkipConfirmationDialogExpressive(
         }
     }
 
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    ExpressiveBasicAlertDialog(onDismissRequest = onDismiss) {
         if (liquidGlass) {
             LiquidGlassDialogContainer(
                 backdrop = backdrop,
@@ -2265,7 +2270,7 @@ fun SkipConfirmationDialogExpressive(
                 content = dialogBody,
             )
         } else {
-            Surface(
+            ExpressiveSurface(
                 shape = ExtraLargeExpressiveShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = { Column(content = dialogBody) },

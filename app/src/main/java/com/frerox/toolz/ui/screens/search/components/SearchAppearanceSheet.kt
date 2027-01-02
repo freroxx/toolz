@@ -43,6 +43,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,12 +58,12 @@ fun SearchAppearanceSheet(
     showGreetingCard: Boolean = false,
     onToggleGreetingCard: ((Boolean) -> Unit)? = null,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.padding(vertical = 12.dp).size(width = 36.dp, height = 4.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -93,7 +96,7 @@ fun SearchAppearanceSheet(
 @Composable
 private fun AppearanceHeader() {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(modifier = Modifier.size(44.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+        ExpressiveSurface(modifier = Modifier.size(44.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
@@ -107,7 +110,7 @@ private fun AppearanceHeader() {
 
 @Composable
 private fun GreetingCardPreview(cardRadius: Float) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(cardRadius.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -116,7 +119,7 @@ private fun GreetingCardPreview(cardRadius: Float) {
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), modifier = Modifier.size(38.dp)) {
+                ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), modifier = Modifier.size(38.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Public, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                     }
@@ -139,7 +142,7 @@ private fun GreetingCardPreview(cardRadius: Float) {
 
 @Composable
 private fun RowScope.PreviewStat(label: String, value: String, weight: Float) {
-    Surface(modifier = Modifier.weight(weight), shape = RoundedCornerShape(14.dp), color = LocalContentColor.current.copy(alpha = 0.08f)) {
+    ExpressiveSurface(modifier = Modifier.weight(weight), shape = RoundedCornerShape(14.dp), color = LocalContentColor.current.copy(alpha = 0.08f)) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp)
@@ -156,7 +159,7 @@ private fun AppearanceSettings(
     showGreetingCard: Boolean,
     onToggleGreetingCard: ((Boolean) -> Unit)?,
 ) {
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    ExpressiveSurface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (onToggleGreetingCard != null) {
                 ToggleRow(
@@ -167,7 +170,7 @@ private fun AppearanceSettings(
                     checked = showGreetingCard,
                     onCheckedChange = onToggleGreetingCard,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             }
 
             ToggleRow(
@@ -179,7 +182,7 @@ private fun AppearanceSettings(
                 onCheckedChange = onToggleCompact,
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

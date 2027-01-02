@@ -61,6 +61,12 @@ import com.frerox.toolz.data.browser.AddressDestination
 import com.frerox.toolz.ui.screens.search.components.*
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import java.util.Calendar
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // ══════════════════════════════════════════════════════════
 //  ROOT SCREEN
@@ -369,7 +375,7 @@ fun SearchScreen(
         Column(modifier = Modifier.fillMaxSize()) {
 
             // Top chrome: status bar padding + search pill + security row
-            Surface(
+            ExpressiveSurface(
                 modifier       = Modifier.fillMaxWidth(),
                 shape          = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
                 color          = MaterialTheme.colorScheme.surface,
@@ -739,7 +745,7 @@ fun SearchScreen(
                 .padding(top = 74.dp)
                 .padding(horizontal = 12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape          = RoundedCornerShape(20.dp),
                 color          = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 4.dp,
@@ -756,7 +762,7 @@ fun SearchScreen(
                                 highlightQuery = uiState.query,
                             )
                             if (i < uiState.suggestions.lastIndex.coerceAtMost(5)) {
-                                HorizontalDivider(
+                                ExpressiveDivider(
                                     modifier  = Modifier.padding(horizontal = 20.dp),
                                     thickness = 0.5.dp,
                                     color     = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
@@ -771,7 +777,7 @@ fun SearchScreen(
                     }
                     if (filteredHistory.isNotEmpty()) {
                         if (uiState.suggestions.isNotEmpty()) {
-                            HorizontalDivider(
+                            ExpressiveDivider(
                                 color     = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                                 thickness = 1.dp,
                             )
@@ -1186,7 +1192,7 @@ private fun BrowserPulseCard(
             )
         }
         Spacer(Modifier.width(12.dp))
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(16.dp),
             color = wellColor,
             contentColor = wellContent,
@@ -1211,7 +1217,7 @@ private fun HistoryEntryCard(
     visitedCount: Int,
     onClick: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1224,7 +1230,7 @@ private fun HistoryEntryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.size(40.dp),
@@ -1343,7 +1349,7 @@ private fun HistoryScreen(
                 modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                ExpressiveIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(22.dp))
                 }
                 Text(
@@ -1352,10 +1358,10 @@ private fun HistoryScreen(
                     modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
                 Box {
-                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = "History options", modifier = Modifier.size(22.dp))
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    ExpressiveDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("Clear searches") },
                             leadingIcon = { Icon(Icons.Rounded.SearchOff, null) },
@@ -1378,7 +1384,7 @@ private fun HistoryScreen(
                 }
             }
 
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = filter,
                 onValueChange = { filter = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -1386,7 +1392,7 @@ private fun HistoryScreen(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
                 trailingIcon = {
                     if (filter.isNotEmpty()) {
-                        IconButton(onClick = { filter = "" }, modifier = Modifier.size(36.dp)) {
+                        ExpressiveIconButton(onClick = { filter = "" }, modifier = Modifier.size(36.dp)) {
                             Icon(Icons.Rounded.Close, contentDescription = "Clear filter", modifier = Modifier.size(18.dp))
                         }
                     }
@@ -1426,7 +1432,7 @@ private fun HistoryScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
+                    ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
@@ -1498,7 +1504,7 @@ private fun HistoryScreen(
                                     removeDescription = "Remove search ${entry.query}",
                                 )
                             }
-                            HorizontalDivider(
+                            ExpressiveDivider(
                                 modifier = Modifier.padding(start = 68.dp),
                                 thickness = 0.5.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
@@ -1561,7 +1567,7 @@ private fun HistoryListRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.size(40.dp),
@@ -1578,7 +1584,7 @@ private fun HistoryListRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+        ExpressiveIconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Rounded.Close, contentDescription = removeDescription, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -1590,7 +1596,7 @@ private fun ContinueBrowsingSection(tabs: List<com.frerox.toolz.data.browser.Tab
         SectionHeader(title = "Continue browsing")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 4.dp)) {
             items(tabs.sortedByDescending { it.lastAccessed }.take(1), key = { it.id }) { tab ->
-                Surface(
+                ExpressiveSurface(
                     onClick = { onOpen(tab) },
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1630,7 +1636,7 @@ private fun BrowserHistorySection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(title = "Recently visited", actionLabel = "Clear", onAction = onClear)
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .3f)),
@@ -1651,7 +1657,7 @@ private fun BrowserHistorySection(
                             Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(BrowserAddressResolver.displayHost(item.url), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = { onRemove(item.url) }) {
+                        ExpressiveIconButton(onClick = { onRemove(item.url) }) {
                             Icon(Icons.Rounded.Close, contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_remove_history_desc), modifier = Modifier.size(18.dp))
                         }
                     }
@@ -1805,7 +1811,7 @@ private fun ResultsPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     uiState.siteFilter?.let { host ->
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
@@ -1820,7 +1826,7 @@ private fun ResultsPage(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
-                                IconButton(onClick = onClearSiteFilter, modifier = Modifier.size(24.dp)) {
+                                ExpressiveIconButton(onClick = onClearSiteFilter, modifier = Modifier.size(24.dp)) {
                                     Icon(
                                         Icons.Rounded.Close, "Clear site filter",
                                         modifier = Modifier.size(14.dp),
@@ -1832,7 +1838,7 @@ private fun ResultsPage(
                     }
                     if (uiState.siteFilter == null) {
                         siteCandidates.forEach { host ->
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = { onSiteFilter(host) },
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2085,7 +2091,7 @@ private fun SearchSettingsSheet(
     showGreetingCard: Boolean = false,
     onGreetingCardToggle: (Boolean) -> Unit = {},
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor   = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2106,7 +2112,7 @@ private fun SearchSettingsSheet(
             Spacer(Modifier.height(8.dp))
 
             // Engine Selection Card
-            Surface(
+            ExpressiveSurface(
                 onClick        = onEngineClick,
                 shape          = RoundedCornerShape(20.dp),
                 color          = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2117,7 +2123,7 @@ private fun SearchSettingsSheet(
                     verticalAlignment     = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(40.dp),
                         shape    = RoundedCornerShape(12.dp),
                         color    = MaterialTheme.colorScheme.secondaryContainer,
@@ -2150,7 +2156,7 @@ private fun SearchSettingsSheet(
             }
 
             Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Spacer(Modifier.height(4.dp))
 
             SettingsToggleRow(
@@ -2225,11 +2231,11 @@ private fun SearchSettingsSheet(
             )
 
             Spacer(Modifier.height(4.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Spacer(Modifier.height(4.dp))
 
             // DNS row — tappable link
-            Surface(
+            ExpressiveSurface(
                 onClick        = onDnsClick,
                 shape          = RoundedCornerShape(16.dp),
                 color          = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2240,7 +2246,7 @@ private fun SearchSettingsSheet(
                     verticalAlignment     = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(40.dp),
                         shape    = RoundedCornerShape(12.dp),
                         color    = MaterialTheme.colorScheme.primaryContainer,
@@ -2290,7 +2296,7 @@ private fun SecuritySheet(
     onDnsClick: () -> Unit,
     onCustomizeAdBlock: () -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor   = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2319,7 +2325,7 @@ private fun SecuritySheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Spacer(Modifier.height(4.dp))
 
             Column {
@@ -2345,11 +2351,11 @@ private fun SecuritySheet(
                 leadingIcon = { Icon(Icons.Rounded.Key, null, Modifier.size(20.dp), tint = if (autofillEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) })
 
             Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Spacer(Modifier.height(4.dp))
 
             // DNS Selection Card
-            Surface(
+            ExpressiveSurface(
                 onClick        = onDnsClick,
                 shape          = RoundedCornerShape(20.dp),
                 color          = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2360,7 +2366,7 @@ private fun SecuritySheet(
                     verticalAlignment     = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(40.dp),
                         shape    = RoundedCornerShape(12.dp),
                         color    = MaterialTheme.colorScheme.primaryContainer,
@@ -2403,7 +2409,7 @@ private fun SearchEngineSheet(
     engineHealth: Map<String, com.frerox.toolz.data.search.engine.EngineHealth> = emptyMap(),
     onEngineSelect: (String) -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor   = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2436,7 +2442,7 @@ private fun SearchEngineSheet(
                 val desc = pair.second
                 val selected = currentEngine == key
                 val health = engineHealth[key]
-                Surface(
+                ExpressiveSurface(
                     onClick        = { onEngineSelect(key) },
                     shape          = RoundedCornerShape(16.dp),
                     color          = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -2448,7 +2454,7 @@ private fun SearchEngineSheet(
                         verticalAlignment     = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.size(40.dp),
                             shape = CircleShape,
                             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)
@@ -2495,7 +2501,7 @@ private fun SearchEngineSheet(
                                 com.frerox.toolz.data.search.engine.EngineHealth.FAILING -> Color(0xFFF44336) to "Failing"
                             }
                             Box {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = CircleShape,
                                     color = dotColor,
                                     modifier = Modifier.size(10.dp).align(Alignment.Center),
@@ -2529,7 +2535,7 @@ private fun DnsSheet(
     onRunBenchmark: () -> Unit = {},
     onApplyFastest: () -> Unit = {}
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor   = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2552,7 +2558,7 @@ private fun DnsSheet(
                     Text(stringResource(R.string.st_SearchScreen_e9t0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 
-                IconButton(
+                ExpressiveIconButton(
                     onClick = onRunBenchmark,
                     enabled = !isBenchmarking,
                     colors = IconButtonDefaults.filledTonalIconButtonColors()
@@ -2568,7 +2574,7 @@ private fun DnsSheet(
             Spacer(Modifier.height(8.dp))
 
             // Fastest / Auto Option
-            Surface(
+            ExpressiveSurface(
                 onClick        = onApplyFastest,
                 shape          = RoundedCornerShape(20.dp),
                 color          = if (isBenchmarking) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) 
@@ -2630,7 +2636,7 @@ private fun DnsSheet(
                 val selected = currentProvider == key
                 val latency = benchmarks[key.lowercase()]
                 
-                Surface(
+                ExpressiveSurface(
                     onClick        = { onProviderSelect(key) },
                     shape          = RoundedCornerShape(16.dp),
                     color          = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -2687,7 +2693,7 @@ private fun DnsSheet(
 
             if (currentProvider == "CUSTOM") {
                 Spacer(Modifier.height(4.dp))
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value         = customDns,
                     onValueChange = onCustomDnsChange,
                     label         = { Text(stringResource(R.string.st_SearchScreen_d5h6)) },
@@ -2711,7 +2717,7 @@ private fun ResultActionsSheet(
     onCopy: () -> Unit,
     onFilterSite: () -> Unit = {},
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor   = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2734,7 +2740,7 @@ private fun ResultActionsSheet(
                     Text(result.displayUrl, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
             Spacer(Modifier.height(8.dp))
 
             // Engine section — shows exactly which engines returned this result, so
@@ -2752,7 +2758,7 @@ private fun ResultActionsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     )
                     result.engines.forEachIndexed { idx, engineLabel ->
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(10.dp),
                             color = if (idx == 0) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2780,7 +2786,7 @@ private fun ResultActionsSheet(
                         }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                 Spacer(Modifier.height(8.dp))
             }
 
@@ -2816,7 +2822,7 @@ private fun AllBookmarksSheet(
     onEdit: (BookmarkEntry) -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor   = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2838,7 +2844,7 @@ private fun AllBookmarksSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(bookmarks, key = { it.id }) { bm ->
-                    Surface(
+                    ExpressiveSurface(
                         onClick  = { onBookmarkClick(bm.url) },
                         shape    = RoundedCornerShape(16.dp),
                         color    = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2856,10 +2862,10 @@ private fun AllBookmarksSheet(
                             }
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
-                                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
+                                ExpressiveIconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
                                     Icon(Icons.Rounded.MoreVert, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                                 }
-                                DropdownMenu(showMenu, { showMenu = false }) {
+                                ExpressiveDropdownMenu(showMenu, { showMenu = false }) {
                                     DropdownMenuItem(text = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_edit)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)) }, onClick = { onEdit(bm); showMenu = false })
                                     DropdownMenuItem(text = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_delete), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { onDelete(bm.url); showMenu = false })
                                 }
@@ -2882,7 +2888,7 @@ private fun OnboardingDialog(onDismiss: () -> Unit) {
     com.frerox.toolz.ui.components.ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
-            Surface(modifier = Modifier.size(56.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            ExpressiveSurface(modifier = Modifier.size(56.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Shield, null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
@@ -2924,7 +2930,7 @@ fun QuickLinkDialog(
         title  = { Text(dialogTitle, fontWeight = FontWeight.SemiBold) },
         text   = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value         = title,
                     onValueChange = { title = it },
                     label         = { Text(stringResource(R.string.st_SearchScreen_title)) },
@@ -2932,7 +2938,7 @@ fun QuickLinkDialog(
                     shape         = RoundedCornerShape(14.dp),
                     modifier      = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value         = url,
                     onValueChange = { url = it },
                     label         = { Text(stringResource(R.string.st_SearchScreen_url)) },

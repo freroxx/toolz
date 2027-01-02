@@ -44,6 +44,7 @@ import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.ui.screens.developer.components.CommandPalette
 import com.frerox.toolz.ui.screens.developer.components.RouteLauncherSheet
 import com.frerox.toolz.ui.screens.developer.components.SpoofConfiguratorSheet
+import com.frerox.toolz.ui.components.ExpressivePrimaryTabRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,7 +154,7 @@ internal fun DeveloperConsole(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        PrimaryTabRow(
+        ExpressivePrimaryTabRow(
             selectedTabIndex = tab.ordinal,
             containerColor = Color.Transparent,
             modifier = Modifier

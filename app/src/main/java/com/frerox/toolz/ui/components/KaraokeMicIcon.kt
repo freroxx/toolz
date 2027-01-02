@@ -137,7 +137,7 @@ fun KaraokeMicIcon(
             )
         }
 
-        Surface(
+        ExpressiveSurface(
             onClick = onClick,
             modifier = Modifier.size(size),
             shape = CircleShape,
@@ -304,7 +304,7 @@ fun LiveMicIcon(
                     .background(color.copy(alpha = 0.15f), CircleShape)
             )
         }
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = color.copy(alpha = 0.12f),
             modifier = Modifier.fillMaxSize()

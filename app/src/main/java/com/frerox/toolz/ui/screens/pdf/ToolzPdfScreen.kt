@@ -92,6 +92,11 @@ import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * PDF entry: library <-> reader switch plus rename / delete / attach dialogs.
@@ -186,7 +191,7 @@ fun ToolzPdfScreen(
                         .padding(top = 0.dp)
                 ) {
                     Box(Modifier.statusBarsPadding()) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(28.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             shadowElevation = 3.dp,
@@ -205,7 +210,7 @@ fun ToolzPdfScreen(
                                 )
                             },
                             navigationIcon = {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = { haptic.click(); onNavigateBack() },
                                     modifier = Modifier.padding(start = 4.dp)
                                 ) {
@@ -216,7 +221,7 @@ fun ToolzPdfScreen(
                                 }
                             },
                             actions = {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = {
                                         haptic.click()
                                         importer.launch(arrayOf("application/pdf"))
@@ -225,13 +230,13 @@ fun ToolzPdfScreen(
                                     Icon(Icons.Rounded.Add, contentDescription = "Import PDF")
                                 }
                                 Box {
-                                    IconButton(onClick = { showSortMenu = true }) {
+                                    ExpressiveIconButton(onClick = { showSortMenu = true }) {
                                         Icon(
                                             Icons.Rounded.MoreVert,
                                             contentDescription = "Sort and refresh"
                                         )
                                     }
-                                    DropdownMenu(
+                                    ExpressiveDropdownMenu(
                                         expanded = showSortMenu,
                                         onDismissRequest = { showSortMenu = false }
                                     ) {
@@ -342,7 +347,7 @@ fun ToolzPdfScreen(
             onDismissRequest = { showRename = false },
             title = { Text("Rename") },
             text = {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = newFileName,
                     onValueChange = { newFileName = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -481,7 +486,7 @@ private fun AttachToNoteSheet(
         notes = viewModel.recentNotes(30)
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {

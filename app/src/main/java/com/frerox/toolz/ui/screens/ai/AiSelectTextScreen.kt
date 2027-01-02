@@ -54,6 +54,8 @@ import com.frerox.toolz.ui.components.bouncyClick
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.components.stripMarkdown
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 enum class SelectTextMode {
     FORMATTED,
@@ -111,7 +113,7 @@ fun AiSelectTextScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.st_OnboardingScreen_4f2d),
@@ -120,7 +122,7 @@ fun AiSelectTextScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             clipboard.setText(AnnotatedString(currentTextToCopy))
                             haptics.click()
@@ -139,7 +141,7 @@ fun AiSelectTextScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             haptics.click()
                             context.startActivity(
@@ -166,7 +168,7 @@ fun AiSelectTextScreen(
             )
         },
         bottomBar = {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -321,7 +323,7 @@ fun AiSelectTextScreen(
             }
 
             // Tip Banner
-            Surface(
+            ExpressiveSurface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
@@ -347,7 +349,7 @@ fun AiSelectTextScreen(
             }
 
             // Main Text Container wrapped in SelectionContainer
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),

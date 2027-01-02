@@ -66,6 +66,9 @@ import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Full-screen Skins Catalog: search, filter, preview, apply, share.
@@ -151,7 +154,7 @@ fun SkinsCatalogScreen(
                 subtitle = stringResource(R.string.st_AppSkin_skins_sub, skins.size) +
                     if (syncing) stringResource(R.string.st_AppSkin_syncing) else "",
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -175,7 +178,7 @@ fun SkinsCatalogScreen(
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text(stringResource(R.string.st_AppSkin_search_skins)) },
@@ -184,7 +187,7 @@ fun SkinsCatalogScreen(
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
+                        ExpressiveIconButton(onClick = { query = "" }) {
                             Icon(Icons.Rounded.Close, null, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -205,7 +208,7 @@ fun SkinsCatalogScreen(
             ) {
                 items(filters) { f ->
                     val sel = f == filter
-                    Surface(
+                    ExpressiveSurface(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             filter = f
@@ -240,7 +243,7 @@ fun SkinsCatalogScreen(
                         )
                     }
                     items(mySubmissions, key = { "mine-${it.id}" }) { sub ->
-                        Surface(
+                        ExpressiveSurface(
                             shape = SettingsShape.Item,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
@@ -358,7 +361,7 @@ fun SkinsCatalogScreen(
         var author by remember(userName) { mutableStateOf(userName) }
         var submitting by remember { mutableStateOf(false) }
         androidx.compose.ui.window.Dialog(onDismissRequest = { if (!submitting) showShare = false }) {
-            Surface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
+            ExpressiveSurface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
                 Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.st_AppSkin_share_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                     // Live preview of exactly what gets packaged.
@@ -416,7 +419,7 @@ fun SkinsCatalogScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = name,
                         onValueChange = { name = it.take(32) },
                         placeholder = { Text(stringResource(R.string.st_AppSkin_share_name_hint)) },
@@ -424,7 +427,7 @@ fun SkinsCatalogScreen(
                         shape = SettingsShape.Item,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = author,
                         onValueChange = { author = it.take(32) },
                         placeholder = { Text(stringResource(R.string.st_AppSkin_share_author_hint)) },
@@ -464,7 +467,7 @@ fun SkinsCatalogScreen(
 
     shareResult?.let { r ->
         androidx.compose.ui.window.Dialog(onDismissRequest = { shareResult = null }) {
-            Surface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
+            ExpressiveSurface(shape = SettingsShape.Section, color = MaterialTheme.colorScheme.surface) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

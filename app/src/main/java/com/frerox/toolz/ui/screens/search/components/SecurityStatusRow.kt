@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private val ColorGood = Color(0xFF4CAF50)
 private val ColorWarn = Color(0xFFFFC107)
@@ -56,7 +57,7 @@ fun SecurityStatusRow(
     val isNextDns = dnsProvider == "NEXTDNS"
     val isProtected = adBlockEnabled || isNextDns
 
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),

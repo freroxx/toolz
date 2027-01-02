@@ -111,6 +111,11 @@ import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.util.OfflineState
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveListItem
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 enum class ControlBarAction(
     val id: String,
@@ -268,7 +273,7 @@ fun DashboardControlBar(
                         enter = fadeIn(tween(if (performanceMode) 0 else 180)),
                         exit = fadeOut(tween(if (performanceMode) 0 else 140)),
                     ) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 vibrationManager?.vibrateTick()
                                 onOpenEditor()
@@ -301,7 +306,7 @@ fun DashboardControlBar(
                 railContent()
             }
         } else {
-            Surface(
+            ExpressiveSurface(
                 shape = railShape,
                 color = cs.surfaceContainerLow,
                 tonalElevation = 2.dp,
@@ -473,7 +478,7 @@ fun ControlBarEditorSheet(
     val availableExtras = remember(sanitizedIds) { ControlBarAction.entries.filter { it.id !in sanitizedIds } }
     val isFull = activeActions.size >= SettingsRepository.CONTROL_BAR_MAX_ITEMS
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
@@ -518,7 +523,7 @@ fun ControlBarEditorSheet(
             }
 
             // Live preview strip
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = cs.surfaceContainerHigh,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f)),
@@ -558,13 +563,13 @@ fun ControlBarEditorSheet(
                 color = cs.onSurfaceVariant,
             )
 
-            Surface(
+            ExpressiveSurface(
                 shape = DashShape.Tile,
                 color = cs.surfaceContainer,
             ) {
                 Column {
                     activeActions.forEachIndexed { index, action ->
-                        ListItem(
+                        ExpressiveListItem(
                             headlineContent = {
                                 Text(stringResource(action.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
@@ -573,7 +578,7 @@ fun ControlBarEditorSheet(
                             },
                             trailingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
+                                    ExpressiveIconButton(
                                         onClick = {
                                             if (index > 0) {
                                                 val next = sanitizedIds.toMutableList()
@@ -586,7 +591,7 @@ fun ControlBarEditorSheet(
                                     ) {
                                         Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.st_CtrlBar_MoveUp, stringResource(action.labelRes)), modifier = Modifier.size(18.dp))
                                     }
-                                    IconButton(
+                                    ExpressiveIconButton(
                                         onClick = {
                                             if (index < activeActions.lastIndex) {
                                                 val next = sanitizedIds.toMutableList()
@@ -599,7 +604,7 @@ fun ControlBarEditorSheet(
                                     ) {
                                         Icon(Icons.Rounded.ArrowDownward, stringResource(R.string.st_CtrlBar_MoveDown, stringResource(action.labelRes)), modifier = Modifier.size(18.dp))
                                     }
-                                    IconButton(
+                                    ExpressiveIconButton(
                                         onClick = {
                                             if (activeActions.size > 1) {
                                                 onUpdateIds(sanitizedIds.filterNot { it == action.id })
@@ -614,7 +619,7 @@ fun ControlBarEditorSheet(
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                         if (index < activeActions.lastIndex) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                            ExpressiveDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
                         }
                     }
                 }
@@ -627,17 +632,17 @@ fun ControlBarEditorSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isFull) cs.error else cs.onSurfaceVariant,
                 )
-                Surface(
+                ExpressiveSurface(
                     shape = DashShape.Tile,
                     color = cs.surfaceContainer,
                 ) {
                     Column {
                         availableExtras.forEachIndexed { idx, action ->
-                            ListItem(
+                            ExpressiveListItem(
                                 headlineContent = { Text(stringResource(action.labelRes)) },
                                 leadingContent = { Icon(action.icon, null, tint = cs.onSurfaceVariant) },
                                 trailingContent = {
-                                    IconButton(
+                                    ExpressiveIconButton(
                                         onClick = {
                                             if (!isFull) {
                                                 onUpdateIds(sanitizedIds + action.id)
@@ -654,7 +659,7 @@ fun ControlBarEditorSheet(
                                 },
                             )
                             if (idx < availableExtras.lastIndex) {
-                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                                ExpressiveDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
                             }
                         }
                     }

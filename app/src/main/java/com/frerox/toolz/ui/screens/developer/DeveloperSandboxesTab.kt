@@ -46,6 +46,8 @@ import com.frerox.toolz.ui.screens.developer.components.DevInlineNotice
 import com.frerox.toolz.ui.screens.developer.components.DevSectionTitle
 import com.frerox.toolz.ui.screens.developer.components.SpoofGroupHeader
 import com.frerox.toolz.ui.screens.developer.components.SpoofToolTile
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
 
 @Composable
 fun DeveloperSandboxesTab(
@@ -95,7 +97,7 @@ fun DeveloperSandboxesTab(
         }
 
         item(key = "search") {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -108,7 +110,7 @@ fun DeveloperSandboxesTab(
                 },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
-                        IconButton(onClick = { query = "" }) {
+                        ExpressiveIconButton(onClick = { query = "" }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Clear search",

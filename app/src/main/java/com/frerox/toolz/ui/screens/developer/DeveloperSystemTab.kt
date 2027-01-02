@@ -82,6 +82,7 @@ import com.frerox.toolz.ui.screens.developer.components.DevToggleRow
 import com.frerox.toolz.util.SdkCompatibility
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveDivider
 
 @Composable
 fun DeveloperSystemTab(
@@ -246,7 +247,7 @@ fun DeveloperSystemTab(
                     supporting = "Apply the current sandbox selection to every screen now.",
                     onClick = onRestart,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 // No "preview onboarding" row: the nav host immediately
                 // bounces a completed onboarding route back to Dashboard,
                 // so that action could never show the flow. Reset + Restart
@@ -571,14 +572,14 @@ fun DeveloperSystemTab(
                     supporting = "Animation scale, USB debugging and system logs",
                     onClick = onOpenSystemDeveloperOptions,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 DevActionRow(
                     icon = Icons.Rounded.Notifications,
                     title = "App notification settings",
                     supporting = "Permission and channel controls for Toolz",
                     onClick = onOpenNotificationSettings,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 DevActionRow(
                     icon = Icons.Rounded.Forum,
                     title = "Toolz Discord",
@@ -601,14 +602,14 @@ fun DeveloperSystemTab(
                     onClick = onClearDatabase,
                     enabled = !tableState.loading,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.22f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.22f))
                 DevActionRow(
                     icon = Icons.Rounded.Restore,
                     title = "Reset fixture values",
                     supporting = "Restore default sandbox values. The current selection is kept.",
                     onClick = onResetFixtures,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.22f))
+                ExpressiveDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.22f))
                 DevActionRow(
                     icon = Icons.Rounded.Warning,
                     title = "Reset Developer Mode",

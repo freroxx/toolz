@@ -51,6 +51,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 object DevSpacing {
     val card = 16.dp
@@ -112,7 +114,7 @@ fun DevCard(
             )
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             color = containerColor,
@@ -149,7 +151,7 @@ fun DevDangerCard(
             )
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
@@ -172,7 +174,7 @@ fun DevPill(
     containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = containerColor,
@@ -338,7 +340,7 @@ fun DevLeadIcon(
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.size(40.dp),
         shape = RoundedCornerShape(12.dp),
         color = if (enabled) containerColor else containerColor.copy(alpha = 0.4f),
@@ -370,7 +372,7 @@ fun DevEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -411,7 +413,7 @@ fun DevInlineNotice(
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     action: (@Composable () -> Unit)? = null,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = containerColor,
@@ -440,7 +442,7 @@ fun DevStatTile(
     modifier: Modifier = Modifier,
     supporting: String? = null,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
@@ -484,7 +486,7 @@ fun DevMonoBox(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
@@ -566,7 +568,7 @@ fun ActiveToolChip(
     modifier: Modifier = Modifier,
     onOpen: (() -> Unit)? = null,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = { onOpen?.invoke() },
         enabled = onOpen != null,
         modifier = modifier,
@@ -584,7 +586,7 @@ fun ActiveToolChip(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
             )
-            IconButton(onClick = onRemove) {
+            ExpressiveIconButton(onClick = onRemove) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Turn off $title sandbox",

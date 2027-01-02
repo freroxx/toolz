@@ -219,7 +219,7 @@ fun RulerScreen(
                     else -> stringResource(R.string.st_RulerScreen_g7h8)
                 },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             haptic.click()
                             onBack()
@@ -484,7 +484,7 @@ fun RulerScreen(
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     StaggeredEntrance(index = 0) {
-                        Surface(
+                        ExpressiveSurface(
                             color = colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
                             shape = BouncyShape,
                             border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.15f))
@@ -758,7 +758,7 @@ private fun MeasurementReadout(
         UnitMode.FT -> String.format(Locale.ROOT, "%.3f", inches / 12f) to "ft"
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier
             .padding(24.dp)
             .shadow(
@@ -823,7 +823,7 @@ private fun MeasurementReadout(
             Spacer(Modifier.height(28.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalIconButton(
+                ToolzTonalExpressiveIconButton(
                     onClick = onCopy,
                     shape = MediumExpressiveShape,
                     modifier = Modifier.size(56.dp),
@@ -843,7 +843,7 @@ private fun MeasurementReadout(
                     Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.st_RulerScreen_y5z6))
                 }
 
-                FilledTonalIconButton(
+                ToolzTonalExpressiveIconButton(
                     onClick = onDismiss,
                     shape = MediumExpressiveShape,
                     modifier = Modifier.size(56.dp),
@@ -863,7 +863,7 @@ private fun HistoryCarousel(
     history: List<Measurement>,
     onClear: () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
         shape = LargeExpressiveShape,
         modifier = Modifier
@@ -882,7 +882,7 @@ private fun HistoryCarousel(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
+                ExpressiveIconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f))
                 }
             }
@@ -892,7 +892,7 @@ private fun HistoryCarousel(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(history.reversed()) { item ->
-                    Surface(
+                    ExpressiveSurface(
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         shape = MediumExpressiveShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f))

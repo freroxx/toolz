@@ -94,6 +94,9 @@ import com.frerox.toolz.ui.components.ToolzTonalExpressiveButton
 import com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator
 import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveIconButton
 
 // ── Platform selector ───────────────────────────────────────────────────────
 
@@ -266,7 +269,7 @@ fun QualityOptionRow(
         animationSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
         label = "qualityContainer",
     )
-    Surface(
+    ExpressiveSurface(
         onClick = {
             haptic.tick()
             onSelect()
@@ -293,7 +296,7 @@ fun QualityOptionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(11.dp),
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
@@ -380,7 +383,7 @@ fun StateMessageCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            Surface(shape = RoundedCornerShape(14.dp), color = contentColor.copy(alpha = 0.12f)) {
+            ExpressiveSurface(shape = RoundedCornerShape(14.dp), color = contentColor.copy(alpha = 0.12f)) {
                 Icon(icon, null, modifier = Modifier.padding(9.dp).size(20.dp))
             }
             Column(
@@ -702,7 +705,7 @@ fun EmptyStateHero(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = MediumExpressiveShape,
             color = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -824,7 +827,7 @@ fun MediaDownloadRow(
                         Icon(Icons.Rounded.Close, stringResource(R.string.st_MediaDownloader_Cancel))
                     }
                 } else if (openable) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -892,7 +895,7 @@ private fun DownloadThumb(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -950,7 +953,7 @@ private fun DownloadThumb(
                 else -> RemoteThumbOrIcon(null, isAudio, isImage)
             }
             if (showPlayBadge) {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = Color.Black.copy(alpha = 0.62f),
                     modifier = Modifier
@@ -1149,7 +1152,7 @@ fun HistoryCard(
                 modifier = Modifier.weight(1f),
             )
             if (activeCount > 0) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                 ) {
@@ -1162,7 +1165,7 @@ fun HistoryCard(
                     )
                 }
             }
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
@@ -1204,7 +1207,7 @@ fun HistorySheet(
     onDeleteHistoryEntry: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
@@ -1320,7 +1323,7 @@ private fun HistoryLinkRow(
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    Surface(
+    ExpressiveSurface(
         onClick = {
             haptic.click()
             onClick(entry)
@@ -1335,7 +1338,7 @@ private fun HistoryLinkRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.size(48.dp),
@@ -1381,7 +1384,7 @@ private fun HistoryLinkRow(
                 )
             }
             if (onDelete != null) {
-                androidx.compose.material3.IconButton(
+                ExpressiveIconButton(
                     onClick = {
                         haptic.tick()
                         onDelete(entry.url)

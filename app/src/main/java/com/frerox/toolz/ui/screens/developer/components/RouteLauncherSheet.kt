@@ -48,6 +48,9 @@ import com.frerox.toolz.ui.screens.developer.devRoutes
 import com.frerox.toolz.ui.screens.developer.filterDevRoutes
 import kotlinx.coroutines.delay
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,7 +79,7 @@ fun RouteLauncherSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -100,7 +103,7 @@ fun RouteLauncherSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier
@@ -113,7 +116,7 @@ fun RouteLauncherSheet(
                 },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
-                        IconButton(onClick = { query = "" }) {
+                        ExpressiveIconButton(onClick = { query = "" }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                         }
                     }

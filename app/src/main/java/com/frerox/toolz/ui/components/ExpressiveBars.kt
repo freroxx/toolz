@@ -76,6 +76,12 @@ fun ExpressiveTopAppBar(
     val collapsedFraction = scrollBehavior?.state?.collapsedFraction?.coerceIn(0f, 1f) ?: 0f
     val overlappedFraction = scrollBehavior?.state?.overlappedFraction?.coerceIn(0f, 1f) ?: 0f
     val scrollIntensity = maxOf(collapsedFraction, overlappedFraction)
+    val smoothScrollAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = (0.42f * scrollIntensity).coerceIn(0f, 0.42f),
+        animationSpec = if (performanceMode) androidx.compose.animation.core.snap()
+        else androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+        label = "topAppBarDividerAlpha",
+    )
 
     if (largeFlexible) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -89,14 +95,14 @@ fun ExpressiveTopAppBar(
                 colors = colors,
                 scrollBehavior = scrollBehavior,
             )
-            if (scrollIntensity > 0.02f) {
+            if (smoothScrollAlpha > 0.01f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(0.5.dp)
                         .background(
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f * scrollIntensity),
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = smoothScrollAlpha),
                         ),
                 )
             }
@@ -150,14 +156,14 @@ fun ExpressiveTopAppBar(
                 scrollBehavior = scrollBehavior,
             )
         }
-        if (scrollIntensity > 0.02f) {
+        if (smoothScrollAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(0.5.dp)
                     .background(
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f * scrollIntensity),
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = smoothScrollAlpha),
                     ),
             )
         }

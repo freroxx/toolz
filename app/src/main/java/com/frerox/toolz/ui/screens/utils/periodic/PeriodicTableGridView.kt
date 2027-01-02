@@ -130,6 +130,8 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun resolveTileColors(
@@ -284,7 +286,7 @@ fun PeriodicTableGridView(
                         minHeight = 40.dp,
                         onClick = { overlayMenuOpen = true },
                     )
-                    DropdownMenu(
+                    ExpressiveDropdownMenu(
                         expanded = overlayMenuOpen,
                         onDismissRequest = { overlayMenuOpen = false },
                         shape = RoundedCornerShape(22.dp),
@@ -331,7 +333,7 @@ fun PeriodicTableGridView(
 
             if (matchingAtomicNumbers.size < elements.size) {
                 item(key = "tbl_match_count") {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
@@ -815,7 +817,7 @@ fun PeriodicTableGridView(
                         )
                     } else Modifier,
                 )
-            Surface(
+            ExpressiveSurface(
                 shape = pillShape,
                 color = if (useGlassPill) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = if (useGlassPill) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
@@ -844,7 +846,7 @@ fun PeriodicTableGridView(
                         animationSpec = if (noMotion) tween(0) else PeriodicMotion.bouncySpatialSpring(),
                         label = "fitPillCorner",
                     )
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(fitCorner),
                         color = fitBg,
                         modifier = Modifier
@@ -891,7 +893,7 @@ private fun ZoomPillButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = Color.Transparent,
         modifier = Modifier
@@ -988,7 +990,7 @@ private fun PeriodicGridCell(
             contentDescription = tileDesc
         }
 
-    Surface(
+    ExpressiveSurface(
         modifier = tileModifier,
         shape = shape,
         color = Color.Transparent,
@@ -1101,7 +1103,7 @@ private fun SeriesSlotCell(
     val slotDesc = stringResource(R.string.ps_series_slot_desc_fmt, label, sublabel)
     val liquidGlass = LocalLiquidGlassEnabled.current
     val slotShape = RoundedCornerShape(12.dp)
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .size(width = width, height = height)
             .clip(slotShape)

@@ -153,6 +153,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import android.provider.Settings as AndroidSettings
+import com.frerox.toolz.ui.components.ExpressiveAssistChip
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveListItem
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // Gauge geometry: a 270° arc opening at the bottom, with the scale ends sitting on the lower corners.
 private const val GAUGE_START_ANGLE = 135f
@@ -215,7 +220,7 @@ fun SpeedometerScreen(
                     title = stringResource(R.string.speedometer_title),
                     subtitle = stringResource(R.string.speedometer_subtitle),
                     navigationIcon = {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 vibration?.vibrateClick()
                                 onBack()
@@ -233,7 +238,7 @@ fun SpeedometerScreen(
                     },
                     actions = {
                         if (granted) {
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = {
                                     vibration?.vibrateClick()
                                     viewModel.toggleHudMode()
@@ -587,7 +592,7 @@ private fun SpeedGauge(
                 maxLines = 1,
                 softWrap = false,
             )
-            AssistChip(
+            ExpressiveAssistChip(
                 onClick = onUnitClick,
                 label = { Text(unitLabel) },
                 leadingIcon = {
@@ -683,7 +688,7 @@ private fun StatusPill(
     val animatedContainer by animateColorAsState(container, label = "pillContainer")
     val animatedContent by animateColorAsState(content, label = "pillContent")
 
-    Surface(color = animatedContainer, contentColor = animatedContent, shape = CircleShape) {
+    ExpressiveSurface(color = animatedContainer, contentColor = animatedContent, shape = CircleShape) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -697,7 +702,7 @@ private fun StatusPill(
 
 @Composable
 private fun LocationOffBanner(onOpenSettings: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.errorContainer,
@@ -724,7 +729,7 @@ private fun IndoorUnavailableBanner(
     hasStepSensor: Boolean,
     onGrantActivity: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -760,7 +765,7 @@ private fun IndoorUnavailableBanner(
 
 @Composable
 private fun TrendCard(history: List<Float>) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -934,7 +939,7 @@ private fun StatTile(
     iconRotation: Float = 0f,
     valueStyle: TextStyle = MaterialTheme.typography.headlineSmall,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.fillMaxHeight(),
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1048,7 +1053,7 @@ private fun HudScreen(
             .background(Color.Black),
     ) {
         // The close button stays un-mirrored so it's always usable.
-        IconButton(
+        ExpressiveIconButton(
             onClick = onExit,
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -1168,7 +1173,7 @@ private fun PermissionView(onGrant: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -1225,7 +1230,7 @@ private fun SettingsSheet(
     onStride: (Int) -> Unit,
     onHudMirror: (HudMirror) -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -1365,7 +1370,7 @@ private fun SettingsSwitch(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val supporting: (@Composable () -> Unit)? = description?.let { text -> { Text(text) } }
-    ListItem(
+    ExpressiveListItem(
         headlineContent = { Text(title) },
         supportingContent = supporting,
         trailingContent = {

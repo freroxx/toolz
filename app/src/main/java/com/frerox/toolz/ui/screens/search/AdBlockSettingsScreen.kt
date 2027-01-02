@@ -38,6 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.frerox.toolz.ui.components.ExpressiveFilterChip
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,7 +59,7 @@ fun AdBlockSettingsScreen(
                 title = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_title), fontWeight = FontWeight.Bold) },
                 titleHorizontalAlignment = Alignment.Start,
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
                     }
                 },
@@ -92,7 +95,7 @@ fun AdBlockSettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             
-                            Surface(
+                            ExpressiveSurface(
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                                 contentColor = MaterialTheme.colorScheme.primary,
                                 shape = RoundedCornerShape(6.dp),
@@ -109,7 +112,7 @@ fun AdBlockSettingsScreen(
                             Spacer(Modifier.weight(1f))
                             
                             if (uiState.importedDomainCount > 0) {
-                                Surface(
+                                ExpressiveSurface(
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
@@ -154,7 +157,7 @@ fun AdBlockSettingsScreen(
                                     else -> ""
                                 }
                                 
-                                Surface(
+                                ExpressiveSurface(
                                     onClick = { viewModel.toggleImportedList(id) },
                                     shape = RoundedCornerShape(16.dp),
                                     color = if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -267,7 +270,7 @@ fun AdBlockSettingsScreen(
                                 NextDnsHealth.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant to stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_checking)
                             }
                             
-                            Surface(
+                            ExpressiveSurface(
                                 color = color.copy(alpha = 0.15f),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, color.copy(alpha = 0.4f))
@@ -303,7 +306,7 @@ fun AdBlockSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = uiState.nextDnsId,
                                 onValueChange = viewModel::setNextDnsId,
                                 label = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_nextdns_id_label)) },
@@ -313,7 +316,7 @@ fun AdBlockSettingsScreen(
                                 singleLine = true
                             )
                             
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { viewModel.applyNextDnsConfig() },
                                 colors = IconButtonDefaults.filledIconButtonColors(
                                     containerColor = if (uiState.isNextDnsEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
@@ -325,7 +328,7 @@ fun AdBlockSettingsScreen(
                             }
                         }
 
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = uiState.nextDnsUrl,
                             onValueChange = viewModel::setNextDnsUrl,
                             label = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_doh_label)) },
@@ -343,7 +346,7 @@ fun AdBlockSettingsScreen(
                 SettingsSection(title = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_custom_block), icon = Icons.Rounded.Block) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = newBlockedDomain,
                                 onValueChange = { newBlockedDomain = it },
                                 placeholder = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_allow_hint)) },
@@ -351,7 +354,7 @@ fun AdBlockSettingsScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 singleLine = true
                             )
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { viewModel.addBlockedDomain(newBlockedDomain); newBlockedDomain = "" },
                                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                             ) {
@@ -376,7 +379,7 @@ fun AdBlockSettingsScreen(
                 SettingsSection(title = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_allowlist), icon = Icons.Rounded.CheckCircle) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = newAllowedDomain,
                                 onValueChange = { newAllowedDomain = it },
                                 placeholder = { Text(stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_adblock_trusted_hint)) },
@@ -384,7 +387,7 @@ fun AdBlockSettingsScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 singleLine = true
                             )
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { viewModel.addAllowedDomain(newAllowedDomain); newAllowedDomain = "" },
                                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                             ) {
@@ -421,7 +424,7 @@ private fun SettingsSection(
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             trailing?.invoke()
         }
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
@@ -435,7 +438,7 @@ private fun SettingsSection(
 
 @Composable
 private fun DomainChip(domain: String, onRemove: () -> Unit, color: Color) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(12.dp),
         color = color.copy(alpha = 0.7f),
     ) {
@@ -445,7 +448,7 @@ private fun DomainChip(domain: String, onRemove: () -> Unit, color: Color) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(domain, style = MaterialTheme.typography.labelLarge)
-            IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
+            ExpressiveIconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
                 Icon(Icons.Rounded.Close, null, modifier = Modifier.size(14.dp))
             }
         }

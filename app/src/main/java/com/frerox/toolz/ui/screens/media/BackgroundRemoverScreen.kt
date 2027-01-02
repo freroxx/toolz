@@ -96,6 +96,8 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.SquircleShape
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Background Remover — M3 Expressive, 2026 revamp.
@@ -352,7 +354,7 @@ fun BackgroundRemoverScreen(
 
     if (isHubOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-        ModalBottomSheet(
+        ExpressiveModalBottomSheet(
             onDismissRequest = { isHubOpen = false },
             sheetState = sheetState,
             shape = SquircleShape,
@@ -420,7 +422,7 @@ private fun HeroPane(
         ).value
     }
 
-    Surface(
+    ExpressiveSurface(
         onClick = if (hasModel) onPick else onBrowseModels,
         shape = SquircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -432,7 +434,7 @@ private fun HeroPane(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.padding(horizontal = 32.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = SquircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
@@ -626,7 +628,7 @@ private fun EditorPane(
                     Modifier.fillMaxSize().padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = SquircleShape,
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.96f),
                     ) {

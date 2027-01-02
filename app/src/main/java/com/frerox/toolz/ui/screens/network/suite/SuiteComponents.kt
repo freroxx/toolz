@@ -96,6 +96,7 @@ import com.frerox.toolz.data.network.ProcessNetworkUsage
 import com.frerox.toolz.ui.components.ExpressiveCard
 import kotlinx.parcelize.Parcelize
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Salvaged + unified building blocks from the retired NetworkPowerSuiteScreen.
@@ -151,7 +152,7 @@ internal fun GlassCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(46.dp),
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
@@ -177,7 +178,7 @@ internal fun GlassCard(
 
 @Composable
 internal fun StatusBadge(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
@@ -236,7 +237,7 @@ internal fun ProtectedActionButton(
 
 @Composable
 internal fun LockHint(text: String) {
-    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)) {
+    ExpressiveSurface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -265,7 +266,7 @@ internal fun RunningStatePill(label: String, running: Boolean) {
         start = Offset.Zero,
         end = Offset(300f * shimmer, 120f)
     )
-    Surface(shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
+    ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
         Row(
             modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(brush).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -308,7 +309,7 @@ internal fun LatencyChart(samples: List<PingSample>, modifier: Modifier = Modifi
 
 @Composable
 internal fun TrafficRow(process: ProcessNetworkUsage) {
-    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)) {
+    ExpressiveSurface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(process.name, fontWeight = FontWeight.Bold)
@@ -331,7 +332,7 @@ internal fun NetworkMap(uiState: NetworkPowerUiState) {
     val pulseOffset by infiniteTransition.animateFloat(0f, 1f, infiniteRepeatable(tween(2500, easing = LinearEasing)), label = "pulse")
     val pulseScale by infiniteTransition.animateFloat(1f, 1.06f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulseScale")
     if (nodes.isEmpty()) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Rounded.Hub, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Text("Start a device scan to paint the local node graph.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -393,7 +394,7 @@ internal fun NetworkMap(uiState: NetworkPowerUiState) {
                         ).width(56.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Surface(shape = RoundedCornerShape(50), color = if (node.isPrimary) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 1.dp) {
+                        ExpressiveSurface(shape = RoundedCornerShape(50), color = if (node.isPrimary) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 1.dp) {
                             Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(
                                     when {
@@ -415,7 +416,7 @@ internal fun NetworkMap(uiState: NetworkPowerUiState) {
                 }
             }
             // Zoom hint
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.align(Alignment.BottomEnd)) {
+            ExpressiveSurface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.align(Alignment.BottomEnd)) {
                 Text("${(zoomScale*100).toInt()}%", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -444,7 +445,7 @@ internal fun ShizukuAccessDialog(
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = {
-            Surface(shape = CircleShape, color = if (isServiceReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(56.dp)) {
+            ExpressiveSurface(shape = CircleShape, color = if (isServiceReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(56.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         if (isServiceReady) Icons.Rounded.VerifiedUser else Icons.Rounded.Lock,
@@ -459,10 +460,10 @@ internal fun ShizukuAccessDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(prompt.supportingText, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                Surface(shape = RoundedCornerShape(50), color = if (isServiceReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer) {
+                ExpressiveSurface(shape = RoundedCornerShape(50), color = if (isServiceReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer) {
                     Text(status, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = if (isServiceReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer)
                 }
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+                ExpressiveSurface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         "1. Start or pair Shizuku in its app\n2. Grant the permission prompt\n3. Tap Verify and retry",
                         modifier = Modifier.padding(14.dp),

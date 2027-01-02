@@ -177,7 +177,7 @@ fun FlipCoinScreen(
                 title = stringResource(R.string.st_FlipCoinScreen_a1b2),
                 subtitle = stringResource(R.string.st_FlipCoinScreen_c3d4),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -191,7 +191,7 @@ fun FlipCoinScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             history = emptyList()
@@ -200,7 +200,7 @@ fun FlipCoinScreen(
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.st_FlipCoinScreen_g7h8))
                     }
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { 
                             vibrationManager?.vibrateClick()
                             showSettings = true
@@ -359,7 +359,7 @@ fun FlipCoinScreen(
                             .bouncyClick(enabled = !isFlipping) { flipCoin() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.fillMaxSize(),
                             shape = CircleShape,
                             color = Color.Transparent,
@@ -436,7 +436,7 @@ fun FlipCoinScreen(
                         },
                         label = "ResultAnim"
                     ) { text ->
-                        Surface(
+                        ExpressiveSurface(
                             color = if (isFlipping) Color.Transparent else (if (isHeads) Color(0xFFFFD700) else Color(0xFF9E9E9E)).copy(alpha = 0.15f),
                             shape = BouncyShape,
                             border = if (!isFlipping) BorderStroke(1.dp, (if (isHeads) Color(0xFFFFD700) else Color(0xFF9E9E9E)).copy(alpha = 0.3f)) else null
@@ -495,7 +495,7 @@ fun FlipCoinSettingsSheet(
         uri?.let { scope.launch { repository.setFlipCoinTailsImageUri(it.toString()) } }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -525,7 +525,7 @@ fun FlipCoinSettingsSheet(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Black
                 )
-                IconButton(onClick = onDismiss) {
+                ExpressiveIconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, null)
                 }
             }
@@ -608,7 +608,7 @@ fun CoinSidePicker(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
-                IconButton(
+                ExpressiveIconButton(
                     onClick = onDelete,
                     modifier = Modifier
                         .align(Alignment.TopEnd)

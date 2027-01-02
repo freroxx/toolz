@@ -148,6 +148,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 // Rings and progress speak in theme tokens only — the rest of the Whisper UI
 // never hardcodes an accent color, and neither do Daily Ups.
@@ -262,7 +266,7 @@ fun WhisperDailyUpsScreen(
             ExpressiveTopAppBar(
                 title = stringResource(R.string.st_Whisper_DailyUp_Title),
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    ExpressiveIconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = GroupCd.back())
                     }
                 },
@@ -270,7 +274,7 @@ fun WhisperDailyUpsScreen(
                     val quotaLeft = (WhisperDailyUpsConfig.DAILY_LIMIT - state.quotaUsed).coerceAtLeast(0)
                     // One fixed 48dp slot: swapping a spinner for the icon used to
                     // shave 4dp off the row and shift Add on every refresh.
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { viewModel.refresh() },
                         enabled = !state.loading,
                     ) {
@@ -283,7 +287,7 @@ fun WhisperDailyUpsScreen(
                             )
                         }
                     }
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = {
                             if (viewModel.acceptNavigation()) openComposer()
                         },
@@ -585,7 +589,7 @@ private fun YourDayCard(
                         )
                     }
                     if (isLive) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -602,7 +606,7 @@ private fun YourDayCard(
                             }
                         }
                     } else {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -802,7 +806,7 @@ private fun FriendStoryCard(
                     )
                 }
                 if (unseenCount >= 2) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -871,7 +875,7 @@ private fun FriendStoryCard(
 
 @Composable
 private fun DailyUpsEmptyState(modifier: Modifier = Modifier) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
@@ -1289,7 +1293,7 @@ private fun StoryViewerOverlay(
                             CloseFriendsChip()
                         }
                     }
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = closeWithHaptic,
                         modifier = Modifier.size(48.dp),
                     ) {
@@ -1320,7 +1324,7 @@ private fun StoryViewerOverlay(
                     if (c.isMine) {
                         val stats = receipts.ownStats[c.storyId]
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = { if (c.receiptsEnabled && stats != null) showViewersSheet = true },
                                 enabled = c.receiptsEnabled && stats != null,
                                 shape = CircleShape,
@@ -1388,7 +1392,7 @@ private fun StoryViewerOverlay(
                                     }
                                 }
                             }
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { pendingDeleteId = c.storyId },
                                 modifier = Modifier.align(Alignment.CenterEnd),
                             ) {
@@ -1431,7 +1435,7 @@ private fun StoryViewerOverlay(
                 .statusBarsPadding()
                 .padding(top = 76.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1608,7 +1612,7 @@ private fun ReactionPalette(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val emojiFontSize = with(LocalDensity.current) { 26.dp.toSp() }
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = Color.Black.copy(alpha = 0.54f),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
@@ -1683,7 +1687,7 @@ private fun StoryViewersSheet(
     val peopleIds = remember(stats) {
         (stats.viewerIds + stats.reactionsByUser.keys).distinct()
     }
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1714,7 +1718,7 @@ private fun StoryViewersSheet(
                     modifier = Modifier.weight(1f),
                 )
                 if (stats.reactions > 0) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1744,7 +1748,7 @@ private fun StoryViewersSheet(
                         val profile = profiles[uid]
                         val name = profile?.effectiveName?.takeIf { it.isNotBlank() } ?: someone
                         val emoji = stats.reactionsByUser[uid]
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth(),

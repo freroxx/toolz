@@ -217,7 +217,7 @@ fun SmartEncrypterScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onBack,
                         modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(0.5f))
                     ) {
@@ -227,14 +227,14 @@ fun SmartEncrypterScreen(
                 actions = {
                     AnimatedVisibility(visible = !uiState.isFileMode) {
                         Row {
-                            IconButton(onClick = viewModel::toggleLiveMode) {
+                            ExpressiveIconButton(onClick = viewModel::toggleLiveMode) {
                                 Icon(
                                     if (uiState.isLiveEnabled) Icons.Rounded.Bolt else Icons.Rounded.FlashOff,
                                     contentDescription = stringResource(R.string.st_SmartEncrypterScreen_g7h8),
                                     tint = if (uiState.isLiveEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = viewModel::toggleSecureMode) {
+                            ExpressiveIconButton(onClick = viewModel::toggleSecureMode) {
                                 Icon(
                                     if (uiState.isSecureMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                     contentDescription = stringResource(R.string.st_SmartEncrypterScreen_i9j0),
@@ -243,11 +243,11 @@ fun SmartEncrypterScreen(
                             }
                         }
                     }
-                    IconButton(onClick = { showHistory = true }) {
+                    ExpressiveIconButton(onClick = { showHistory = true }) {
                         Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.st_SmartEncrypterScreen_k1l2))
                     }
                     if (!uiState.isProcessingFile) {
-                        IconButton(onClick = { showClearConfirm = true }) {
+                        ExpressiveIconButton(onClick = { showClearConfirm = true }) {
                             Icon(Icons.Rounded.RestartAlt, contentDescription = stringResource(R.string.st_SmartEncrypterScreen_m3n4))
                         }
                     }
@@ -309,7 +309,7 @@ fun SmartEncrypterScreen(
                             icon = Icons.AutoMirrored.Rounded.TextSnippet
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = uiState.inputText,
                                     onValueChange = viewModel::onInputChanged,
                                     modifier = Modifier.fillMaxWidth().animateContentSize(),
@@ -320,7 +320,7 @@ fun SmartEncrypterScreen(
                                     minLines = 3,
                                     maxLines = 8,
                                     trailingIcon = {
-                                        IconButton(
+                                        ExpressiveIconButton(
                                             onClick = {
                                                 val text = clipboardManager.getText()?.text ?: ""
                                                 viewModel.onInputChanged(text)
@@ -420,7 +420,7 @@ fun SmartEncrypterScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             var showPassword by remember { mutableStateOf(false) }
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = uiState.password,
                                 onValueChange = viewModel::onPasswordChanged,
                                 modifier = Modifier.fillMaxWidth(),
@@ -431,7 +431,7 @@ fun SmartEncrypterScreen(
                                 singleLine = true,
                                 leadingIcon = { Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary) },
                                 trailingIcon = {
-                                    IconButton(onClick = { showPassword = !showPassword }) {
+                                    ExpressiveIconButton(onClick = { showPassword = !showPassword }) {
                                         Icon(
                                             if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                             contentDescription = if (showPassword) stringResource(R.string.st_SmartEncrypterScreen_i5j6) else stringResource(R.string.st_SmartEncrypterScreen_k7l8),
@@ -820,7 +820,7 @@ private fun LiveIndicator() {
 
 @Composable
 private fun FormatBadge(format: CryptoFormat) {
-    Surface(
+    ExpressiveSurface(
         color = MaterialTheme.colorScheme.secondaryContainer.copy(0.6f),
         shape = CircleShape,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(0.2f))
@@ -972,7 +972,7 @@ private fun FileModePanel(
                                     Text(uiState.selectedFileName ?: "Unknown File", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     Text("Size: ${viewModel.formatFileSize(uiState.selectedFileSize)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = onClear) {
+                                ExpressiveIconButton(onClick = onClear) {
                                     Icon(Icons.Rounded.Close, null, tint = MaterialTheme.colorScheme.error)
                                 }
                             }
@@ -999,7 +999,7 @@ private fun FileModePanel(
                             }
                             
                             AnimatedVisibility(visible = isRenamerEnabled) {
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = customFileName,
                                     onValueChange = onCustomNameChange,
                                     modifier = Modifier.fillMaxWidth(),
@@ -1078,7 +1078,7 @@ private fun PermissionBottomSheet(
     onDismiss: () -> Unit,
     onGrant: () -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -1146,7 +1146,7 @@ private fun EncFilePickerBottomSheet(
     onAdvancedPicker: () -> Unit,
     formatFileSize: (Long) -> String
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = { BottomSheetDefaults.DragHandle() },
         containerColor = MaterialTheme.colorScheme.surface
@@ -1185,7 +1185,7 @@ private fun EncFilePickerBottomSheet(
                     ) {
                         items(uiState.foundEncFiles) { file ->
                             val date = SimpleDateFormat("MMM d, yyyy HH:mm").format(Date(file.lastModified()))
-                            ListItem(
+                            ExpressiveListItem(
                                 headlineContent = { Text(file.name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                                 supportingContent = { Text("${formatFileSize(file.length())} • $date") },
                                 leadingContent = {
@@ -1229,7 +1229,7 @@ private fun FileOperationBottomSheet(
     onSelect: (CryptoOperation) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -1350,7 +1350,7 @@ fun CryptoPanel(
     icon: ImageVector,
     content: @Composable () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         color = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
         shape = RoundedCornerShape(28.dp),
         modifier = Modifier.fillMaxWidth(),
@@ -1364,7 +1364,7 @@ fun CryptoPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     color = MaterialTheme.colorScheme.primary.copy(0.1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -1510,7 +1510,7 @@ fun ResultPanel(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
+                    ExpressiveSurface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
                         Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(6.dp).size(14.dp))
                     }
                     Text("Result", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -1535,7 +1535,7 @@ fun ResultPanel(
                 }
             }
 
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
                 shape = RoundedCornerShape(20.dp),
@@ -1575,7 +1575,7 @@ fun ResultPanel(
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit
                         )
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
                             color = MaterialTheme.colorScheme.primary,
                             shape = CircleShape,
@@ -1629,7 +1629,7 @@ fun ResultPanel(
 @Composable
 private fun AutoClearBadge(secondsRemaining: Int) {
     val progress = (secondsRemaining / 30f).coerceIn(0f, 1f)
-    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = CircleShape) {
+    ExpressiveSurface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = CircleShape) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1680,7 +1680,7 @@ fun HistoryBottomSheet(
     onClear: () -> Unit,
     onSelect: (CryptoHistoryEntry) -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = { BottomSheetDefaults.DragHandle() },
         containerColor = MaterialTheme.colorScheme.surface
@@ -1738,7 +1738,7 @@ fun HistoryItem(
     var showMenu by remember { mutableStateOf(false) }
 
     Box {
-        Surface(
+        ExpressiveSurface(
             onClick = onClick,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
             shape = RoundedCornerShape(20.dp),
@@ -1751,7 +1751,7 @@ fun HistoryItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape, modifier = Modifier.size(40.dp)) {
+                ExpressiveSurface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape, modifier = Modifier.size(40.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             when (entry.type) {
@@ -1770,7 +1770,7 @@ fun HistoryItem(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(entry.algorithm, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        Surface(color = MaterialTheme.colorScheme.secondary.copy(0.1f), shape = CircleShape) {
+                        ExpressiveSurface(color = MaterialTheme.colorScheme.secondary.copy(0.1f), shape = CircleShape) {
                             Text(
                                 entry.type,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1784,13 +1784,13 @@ fun HistoryItem(
                     Text(time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                 }
 
-                IconButton(onClick = onDelete) {
+                ExpressiveIconButton(onClick = onDelete) {
                     Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
 
-        DropdownMenu(
+        ExpressiveDropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
             offset = DpOffset(x = 100.dp, y = 0.dp),
@@ -1848,16 +1848,16 @@ fun FullScreenQrDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        ExpressiveSurface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null) }
+                    ExpressiveIconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null) }
                     Text("QR customizer", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge)
-                    IconButton(onClick = { qrCode?.let { saveAndShareQr(context, it) } }) {
+                    ExpressiveIconButton(onClick = { qrCode?.let { saveAndShareQr(context, it) } }) {
                         Icon(Icons.Rounded.Share, null)
                     }
                 }
@@ -1957,7 +1957,7 @@ fun FullScreenQrDialog(
                             }
 
                             var hexInput by remember { mutableStateOf(String.format("#%06X", (0xFFFFFF and foreColor))) }
-                            OutlinedTextField(
+                            ExpressiveOutlinedTextField(
                                 value = hexInput,
                                 onValueChange = {
                                     hexInput = it
@@ -1994,7 +1994,7 @@ fun FullScreenQrDialog(
 
                             AnimatedVisibility(visible = isNoteEnabled) {
                                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    OutlinedTextField(
+                                    ExpressiveOutlinedTextField(
                                         value = noteText,
                                         onValueChange = { onUpdateCustomization(foreColor, backColor, dotStyle, it, noteSize, notePosition, isNoteEnabled) },
                                         modifier = Modifier.fillMaxWidth(),

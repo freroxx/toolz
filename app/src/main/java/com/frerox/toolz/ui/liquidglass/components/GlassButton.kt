@@ -84,8 +84,11 @@ fun GlassScope.GlassButton(
         label = "glassButtonSquish",
     )
 
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val resolvedRestCorner = when (shape) {
-        is CornerBasedShape -> cornerRadius
+        is CornerBasedShape -> with(density) {
+            shape.topStart.toPx(androidx.compose.ui.geometry.Size(1000f, 1000f), density).toDp().coerceIn(4.dp, 28.dp)
+        }
         else -> cornerRadius
     }
     val scale = if (noMotion) 1f else PressShape.scale(press.value)

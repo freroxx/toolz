@@ -18,8 +18,15 @@
 package com.frerox.toolz.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -32,6 +39,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -41,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
 import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
+import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.ToolzTheme
 
@@ -67,8 +77,30 @@ fun ExpressiveCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val performanceMode = LocalPerformanceMode.current
+    val reducedMotion = rememberReducedMotionEnabled()
+    val noMotion = performanceMode || reducedMotion
     val liquidGlassEnabled = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
     val backdrop = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop.current
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val animatedContainerColor by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "expressiveCardContainer",
+    )
+    val animatedContentColor by animateColorAsState(
+        targetValue = contentColor,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "expressiveCardContent",
+    )
+    val baseRim = if (compactGlass) 0.30f else 0.40f
+    val rimStrength by animateFloatAsState(
+        targetValue = if (isPressed && enabled && !noMotion) (baseRim + 0.16f).coerceAtMost(0.68f) else baseRim,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMedium),
+        label = "expressiveCardRim",
+    )
+
     // Scrolling cards use real in-place AGSL MaterialGlass (refraction, bevel,
     // aberration, Fresnel rim) in exact Compose z-order and clipping.
     // Explicitly pinned overlays can pass floatingGlass = true for GlassScope.
@@ -77,12 +109,13 @@ fun ExpressiveCard(
     val clickModifier = if (enabled) {
         Modifier.bouncyClick(
             enabled = enabled,
+            interactionSource = interactionSource,
             onClick = onClick,
             onLongClick = onLongClick
         )
     } else Modifier
     val glassContent: @Composable ColumnScope.() -> Unit = {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
+        CompositionLocalProvider(LocalContentColor provides animatedContentColor) {
             content()
         }
     }
@@ -94,13 +127,13 @@ fun ExpressiveCard(
                 .then(clickModifier)
                 .then(if (border != null) Modifier.border(border, shape) else Modifier),
             shape = shape,
-            tint = containerColor.copy(alpha = 0.56f),
+            tint = animatedContainerColor.copy(alpha = 0.56f),
             floating = true,
             content = glassContent
         )
     } else if (useInlineGlass) {
         val cardTint = glassSurfaceTint(
-            containerColor = containerColor,
+            containerColor = animatedContainerColor,
             minAlpha = if (compactGlass) 0.40f else 0.44f,
             maxAlpha = 0.76f,
             multiplier = if (compactGlass) 1.35f else 1.55f,
@@ -111,7 +144,7 @@ fun ExpressiveCard(
                 .materialGlassSurface(
                     shape = shape,
                     tint = cardTint,
-                    rimStrength = if (compactGlass) 0.30f else 0.40f,
+                    rimStrength = rimStrength,
                     bevelScale = if (compactGlass) 0.70f else 0.85f,
                     fallbackBackingColor = MaterialTheme.colorScheme.surface,
                     fastMode = compactGlass,
@@ -127,8 +160,8 @@ fun ExpressiveCard(
         Surface(
             modifier = modifier.then(clickModifier),
             shape = shape,
-            color = containerColor,
-            contentColor = contentColor,
+            color = animatedContainerColor,
+            contentColor = animatedContentColor,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             border = border

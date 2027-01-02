@@ -198,6 +198,12 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // ── Design tokens (shared with Clipboard) ───────────────────────────────────
 
@@ -386,7 +392,7 @@ fun NotificationVaultScreen(
                 titleHorizontalAlignment = Alignment.Start,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             haptic.tick()
                             when {
@@ -438,7 +444,7 @@ fun NotificationVaultScreen(
                     if (state.isSelectionMode) {
                         val allSelected = state.visibleEntries.isNotEmpty() &&
                             state.selection.size == state.visibleEntries.size
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 haptic.click()
                                 if (allSelected) viewModel.clearSelection() else viewModel.selectAllVisible()
@@ -463,7 +469,7 @@ fun NotificationVaultScreen(
                                     }
                                 },
                             ) {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = {
                                         haptic.click()
                                         viewModel.setShowTrash(true)
@@ -477,10 +483,10 @@ fun NotificationVaultScreen(
                             }
                         }
                         Box {
-                            IconButton(onClick = { haptic.click(); showOverflow = true }) {
+                            ExpressiveIconButton(onClick = { haptic.click(); showOverflow = true }) {
                                 Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
                             }
-                            DropdownMenu(
+                            ExpressiveDropdownMenu(
                                 expanded = showOverflow,
                                 onDismissRequest = { showOverflow = false },
                             ) {
@@ -559,7 +565,7 @@ fun NotificationVaultScreen(
                                         viewModel.exportHistory {}
                                     },
                                 )
-                                HorizontalDivider()
+                                ExpressiveDivider()
                                 if (state.showTrash) {
                                     DropdownMenuItem(
                                         text = { Text("Empty trash") },
@@ -1068,7 +1074,7 @@ private fun NoticeCard(
     onSecondary: (() -> Unit)? = null,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = ScreenGutter, vertical = 6.dp),
@@ -1147,7 +1153,7 @@ private fun SearchOnlyBar(
                     enter = fadeIn(effectsSpring()) + scaleIn(playfulSpring(), initialScale = 0.6f),
                     exit = fadeOut(effectsSpring()) + scaleOut(effectsSpring(), targetScale = 0.6f),
                 ) {
-                    IconButton(onClick = { onQueryChange("") }) {
+                    ExpressiveIconButton(onClick = { onQueryChange("") }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                     }
                 }
@@ -1196,7 +1202,7 @@ private fun SearchAndFilters(
                     enter = fadeIn(effectsSpring()) + scaleIn(playfulSpring(), initialScale = 0.6f),
                     exit = fadeOut(effectsSpring()) + scaleOut(effectsSpring(), targetScale = 0.6f),
                 ) {
-                    IconButton(onClick = { onQueryChange("") }) {
+                    ExpressiveIconButton(onClick = { onQueryChange("") }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                     }
                 }
@@ -1264,7 +1270,7 @@ private fun SelectionActionBar(
     onDeleteForever: () -> Unit,
 ) {
     val haptic = rememberToolzHapticFeedback()
-    Surface(
+    ExpressiveSurface(
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1595,7 +1601,7 @@ private fun NotificationCard(
             }
         },
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
@@ -1678,7 +1684,7 @@ private fun NotificationCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(8.dp),
                             color = scheme.surfaceContainerHighest,
                         ) {
@@ -1690,7 +1696,7 @@ private fun NotificationCard(
                             )
                         }
                         if (entry.isSpam) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = scheme.errorContainer,
                             ) {
@@ -1716,10 +1722,10 @@ private fun NotificationCard(
 
                 if (showTrash) {
                     Row {
-                        IconButton(onClick = { haptic.tick(); onRestore() }) {
+                        ExpressiveIconButton(onClick = { haptic.tick(); onRestore() }) {
                             Icon(Icons.Rounded.RestoreFromTrash, contentDescription = "Restore")
                         }
-                        IconButton(onClick = { haptic.tick(); onDeleteForever() }) {
+                        ExpressiveIconButton(onClick = { haptic.tick(); onDeleteForever() }) {
                             Icon(
                                 Icons.Rounded.DeleteForever,
                                 contentDescription = "Delete forever",
@@ -1728,7 +1734,7 @@ private fun NotificationCard(
                         }
                     }
                 } else if (!selectionMode) {
-                    IconButton(onClick = { haptic.click(); onCopy() }) {
+                    ExpressiveIconButton(onClick = { haptic.click(); onCopy() }) {
                         Icon(
                             if (copiedFlash) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                             contentDescription = "Copy notification",
@@ -1753,7 +1759,7 @@ private fun AppLeadingBadge(
         value = runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull()
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.size(42.dp),
         shape = CircleShape,
         color = if (selected) scheme.primary else scheme.surfaceContainerHighest,
@@ -1820,7 +1826,7 @@ private fun EmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(64.dp),
                 shape = CircleShape,
                 color = scheme.surfaceContainerHigh,
@@ -1867,7 +1873,7 @@ private fun ToolzSheet(
     content: @Composable () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1928,7 +1934,7 @@ private fun NotificationDetailSheet(
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { haptic.tick(); onPin() }) {
+                ExpressiveIconButton(onClick = { haptic.tick(); onPin() }) {
                     Icon(
                         Icons.Rounded.PushPin,
                         contentDescription = if (entry.isPinned) "Unpin" else "Pin",
@@ -1937,7 +1943,7 @@ private fun NotificationDetailSheet(
                 }
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(OuterRadius),
                 color = scheme.surfaceContainerHigh,
                 modifier = Modifier
@@ -2034,7 +2040,7 @@ private fun NotificationDetailSheet(
             }
 
             // Metadata
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(OuterRadius),
                 color = scheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
@@ -2171,7 +2177,7 @@ private fun NotificationStatusSheet(
                 color = scheme.onSurfaceVariant,
             )
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(OuterRadius),
                 color = scheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
@@ -2256,7 +2262,7 @@ private fun StatusRow(label: String, ok: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(8.dp),
             color = if (ok) scheme.primaryContainer else scheme.errorContainer,
         ) {
@@ -2302,7 +2308,7 @@ private fun NotificationSettingsSheet(
                 fontWeight = FontWeight.Bold,
             )
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(OuterRadius),
                 color = scheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
@@ -2327,7 +2333,7 @@ private fun NotificationSettingsSheet(
                         )
                     }
 
-                    HorizontalDivider()
+                    ExpressiveDivider()
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2348,7 +2354,7 @@ private fun NotificationSettingsSheet(
                         )
                     }
 
-                    HorizontalDivider()
+                    ExpressiveDivider()
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2474,7 +2480,7 @@ private fun HiddenAppsSheet(
                                 context.packageManager.getApplicationLabel(ai).toString()
                             }.getOrDefault(pkg)
                         }
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(14.dp),
                             color = scheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth(),
@@ -2489,7 +2495,7 @@ private fun HiddenAppsSheet(
                                     Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(pkg, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = {
                                         haptic.tick()
                                         if (isHidden) onUnhide(pkg) else onHide(pkg)
@@ -2540,7 +2546,7 @@ private fun CategoryManagerSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = newCategory,
                     onValueChange = { newCategory = it },
                     placeholder = { Text("New category name") },
@@ -2567,7 +2573,7 @@ private fun CategoryManagerSheet(
             ) {
                 categories.forEach { cat ->
                     val removable = cat !in builtIn
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(12.dp),
                         color = scheme.surfaceContainerHigh,
                     ) {
@@ -2578,7 +2584,7 @@ private fun CategoryManagerSheet(
                         ) {
                             Text(cat, style = MaterialTheme.typography.labelLarge)
                             if (removable) {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = { haptic.tick(); onRemoveCategory(cat) },
                                     modifier = Modifier.size(48.dp),
                                 ) {

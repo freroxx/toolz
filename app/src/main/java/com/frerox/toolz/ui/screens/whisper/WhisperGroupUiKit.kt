@@ -109,6 +109,9 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Shared foundations for every group screen (hub, chat, info) so banners,
@@ -150,7 +153,7 @@ fun GroupUiBanner(
     ) {
         val bannerBg = if (isError) MaterialTheme.colorScheme.errorContainer
         else MaterialTheme.colorScheme.secondaryContainer
-        Surface(
+        ExpressiveSurface(
             color = bannerBg,
             contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer
             else MaterialTheme.colorScheme.onSecondaryContainer,
@@ -184,7 +187,7 @@ fun GroupUiBanner(
                         Text(actionLabel, fontWeight = FontWeight.Bold)
                     }
                 } else if (onDismiss != null) {
-                    IconButton(onClick = onDismiss) {
+                    ExpressiveIconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = GroupCd.close(), modifier = Modifier.size(18.dp))
                     }
                 } else {
@@ -199,7 +202,7 @@ fun GroupUiBanner(
 @Composable
 fun GroupDegradedBanner() {
     val degradedBg = MaterialTheme.colorScheme.tertiaryContainer
-    Surface(
+    ExpressiveSurface(
         color = degradedBg,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         shape = WhisperTokens.ShapeInner,
@@ -699,7 +702,7 @@ fun GroupSheet(
             if (!sheetState.isVisible) onDismiss()
         }
     }
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = modifier,
@@ -823,7 +826,7 @@ fun GroupSearchField(
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     }
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         shape = CircleShape,
         color = scheme.surfaceContainerHigh,
@@ -865,7 +868,7 @@ fun GroupSearchField(
                 enter = scaleIn() + fadeIn(),
                 exit = scaleOut() + fadeOut(),
             ) {
-                IconButton(onClick = { onValueChange("") }) {
+                ExpressiveIconButton(onClick = { onValueChange("") }) {
                     Icon(Icons.Rounded.Close, contentDescription = GroupCd.clear(), modifier = Modifier.size(20.dp))
                 }
             }

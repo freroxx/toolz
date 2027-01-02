@@ -113,7 +113,7 @@ fun SoundMeterContent(
                 title = stringResource(R.string.st_SoundMeterScreen_a1b2),
                 subtitle = if (isRecording) stringResource(R.string.st_SoundMeterScreen_c3d4) else stringResource(R.string.st_SoundMeterScreen_e5f6),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onBack,
                         modifier = Modifier
                             .padding(8.dp)
@@ -319,7 +319,7 @@ fun PermissionRequestState(onRequest: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(140.dp),
             shape = ExtraLargeExpressiveShape,
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)

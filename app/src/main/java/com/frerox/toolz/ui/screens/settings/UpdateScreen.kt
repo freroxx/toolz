@@ -138,6 +138,11 @@ import com.frerox.toolz.ui.components.ToolzLoadingIndicator
 import com.frerox.toolz.ui.components.ToolzWavyLinearProgressIndicator
 import com.frerox.toolz.ui.theme.ToolzTheme
 import com.frerox.toolz.ui.theme.toolzBackground
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveRadioButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private const val RELEASES_URL = "https://github.com/freroxx/toolz/releases"
 
@@ -231,7 +236,7 @@ fun UpdateScreenContent(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ExpressiveIconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.st_Update_Back),
@@ -239,7 +244,7 @@ fun UpdateScreenContent(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showHelpSheet = true }) {
+                    ExpressiveIconButton(onClick = { showHelpSheet = true }) {
                         Icon(
                             Icons.AutoMirrored.Rounded.HelpOutline,
                             contentDescription = stringResource(R.string.st_Update_About),
@@ -400,7 +405,7 @@ private fun VersionHero(
     currentVersionCode: Long,
     managerState: UpdateManagerState,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -413,7 +418,7 @@ private fun VersionHero(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(52.dp),
                     shape = IconTileShape,
                     color = MaterialTheme.colorScheme.primary,
@@ -470,7 +475,7 @@ private fun VersionHero(
                     enter = fadeIn(tween(180)) + expandHorizontally(tween(220)),
                     exit = fadeOut(tween(120)) + shrinkHorizontally(tween(180)),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = ChipShape,
                         color = MaterialTheme.colorScheme.errorContainer,
                     ) {
@@ -619,7 +624,7 @@ private fun AvailableCard(
             update.sizeBytes?.let { MetaChip(formatBytes(it)) }
             if (update.abi.isNotBlank()) MetaChip(abiLabel(update.abi))
             if (update.isCritical) {
-                Surface(
+                ExpressiveSurface(
                     shape = ChipShape,
                     color = MaterialTheme.colorScheme.errorContainer,
                 ) {
@@ -649,7 +654,7 @@ private fun AvailableCard(
             )
         }
         if (update.hasReleaseNotes) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateContentSize(),
@@ -837,7 +842,7 @@ private fun ReadyCard(
             }
         }
         if (needsPermission) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
@@ -1110,7 +1115,7 @@ private fun UpdateSettingsCard(
 
 @Composable
 private fun CardDivider() {
-    HorizontalDivider(
+    ExpressiveDivider(
         modifier = Modifier.padding(horizontal = 20.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     )
@@ -1172,7 +1177,7 @@ private fun DiscordCard() {
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(44.dp),
                 shape = RoundedCornerShape(14.dp),
                 color = Color.White.copy(alpha = 0.18f),
@@ -1280,7 +1285,7 @@ private fun AbiPickerSheet(
         ),
     )
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = SheetShape,
@@ -1312,7 +1317,7 @@ private fun AbiPickerSheet(
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(
+                    ExpressiveRadioButton(
                         selected = preferredAbi == option.value,
                         onClick = { onSelect(option.value) },
                     )
@@ -1341,7 +1346,7 @@ private fun AbiPickerSheet(
 @Composable
 private fun HelpSheet(onDismiss: () -> Unit) {
     val uriHandler = LocalUriHandler.current
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = SheetShape,
@@ -1401,7 +1406,7 @@ private fun HelpSection(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(44.dp),
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -1515,7 +1520,7 @@ private fun PrimaryAction(
 
 @Composable
 private fun MetaChip(text: String) {
-    Surface(
+    ExpressiveSurface(
         shape = ChipShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {

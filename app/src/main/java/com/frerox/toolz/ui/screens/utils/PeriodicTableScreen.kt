@@ -125,6 +125,8 @@ import com.frerox.toolz.ui.screens.utils.periodic.*
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlin.math.abs
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -302,7 +304,7 @@ fun PeriodicTableScreen(
                             placeholder = { Text(stringResource(R.string.st_PeriodicTableScreen_e5f6)) },
                             trailingIcon = if (state.searchQuery.isNotEmpty()) {
                                 {
-                                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                    ExpressiveIconButton(onClick = { viewModel.setSearchQuery("") }) {
                                         Icon(
                                             Icons.Rounded.Close,
                                             contentDescription = stringResource(R.string.periodic_clear_search),
@@ -349,7 +351,7 @@ fun PeriodicTableScreen(
                             .padding(32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(32.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
@@ -410,7 +412,7 @@ fun PeriodicTableScreen(
                             enter = if (noMotion) fadeIn(tween(0)) else fadeIn() + expandVertically(PeriodicMotion.spatialSpring()),
                             exit = if (noMotion) fadeOut(tween(0)) else fadeOut() + shrinkVertically(),
                         ) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(18.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
@@ -789,7 +791,7 @@ private fun FloatingNavTab(
         label = "navTabScale",
     )
 
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(corner),
         color = bg,
         modifier = Modifier
@@ -919,7 +921,7 @@ private fun ToolsCompanionFab(
         )
         .semantics(mergeDescendants = true) { contentDescription = toolsDesc }
 
-    Surface(
+    ExpressiveSurface(
         shape = shape,
         color = if (useGlass) Color.Transparent else bg,
         shadowElevation = if (liquidGlass) 0.dp else 4.dp,
@@ -963,7 +965,7 @@ private fun CompareBanner(
         second == null -> stringResource(R.string.ps_compare_selected_one_fmt, first.symbol)
         else -> stringResource(R.string.ps_comparing_two_fmt, first.symbol, second.symbol)
     }
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
@@ -987,7 +989,7 @@ private fun CompareBanner(
                     Text(stringResource(R.string.ps_view_button))
                 }
             }
-            IconButton(onClick = onExit, modifier = Modifier.size(44.dp)) {
+            ExpressiveIconButton(onClick = onExit, modifier = Modifier.size(44.dp)) {
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.ps_exit_compare_desc),
@@ -1054,7 +1056,7 @@ private fun TemperatureSimulatorDock(
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = dockModifier,
         shape = shape,
         color = Color.Transparent,
@@ -1067,7 +1069,7 @@ private fun TemperatureSimulatorDock(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 val switchUnitDesc = stringResource(R.string.ps_switch_unit_desc)
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier

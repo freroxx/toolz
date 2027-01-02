@@ -234,7 +234,7 @@ fun FolderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = accentColor.copy(alpha = if (isCurrentFolder) 0.18f else 0.1f)
                 ) {
@@ -251,7 +251,7 @@ fun FolderCard(
                     // Compact playing-bars badge — tonal chip is neutral so
                     // it doesn't compete with the icon chip above it for
                     // "which circle is the accent color" attention.
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary
                     ) {
@@ -346,7 +346,7 @@ fun LibrarySection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
@@ -610,7 +610,7 @@ fun LibrarySection(
             onDismissRequest = { playlistToRename = null },
             title = { Text(stringResource(R.string.st_MusicPlayerScreen_rp46), fontWeight = FontWeight.SemiBold) },
             text = {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     label = { Text(stringResource(R.string.st_MusicPlayerScreen_n47)) },
@@ -709,7 +709,7 @@ private fun RailActionTile(
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
@@ -724,7 +724,7 @@ private fun RailActionTile(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(52.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
@@ -808,7 +808,7 @@ fun QuickAccessCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
                 ) {
@@ -970,7 +970,7 @@ fun PlaylistCard(
                     )
                 }
                 
-                Surface(
+                ExpressiveSurface(
                     onClick = onPlay,
                     modifier = Modifier.size(44.dp),
                     shape = CircleShape,
@@ -984,7 +984,7 @@ fun PlaylistCard(
             }
 
             // ── Long-press context menu ───────────────────────────────────────
-            DropdownMenu(
+            ExpressiveDropdownMenu(
                 expanded = showContextMenu,
                 onDismissRequest = { showContextMenu = false },
                 shape = RoundedCornerShape(20.dp)
@@ -1004,7 +1004,7 @@ fun PlaylistCard(
                     onClick = { showContextMenu = false; onUpdateThumb() },
                     leadingIcon = { Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                 )
-                HorizontalDivider(modifier = Modifier.alpha(0.1f).padding(vertical = 4.dp))
+                ExpressiveDivider(modifier = Modifier.alpha(0.1f).padding(vertical = 4.dp))
                 DropdownMenuItem(
                     text = { Text("Delete", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error) },
                     onClick = { showContextMenu = false; onDelete() },
@@ -1039,7 +1039,7 @@ fun CollectionTrackRow(
     val isOnline = track.path == null && track.sourceUrl != null
     val artist = track.artist?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown artist"
 
-    ListItem(
+    ExpressiveListItem(
         headlineContent = {
             Text(
                 track.title,
@@ -1096,7 +1096,7 @@ fun CollectionTrackRow(
                     }
 
                     if (isOnline) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .offset(x = 4.dp, y = (-4).dp)
@@ -1225,7 +1225,7 @@ fun FolderDetailView(
     val performanceMode = LocalPerformanceMode.current
     val coverUri = remember(tracks) { tracks.firstOrNull { !it.thumbnailUri.isNullOrBlank() }?.thumbnailUri }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.fillMaxHeight(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1274,7 +1274,7 @@ fun FolderDetailView(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(104.dp),
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1309,7 +1309,7 @@ fun FolderDetailView(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (playingInFolder) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                             ) {
@@ -1410,7 +1410,7 @@ fun FolderDetailView(
                     placeholder = { Text("Search this folder…") }
                 )
 
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
@@ -1585,7 +1585,7 @@ fun PlaylistDetailView(
     val playingInThisPlaylist = currentTrackUri != null && playlistTracks.any { it.uri == currentTrackUri }
     val performanceMode = LocalPerformanceMode.current
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.fillMaxHeight(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1637,7 +1637,7 @@ fun PlaylistDetailView(
                     verticalArrangement = Arrangement.Center
                 ) {
                     // Artwork with elevation and better shape
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(112.dp),
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1729,7 +1729,7 @@ fun PlaylistDetailView(
                             ToolzExpressiveIconButton(onClick = { showMoreMenu = true }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)), shape = CircleShape) {
                                 Icon(Icons.Rounded.MoreVert, null)
                             }
-                            DropdownMenu(
+                            ExpressiveDropdownMenu(
                                 expanded = showMoreMenu,
                                 onDismissRequest = { showMoreMenu = false },
                                 shape = RoundedCornerShape(16.dp)
@@ -1798,7 +1798,7 @@ fun PlaylistDetailView(
                     placeholder = { Text("Search tracks…") }
                 )
 
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
@@ -1907,7 +1907,7 @@ fun PlaylistEmptyCard(onCreatePlaylist: () -> Unit) {
     // Mirrors FolderEmptyCard's language (bordered icon plate, left-aligned
     // copy, circular action chip) so the two empty states in the same tab
     // read as one designed family instead of two unrelated fallbacks.
-    Surface(
+    ExpressiveSurface(
         onClick = onCreatePlaylist,
         modifier = Modifier.fillMaxWidth().bouncyClick(onClick = onCreatePlaylist),
         shape = RoundedCornerShape(16.dp),
@@ -1918,7 +1918,7 @@ fun PlaylistEmptyCard(onCreatePlaylist: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
             ) {
@@ -1946,7 +1946,7 @@ fun PlaylistEmptyCard(onCreatePlaylist: () -> Unit) {
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
@@ -1971,7 +1971,7 @@ fun FolderEmptyCard(onAddFolder: () -> Unit) {
     // its own bordered plate — echoing the same "chip + content" language
     // as the populated FolderCard grid — so the empty state feels like
     // part of the same family instead of a generic fallback block.
-    Surface(
+    ExpressiveSurface(
         onClick = onAddFolder,
         modifier = Modifier.fillMaxWidth().bouncyClick(onClick = onAddFolder),
         shape = RoundedCornerShape(16.dp),
@@ -1982,7 +1982,7 @@ fun FolderEmptyCard(onAddFolder: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
             ) {
@@ -2010,7 +2010,7 @@ fun FolderEmptyCard(onAddFolder: () -> Unit) {
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
@@ -2030,7 +2030,7 @@ fun FolderEmptyCard(onAddFolder: () -> Unit) {
 
 @Composable
 fun PlaylistPickerRow(playlist: Playlist, onClick: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth().bouncyClick(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -2039,7 +2039,7 @@ fun PlaylistPickerRow(playlist: Playlist, onClick: () -> Unit) {
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(modifier = Modifier.size(36.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)) {
+            ExpressiveSurface(modifier = Modifier.size(36.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 }

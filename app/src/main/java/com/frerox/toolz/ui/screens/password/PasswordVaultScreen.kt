@@ -531,7 +531,7 @@ private fun VaultMainContent(
                                 enter = scaleIn(spring(Spring.DampingRatioLowBouncy)) + fadeIn(),
                                 exit = scaleOut() + fadeOut(),
                             ) {
-                                IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                                ExpressiveIconButton(onClick = { viewModel.onSearchQueryChange("") }) {
                                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.st_PasswordVaultScreen_w3x4))
                                 }
                             }
@@ -657,7 +657,7 @@ private fun VaultMainContent(
                     }
                     if (vaultStats.reused > 0) {
                         item(key = "vault_reused", contentType = "warning") {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.padding(vertical = 4.dp),
                                 shape = LargeExpressiveShape,
                                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
@@ -785,7 +785,7 @@ fun BiometricGate(onSuccess: () -> Unit) {
                 // this hero tile is the one glass surface on the vault screen
                 // (glass is an accent, not a page-wide material); the effect
                 // is a no-op when glass is off, leaving the solid tile.
-                Surface(
+                ExpressiveSurface(
                     onClick = { prompt() },
                     enabled = authAvailable,
                     modifier = Modifier
@@ -886,7 +886,7 @@ private fun VaultStatPill(
 ) {
     val bg = if (selected) accentColor.copy(alpha = 0.14f) else Color.Transparent
     val border = if (selected) BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)) else null
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = modifier,
         shape = MediumExpressiveShape,
@@ -1096,7 +1096,7 @@ fun CategoryHeader(name: String) {
             color = categoryColor,
         )
         Spacer(Modifier.width(10.dp))
-        HorizontalDivider(
+        ExpressiveDivider(
             modifier = Modifier
                 .weight(1f)
                 .alpha(0.16f),
@@ -1135,7 +1135,7 @@ private fun VaultSkeletonList() {
                     modifier = Modifier.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = MediumExpressiveShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.size(52.dp),
@@ -1145,14 +1145,14 @@ private fun VaultSkeletonList() {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier
                                 .fillMaxWidth(0.55f)
                                 .height(14.dp),
                         ) {}
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier
@@ -1175,7 +1175,7 @@ fun EmptySearchResult(onClear: () -> Unit = {}) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = ExtraLargeExpressiveShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.size(96.dp),
@@ -1217,7 +1217,7 @@ fun EmptyVaultState(onAddClick: () -> Unit = {}) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = ExtraLargeExpressiveShape,
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
             modifier = Modifier.size(96.dp),
@@ -1497,7 +1497,7 @@ fun CredentialCard(
                         }
                         if (isReused && !isIncomplete) {
                             Spacer(Modifier.height(4.dp))
-                            Surface(
+                            ExpressiveSurface(
                                 shape = SmallExpressiveShape,
                                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
                             ) {
@@ -1537,7 +1537,7 @@ fun CredentialCard(
                             )
                         }
                     } else {
-                        Surface(
+                        ExpressiveSurface(
                             shape = SmallExpressiveShape,
                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
                             modifier = Modifier.size(48.dp),
@@ -1683,7 +1683,7 @@ fun CredentialCard(
                         }
 
                         // Action buttons
-                        HorizontalDivider(
+                        ExpressiveDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.14f),
                         )
                         Row(
@@ -1786,7 +1786,7 @@ private fun AppIconAvatar(
     else
         MaterialTheme.colorScheme.onPrimaryContainer
 
-    Surface(
+    ExpressiveSurface(
         shape = MediumExpressiveShape,
         color = bgColor,
         modifier = Modifier.size(52.dp),
@@ -1831,7 +1831,7 @@ private fun AppIconAvatar(
 @Composable
 private fun CompactStrengthBadge(strength: Int) {
     val color = rememberStrengthColor(strength)
-    Surface(
+    ExpressiveSurface(
         shape = SmallExpressiveShape,
         color = color.copy(alpha = 0.12f),
     ) {
@@ -1852,7 +1852,7 @@ private fun PasswordRevealSurface(
     revealed: Boolean,
     onToggleReveal: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = MediumExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -1883,7 +1883,7 @@ private fun PasswordRevealSurface(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            IconButton(onClick = onToggleReveal) {
+            ExpressiveIconButton(onClick = onToggleReveal) {
                 Icon(
                     if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                     contentDescription = if (revealed) stringResource(R.string.st_PasswordVaultScreen_w9x0) else stringResource(R.string.st_PasswordVaultScreen_y1z2),
@@ -1905,7 +1905,7 @@ private fun PasswordHistorySection(history: List<String>, onCopy: (String) -> Un
             letterSpacing = 1.sp,
         )
         history.take(PasswordEntity.MAX_HISTORY).forEach { oldPass ->
-            Surface(
+            ExpressiveSurface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
                 shape = SmallExpressiveShape,
             ) {
@@ -1923,7 +1923,7 @@ private fun PasswordHistorySection(history: List<String>, onCopy: (String) -> Un
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = { onCopy(oldPass) },
                         modifier = Modifier.size(48.dp),
                     ) {
@@ -1957,7 +1957,7 @@ private fun BreachStatusBanner(pwnedCount: Int) {
     else
         stringResource(R.string.st_PasswordVaultScreen_breach_safe)
 
-    Surface(
+    ExpressiveSurface(
         color = bannerColor,
         shape = SmallExpressiveShape,
         border = BorderStroke(1.dp, contentColor.copy(alpha = 0.15f)),
@@ -2068,7 +2068,7 @@ fun WavyStrengthIndicator(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(
+                ExpressiveIconButton(
                     onClick = { detailsExpanded = !detailsExpanded },
                     modifier = Modifier.size(48.dp)
                 ) {
@@ -2181,7 +2181,7 @@ fun GeneratorBottomSheet(
     }
     val emptyPool = remember(spec, specError) { specError || VaultPasswordEngine.buildPool(spec).isEmpty() }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp),
@@ -2314,7 +2314,7 @@ fun DeleteConfirmDialog(
         shape = ExtraLargeExpressiveShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier.size(56.dp),
@@ -2492,7 +2492,7 @@ fun AddPasswordDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 8.dp),
             ) {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.st_PasswordVaultScreen_m1n3)) },
@@ -2515,7 +2515,7 @@ fun AddPasswordDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
 colors = textFieldColors,
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text(stringResource(R.string.st_PasswordVaultScreen_o3p5)) },
@@ -2532,7 +2532,7 @@ colors = textFieldColors,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
 colors = textFieldColors,
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
                     label = { Text(stringResource(R.string.st_PasswordVaultScreen_q5r7)) },
@@ -2557,7 +2557,7 @@ colors = textFieldColors,
                         .semantics { contentType = AutofillContentType.EmailAddress },
                     colors = textFieldColors,
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text(stringResource(R.string.st_PasswordVaultScreen_s7t9)) },
@@ -2573,7 +2573,7 @@ colors = textFieldColors,
                         )
                     },
                     trailingIcon = {
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             vibrationManager?.vibrateTick()
                             passwordVisible = !passwordVisible
                         }) {
@@ -2693,7 +2693,7 @@ fun AppPickerDialog(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Black,
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(stringResource(R.string.st_PasswordVaultScreen_u1v2)) },
@@ -2737,7 +2737,7 @@ fun AppPickerDialog(
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = SmallExpressiveShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
                         ) {

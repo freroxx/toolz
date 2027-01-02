@@ -108,6 +108,9 @@ import com.frerox.toolz.ui.components.fadingEdges
 import com.frerox.toolz.ui.components.rememberToolzHapticFeedback
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.worker.SocialDownloadWorker
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveTextField
 
 /**
  * Unified Media Downloader tool — YouTube, TikTok and Instagram Reels.
@@ -368,7 +371,7 @@ private fun InputCard(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
             val noClipboardMsg = stringResource(R.string.st_MediaDownloader_NoClipboardLink)
-            TextField(
+            ExpressiveTextField(
                 value = ui.url,
                 onValueChange = viewModel::onUrlChange,
                 placeholder = { Text(platformHint(ui.enabledPlatforms)) },
@@ -376,11 +379,11 @@ private fun InputCard(
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (ui.url.isNotBlank()) {
-                            IconButton(onClick = { viewModel.clearAll() }) {
+                            ExpressiveIconButton(onClick = { viewModel.clearAll() }) {
                                 Icon(Icons.Rounded.Close, stringResource(R.string.st_MediaDownloader_Clear))
                             }
                         }
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             val pasted = readLinkFromClipboard(context)
                             if (pasted != null) {
                                 haptic.tick()
@@ -593,7 +596,7 @@ private fun PreviewThumbnail(
             ) { }
         },
         error = {
-            Surface(
+            ExpressiveSurface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -666,7 +669,7 @@ private fun ResultCard(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    Surface(
+                    ExpressiveSurface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -681,7 +684,7 @@ private fun ResultCard(
                     }
                 }
                 if (duration > 0) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(10.dp),
                         color = Color.Black.copy(alpha = 0.72f),
                         modifier = Modifier
@@ -899,7 +902,7 @@ private fun StatChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     value: String,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {

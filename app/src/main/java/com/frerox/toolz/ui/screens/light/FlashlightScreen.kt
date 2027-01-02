@@ -330,7 +330,7 @@ private fun FlashlightContent(
 
             // Main toggle button — always reflects the logical beam state so a
             // pulsing strobe can still be stopped with a single tap.
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .size(170.dp)
                     .scale(buttonScale)
@@ -377,7 +377,7 @@ private fun FlashlightContent(
                 },
                 label = "statusChip",
             ) { (isOn, mode) ->
-                Surface(
+                ExpressiveSurface(
                     color  = if (isOn) BeamYellow.copy(alpha = 0.15f)
                     else MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape  = RoundedCornerShape(20.dp),
@@ -684,7 +684,7 @@ internal fun ControlsPanel(
                                     color      = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            RangeSlider(
+                            ExpressiveRangeSlider(
                                 value = state.discoIntervalRange.first.toFloat()..state.discoIntervalRange.second.toFloat(),
                                 onValueChange = { range ->
                                     onSetDiscoRange(range.start.toLong(), range.endInclusive.toLong())
@@ -700,7 +700,7 @@ internal fun ControlsPanel(
                     }
 
                     FlashlightMode.SOS -> {
-                        Surface(
+                        ExpressiveSurface(
                             color  = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.18f),
                             shape  = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.15f)),
@@ -749,7 +749,7 @@ private fun TimerControlRow(
     onOpenTimerSheet: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onOpenTimerSheet,
         shape = MediumExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
@@ -762,7 +762,7 @@ private fun TimerControlRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
             ) {
@@ -836,7 +836,7 @@ private fun FlashlightSettingsSheet(
     onSetAlwaysPaceEnabled: (Boolean) -> Unit,
     onSetAlwaysPace: (Long, Long) -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
@@ -876,7 +876,7 @@ private fun FlashlightSettingsSheet(
             }
 
             // ── Default mode ─────────────────────────────────────────────
-            Surface(
+            ExpressiveSurface(
                 shape = LargeExpressiveShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
             ) {
@@ -985,7 +985,7 @@ private fun SettingSliderBlock(
     valueLabel: String,
     accent: Color = MaterialTheme.colorScheme.primary,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = LargeExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
     ) {
@@ -1057,7 +1057,7 @@ private fun SettingRangeBlock(
     value: Pair<Long, Long>,
     onValueChange: (Long, Long) -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = LargeExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
     ) {
@@ -1102,7 +1102,7 @@ private fun SettingRangeBlock(
                         fontWeight = FontWeight.Black,
                         color = MaterialTheme.colorScheme.tertiary,
                     )
-                    RangeSlider(
+                    ExpressiveRangeSlider(
                         value = value.first.toFloat()..value.second.toFloat(),
                         onValueChange = { range ->
                             onValueChange(range.start.toLong(), range.endInclusive.toLong())
@@ -1137,7 +1137,7 @@ private fun FlashlightTimerSheet(
     }
     val draftMinutes = draft.roundToInt().coerceIn(0, 120)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
@@ -1176,7 +1176,7 @@ private fun FlashlightTimerSheet(
                 )
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = ExtraLargeExpressiveShape,
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                 modifier = Modifier.fillMaxWidth(),
@@ -1358,7 +1358,7 @@ private fun MorphingModeSelector(
                 label = "modeContent",
             )
 
-            Surface(
+            ExpressiveSurface(
                 onClick = { onSelected(mode) },
                 modifier = Modifier
                     .weight(1f)
@@ -1472,7 +1472,7 @@ private fun PermissionContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier            = Modifier.padding(40.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(120.dp),
                 shape    = RoundedCornerShape(36.dp),
                 color    = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),

@@ -77,6 +77,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -156,7 +158,7 @@ fun MagnifierScreen(
                 title = stringResource(R.string.st_MagnifierScreen_f1a2),
                 subtitle = stringResource(R.string.st_MagnifierScreen_3d5b),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onBack,
                         modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(12.dp)).background(surfaceVariantColor.copy(alpha = 0.5f))
                     ) {
@@ -288,7 +290,7 @@ fun MagnifierScreen(
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.size(140.dp),
                                 shape = RoundedCornerShape(48.dp),
                                 color = primaryContainerColor.copy(alpha = 0.3f),

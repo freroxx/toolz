@@ -30,6 +30,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -467,6 +468,13 @@ fun ExpressiveSearchField(
 
     val performanceMode = LocalPerformanceMode.current
     val useInlineGlass = liquidGlassEnabled && !performanceMode
+    val isFocused by (interactionSource ?: defaultSource).collectIsFocusedAsState()
+    val noMotion = performanceMode || rememberReducedMotionEnabled()
+    val focusRim by animateFloatAsState(
+        targetValue = if (isFocused) 0.56f else 0.38f,
+        animationSpec = if (noMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "searchFieldFocusRim",
+    )
     val effectiveColors = if (useInlineGlass) {
         TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent,
@@ -479,7 +487,7 @@ fun ExpressiveSearchField(
         modifier.materialGlassSurface(
             shape = RoundedCornerShape(28.dp),
             tint = glassSurfaceTint(MaterialTheme.colorScheme.surfaceContainerHigh, minAlpha = 0.42f, maxAlpha = 0.70f, multiplier = 1.55f),
-            rimStrength = 0.42f,
+            rimStrength = focusRim,
             bevelScale = 0.85f,
             fallbackBackingColor = MaterialTheme.colorScheme.surface,
         )

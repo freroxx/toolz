@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.developer.DevToolId
 import com.frerox.toolz.ui.screens.developer.icon
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun SpoofToolTile(
@@ -40,7 +41,7 @@ fun SpoofToolTile(
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = if (active) {

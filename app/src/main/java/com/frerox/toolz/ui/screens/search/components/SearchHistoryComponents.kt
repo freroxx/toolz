@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.search.SearchHistoryEntry
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /** A live "did you mean" / trending-style row shown while the query is being typed. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -152,7 +154,7 @@ fun HistoryRow(
             overflow = TextOverflow.Ellipsis,
         )
 
-        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+        ExpressiveIconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
             Icon(
                 Icons.Rounded.Close, null,
                 modifier = Modifier.size(16.dp),
@@ -208,7 +210,7 @@ fun RecentSearchChip(
 ) {
     val haptic = rememberToolzHapticFeedback()
 
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -250,7 +252,7 @@ fun EmptyHistory(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Surface(modifier = Modifier.size(72.dp), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        ExpressiveSurface(modifier = Modifier.size(72.dp), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     Icons.AutoMirrored.Rounded.ManageSearch, null,

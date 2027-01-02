@@ -36,6 +36,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import com.frerox.toolz.ui.components.ExpressiveIconButton
 
 /**
  * Native ExoPlayer for YouTube direct stream playback.
@@ -132,7 +133,7 @@ fun YouTubeNativePlayer(
                 .size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onClose,
                 modifier = Modifier
                     .background(Color.Black.copy(alpha = 0.5f), CircleShape)
@@ -171,7 +172,7 @@ fun YouTubeNativeLoading(
                 .size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onClose,
                 modifier = Modifier
                     .background(Color.Black.copy(alpha = 0.5f), CircleShape)

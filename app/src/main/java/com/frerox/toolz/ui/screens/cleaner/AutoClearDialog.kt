@@ -33,6 +33,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.frerox.toolz.service.AutoClearState
 import com.frerox.toolz.service.FailedApp
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun AutoClearDisclosure(
@@ -70,7 +71,7 @@ fun AutoClearProgressDialog(
     onOpenAppSettings: (pkg: String) -> Unit = {}
 ) {
     Dialog(onDismissRequest = { if (!state.running) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth(0.94f)) {
+        ExpressiveSurface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth(0.94f)) {
             Column(Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     when {

@@ -46,6 +46,8 @@ import com.frerox.toolz.ui.LocalWhisperAvatarLoader
 import com.frerox.toolz.ui.components.bouncyClick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.frerox.toolz.ui.components.ExpressiveListItem
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * P0-6b FIX: Extracted from WhisperMainScreen.kt (2925 → ~2600) — first real split.
@@ -150,7 +152,7 @@ fun WhisperOptionsListItem(
     // until their state lands instead of flashing a wrong default.
     enabled: Boolean = true,
 ) {
-    ListItem(
+    ExpressiveListItem(
         leadingContent = { Icon(leadingIcon, null, tint = iconTint) },
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.5f)
@@ -297,7 +299,7 @@ fun WhisperEmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 fun ConversationSkeleton() {
     val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
     val shimmerAlpha by infiniteTransition.animateFloat(initialValue = 0.3f, targetValue = 0.7f, animationSpec = infiniteRepeatable(animation = tween(900, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "shimmerAlpha")
-    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha)) {
+    ExpressiveSurface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha)) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(modifier = Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline.copy(alpha = shimmerAlpha * 0.5f)))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,7 +328,7 @@ fun FriendSkeleton() {
 fun DiscoverSkeleton() {
     val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
     val shimmerAlpha by infiniteTransition.animateFloat(initialValue = 0.3f, targetValue = 0.7f, animationSpec = infiniteRepeatable(animation = tween(900, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "shimmerAlpha")
-    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha)) {
+    ExpressiveSurface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha)) {
         Column {
             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline.copy(alpha = shimmerAlpha * 0.5f)))
@@ -401,7 +403,7 @@ fun WhisperProfileSkeleton(modifier: Modifier = Modifier) {
         Box(modifier = Modifier.width(100.dp).height(12.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.outline.copy(alpha = shimmerAlpha * 0.3f)))
         Spacer(Modifier.height(8.dp))
         repeat(4) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha),
@@ -423,13 +425,13 @@ fun WhisperGroupSettingsSkeleton(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.fillMaxWidth().height(110.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha),
         ) {}
         repeat(5) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth().height(68.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha),
@@ -451,7 +453,7 @@ fun WhisperDailyUpsSkeleton(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.fillMaxWidth().height(148.dp),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = shimmerAlpha),

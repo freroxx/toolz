@@ -45,6 +45,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun CleanerMediaViewer(
@@ -91,7 +93,7 @@ fun CleanerMediaViewer(
     var offset by remember { mutableStateOf(Offset.Zero) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp,
@@ -106,10 +108,10 @@ fun CleanerMediaViewer(
                         Text(file.name, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(meta, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = { copyPath() }, modifier = Modifier.size(32.dp)) {
+                    ExpressiveIconButton(onClick = { copyPath() }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy path", Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    ExpressiveIconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close", Modifier.size(18.dp))
                     }
                 }
@@ -176,7 +178,7 @@ fun CleanerMediaViewer(
                                 )
                             }
                             if (scale > 1f) {
-                                Surface(
+                                ExpressiveSurface(
                                     color = Color.Black.copy(alpha = 0.6f),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)

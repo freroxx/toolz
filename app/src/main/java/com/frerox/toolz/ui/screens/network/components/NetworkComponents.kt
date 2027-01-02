@@ -44,6 +44,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Composable
 fun LiveSignalChart(
@@ -176,7 +178,7 @@ fun ConnectionItem(
             )
         }
         
-        Surface(
+        ExpressiveSurface(
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
             shape = RoundedCornerShape(8.dp)
         ) {
@@ -269,7 +271,7 @@ fun TerminalOverlay(
         label = "terminal_height"
     )
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
@@ -311,7 +313,7 @@ fun TerminalOverlay(
                     )
                 }
                 
-                IconButton(onClick = { isExpanded = !isExpanded }) {
+                ExpressiveIconButton(onClick = { isExpanded = !isExpanded }) {
                     Icon(
                         if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
                         contentDescription = null,

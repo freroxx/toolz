@@ -69,6 +69,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import com.frerox.toolz.data.network.NetworkPowerUiState
 import com.frerox.toolz.data.network.ProcessNetworkUsage
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveAssistChip
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 @Composable
 internal fun PublicIpCard(
@@ -87,7 +92,7 @@ internal fun PublicIpCard(
         },
         icon = Icons.Rounded.Public,
         trailing = {
-            FilledTonalIconButton(onClick = onRefresh, enabled = !isLoading, shape = RoundedCornerShape(50)) {
+            ToolzTonalExpressiveIconButton(onClick = onRefresh, enabled = !isLoading, shape = RoundedCornerShape(50)) {
                 if (isLoading) ToolzWavyCircularProgressIndicator(modifier = Modifier.size(18.dp))
                 else Icon(Icons.Rounded.CloudSync, contentDescription = "Refresh")
             }
@@ -98,7 +103,7 @@ internal fun PublicIpCard(
                 repeat(3) { Box(modifier = Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) }
             }
         } else if (isError || info.ip == "Unknown") {
-            Surface(shape = NetTokens.InnerShape, color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
+            ExpressiveSurface(shape = NetTokens.InnerShape, color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(20.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -196,7 +201,7 @@ internal fun DeviceMeshCard(
                         .thenByDescending { it.hostname != "Unknown" }
                         .thenBy { it.ip }
                 ).forEach { dev ->
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (dev.isGateway) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth().clickable { selectedDevice = dev }
@@ -206,7 +211,7 @@ internal fun DeviceMeshCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
+                            ExpressiveSurface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         when {
@@ -248,7 +253,7 @@ internal fun DeviceMeshCard(
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 dev.latencyMs?.let { Text("${it}ms", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium) }
                                 if (dev.isGateway) {
-                                    AssistChip(onClick = {}, label = { Text("Router") }, enabled = false, colors = AssistChipDefaults.assistChipColors(disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)))
+                                    ExpressiveAssistChip(onClick = {}, label = { Text("Router") }, enabled = false, colors = AssistChipDefaults.assistChipColors(disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)))
                                 }
                             }
                         }
@@ -259,11 +264,11 @@ internal fun DeviceMeshCard(
     }
 
     if (selectedDevice != null) {
-        ModalBottomSheet(onDismissRequest = { selectedDevice = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ExpressiveModalBottomSheet(onDismissRequest = { selectedDevice = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             val dev = selectedDevice!!
             Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(48.dp)) {
+                    ExpressiveSurface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(48.dp)) {
                         Box(contentAlignment = Alignment.Center) { Icon(if (dev.isGateway) Icons.Rounded.Router else Icons.Rounded.Devices, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     }
                     Column {
@@ -271,7 +276,7 @@ internal fun DeviceMeshCard(
                         Text(dev.vendor.takeIf { it != "Unknown" } ?: dev.typeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                HorizontalDivider()
+                ExpressiveDivider()
                 DetailRowSimple("IP", dev.ip)
                 DetailRowSimple("MAC", dev.mac)
                 DetailRowSimple("Vendor", dev.vendor)
@@ -302,7 +307,7 @@ internal fun DeviceMeshCard(
                     Text(stringResource(R.string.st_Net_WakeOnLan))
                 }
 
-                HorizontalDivider()
+                ExpressiveDivider()
 
                 // Per-host port scan
                 val scanning = hostPortScanning.contains(dev.ip)
@@ -367,7 +372,7 @@ internal fun MobileDataCard(
             }
             // Clean parsed radio metrics — no raw dumpsys blobs
             if (audit.rsrpDbm != null || audit.rssiDbm != null || audit.snrDb != null || audit.rsrqDb != null) {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                ExpressiveSurface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         audit.rsrpDbm?.let { DetailRowSimple("RSRP", "$it dBm") }
                         audit.rsrqDb?.let { DetailRowSimple("RSRQ", "$it dB") }
@@ -382,7 +387,7 @@ internal fun MobileDataCard(
                 Text("Signal: ${audit.signalStrength}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!privilegedReady) {
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                ExpressiveSurface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Rounded.Info, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Connect Shizuku to enable one-tap toggle", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -414,7 +419,7 @@ internal fun PortScanCard(
                 results.forEach { p ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(shape = RoundedCornerShape(6.dp), color = if (p.isOpen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
+                            ExpressiveSurface(shape = RoundedCornerShape(6.dp), color = if (p.isOpen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
                                 Text("${p.port}", modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (p.isOpen) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(p.service, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
@@ -444,7 +449,7 @@ internal fun LatencyStreamCard(state: NetworkPowerUiState) {
             }
             if (state.stabilityInfo.jitter >= 12) {
                 Spacer(Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                ExpressiveSurface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.errorContainer) {
                     Text("Jitter spike — connection unstable", modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
@@ -484,7 +489,7 @@ internal fun RoutesAuditCard(state: NetworkPowerUiState) {
                     Text("Routes", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     state.ipAudit.routes.take(5).forEach { r ->
                         Text(r, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
+                        ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
                     }
                 }
                 if (state.ipAudit.neighbors.isNotEmpty()) {

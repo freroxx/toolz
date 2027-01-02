@@ -187,6 +187,12 @@ import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 import kotlin.math.abs
+import com.frerox.toolz.ui.components.ExpressiveAlertDialog
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveSwitch
 
 private enum class Dest { Tabs, Enriching, Detail, Compare }
 
@@ -629,7 +635,7 @@ private fun EnrichingDetailPlaceholder(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.size(72.dp),
@@ -1002,7 +1008,7 @@ private fun MyDeviceHero(
                     if (hasSpec) {
                         if (heroFacts.isNotEmpty()) {
                             Column {
-                                HorizontalDivider(
+                                ExpressiveDivider(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                                 )
                                 Spacer(Modifier.height(12.dp))
@@ -1163,7 +1169,6 @@ private fun SectionSheet(
     com.frerox.toolz.ui.components.ExpressiveCard(
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        compactGlass = true,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -1215,7 +1220,7 @@ private fun DeviceInfoRow(
         )
     }
     if (dividerBelow) {
-        HorizontalDivider(
+        ExpressiveDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
         )
     }
@@ -1298,7 +1303,7 @@ private fun BatterySection(
                         .padding(bottom = 6.dp),
                 )
                 if (rows.isNotEmpty()) {
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                     )
                 }
@@ -1378,7 +1383,7 @@ private fun MemorySection(info: LocalDeviceInfo) {
                 .fillMaxWidth()
                 .padding(bottom = 10.dp),
         )
-        HorizontalDivider(
+        ExpressiveDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
         )
         DeviceInfoRow(
@@ -1509,7 +1514,6 @@ private fun SensorsSection(
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         elevation = 0.dp,
-        compactGlass = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -1681,7 +1685,7 @@ private fun DiscState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.size(72.dp),
@@ -2043,7 +2047,7 @@ private fun CatalogTab(
                 },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             haptic.tick()
                             viewModel.clearQuery()
                         }) {
@@ -2228,10 +2232,10 @@ private fun DatabaseContributionDialog(
     onDismiss: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
-    AlertDialog(
+    ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.size(44.dp),
@@ -2308,7 +2312,7 @@ private fun DbStatTile(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier,
@@ -2338,7 +2342,7 @@ private fun DbLinkRow(
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
@@ -2405,7 +2409,7 @@ private fun DeviceActionsBottomSheet(
         ?: entry?.image?.let(DeviceSpecMapper::sanitizeImageUrl)
         ?: ""
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2470,7 +2474,7 @@ private fun DeviceActionsBottomSheet(
             }
 
             state.actionSheetError?.let { err ->
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth(),
@@ -2487,7 +2491,7 @@ private fun DeviceActionsBottomSheet(
             if (payload != null) {
                 val downloadsEnabled = !quota.isExhausted && !state.actionSheetBusy
 
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
@@ -2500,7 +2504,7 @@ private fun DeviceActionsBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(36.dp),
@@ -2612,7 +2616,7 @@ private fun DeviceActionsBottomSheet(
                 }
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
@@ -2636,14 +2640,14 @@ private fun DeviceActionsBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    ExpressiveSwitch(
                         checked = state.autoCacheEnabled,
                         onCheckedChange = onToggleAutoCache,
                     )
                 }
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),

@@ -93,6 +93,10 @@ import com.frerox.toolz.ui.components.horizontalFadingEdges
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.util.password.VaultPasswordEngine
 import kotlinx.coroutines.delay
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * One generator card shared by the vault sheet and the random tool.
@@ -154,7 +158,7 @@ fun GeneratorCard(
         }
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(
@@ -217,7 +221,7 @@ fun GeneratorCard(
             )
 
             if (emptyPool) {
-                Surface(
+                ExpressiveSurface(
                     shape = SmallExpressiveShape,
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                     border = BorderStroke(
@@ -339,7 +343,7 @@ private fun PasswordOutput(
 ) {
     val leftFade = if (scroll.value > 4) 28.dp else 0.dp
     val rightFade = if (scroll.value < scroll.maxValue - 4) 28.dp else 0.dp
-    Surface(
+    ExpressiveSurface(
         shape = MediumExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(
@@ -631,7 +635,7 @@ private fun AdvancedSection(
         ),
         label = "gen_advanced_chevron"
     )
-    Surface(
+    ExpressiveSurface(
         shape = MediumExpressiveShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(
@@ -655,7 +659,7 @@ private fun AdvancedSection(
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
+                ExpressiveSurface(
                     shape = SmallExpressiveShape,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                 ) {
@@ -710,7 +714,7 @@ private fun AdvancedSection(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                     )
                     Text(
@@ -720,7 +724,7 @@ private fun AdvancedSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         letterSpacing = 0.8.sp
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = spec.customSymbols,
                         onValueChange = {
                             onSpecChange(
@@ -781,7 +785,7 @@ fun ExpandableStrength(
     )
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
+            ExpressiveSurface(
                 shape = SmallExpressiveShape,
                 color = barTint.copy(alpha = 0.12f)
             ) {
@@ -801,7 +805,7 @@ fun ExpandableStrength(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+            ExpressiveIconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
                 Icon(
                     if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = stringResource(

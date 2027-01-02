@@ -76,6 +76,7 @@ import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Shared Material 3 Expressive spring physics and morph helpers for the
@@ -225,7 +226,7 @@ fun ExpressiveMorphChip(
     } else {
         Modifier
     }
-    Surface(
+    ExpressiveSurface(
         shape = shape,
         color = if (liquidGlass) Color.Transparent else bg,
         border = if (liquidGlass) null else BorderStroke(1.dp, border),

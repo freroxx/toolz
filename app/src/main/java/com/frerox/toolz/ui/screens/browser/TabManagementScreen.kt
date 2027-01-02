@@ -97,7 +97,7 @@ fun TabManagementScreen(
         topBar = {
             // Matches the web search home screen: rounded expressive header surface
             // wrapping the bar + segmented control, instead of a flat TopAppBar.
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
                 color = if (isMultiSelect) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surface,
@@ -109,7 +109,7 @@ fun TabManagementScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = if (isMultiSelect) { { selectedIds = emptySet() } } else onBack) {
+                        ExpressiveIconButton(onClick = if (isMultiSelect) { { selectedIds = emptySet() } } else onBack) {
                             Icon(
                                 if (isMultiSelect) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = if (isMultiSelect) "Cancel selection" else "Back"
@@ -131,7 +131,7 @@ fun TabManagementScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("Open Tabs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() })
-                                Surface(
+                                ExpressiveSurface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                 ) {
@@ -146,19 +146,19 @@ fun TabManagementScreen(
                             }
                         }
                         if (isMultiSelect) {
-                            IconButton(onClick = { selectedIds = if (selectedIds.size == visibleTabs.size) emptySet() else visibleTabs.map { it.id }.toSet() }) {
+                            ExpressiveIconButton(onClick = { selectedIds = if (selectedIds.size == visibleTabs.size) emptySet() else visibleTabs.map { it.id }.toSet() }) {
                                 Icon(Icons.Rounded.DoneAll, "Select all", tint = MaterialTheme.colorScheme.primary)
                             }
-                            IconButton(onClick = { viewModel.closeTabs(selectedIds); selectedIds = emptySet() }) {
+                            ExpressiveIconButton(onClick = { viewModel.closeTabs(selectedIds); selectedIds = emptySet() }) {
                                 Icon(Icons.Rounded.DeleteOutline, "Delete selected", tint = MaterialTheme.colorScheme.error)
                             }
                         } else {
                             if (visibleTabs.isNotEmpty()) {
-                                IconButton(onClick = { showCloseAllDialog = true }) {
+                                ExpressiveIconButton(onClick = { showCloseAllDialog = true }) {
                                     Icon(Icons.Rounded.DeleteSweep, "Close all tabs", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            IconButton(onClick = openNewTab) {
+                            ExpressiveIconButton(onClick = openNewTab) {
                                 Icon(Icons.Rounded.Add, "New tab", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
@@ -169,13 +169,13 @@ fun TabManagementScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                                 shape = RoundedCornerShape(22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 Row(modifier = Modifier.fillMaxSize().height(48.dp).padding(3.dp)) {
-                                    Surface(
+                                    ExpressiveSurface(
                                         onClick = { showPrivateTabs = false },
                                         modifier = Modifier.weight(1f).fillMaxHeight()
                                             .semantics {
@@ -207,7 +207,7 @@ fun TabManagementScreen(
                                             )
                                         }
                                     }
-                                    Surface(
+                                    ExpressiveSurface(
                                         onClick = { showPrivateTabs = true },
                                         modifier = Modifier.weight(1f).fillMaxHeight()
                                             .semantics {
@@ -260,7 +260,7 @@ fun TabManagementScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.size(72.dp)
@@ -404,7 +404,7 @@ private fun TabCard(
                     )
                 }
                 if (!isMultiSelect) {
-                    IconButton(onClick = onClose) {
+                    ExpressiveIconButton(onClick = onClose) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = "Close ${tab.title.ifBlank { BrowserAddressResolver.displayHost(tab.url) }}",

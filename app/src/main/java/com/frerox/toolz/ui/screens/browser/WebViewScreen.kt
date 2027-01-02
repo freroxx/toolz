@@ -1243,7 +1243,7 @@ fun WebViewScreen(
                 // Subresource failures never reach this card.
                 if (pageError != null && currentUrl != "about:blank" && !searchSandboxActive) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(28.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             tonalElevation = 3.dp,
@@ -1253,7 +1253,7 @@ fun WebViewScreen(
                                 modifier = Modifier.padding(24.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.errorContainer,
                                     modifier = Modifier.size(48.dp),
@@ -1350,7 +1350,7 @@ fun WebViewScreen(
                     )
                 }
                 if (isRefreshing) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(32.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shadowElevation = 8.dp,
@@ -1379,7 +1379,7 @@ fun WebViewScreen(
         // Drawn after the column so it overlays the page frame instead of
         // sitting underneath it (it was effectively invisible before).
         if (searchSandboxActive) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,

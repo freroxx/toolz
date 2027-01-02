@@ -78,7 +78,7 @@ class FlashlightQuickControlActivity : ComponentActivity() {
                 val vm: FlashlightViewModel = viewModel()
                 val state by vm.uiState.collectAsState()
 
-                ModalBottomSheet(
+                ExpressiveModalBottomSheet(
                     onDismissRequest = { finish() },
                     sheetState       = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                     shape            = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -174,7 +174,7 @@ private fun QuickSheetContent(
                 }
             }
             // Full-screen shortcut
-            FilledTonalIconButton(
+            ToolzTonalExpressiveIconButton(
                 onClick  = onOpenFull,
                 modifier = Modifier.size(44.dp),
                 shape    = RoundedCornerShape(12.dp),
@@ -296,7 +296,7 @@ private fun QuickSheetContent(
                             ControlLabel(icon = Icons.Rounded.MusicNote, label = "PACE RANGE")
                             Text("${state.discoIntervalRange.first}ms - ${state.discoIntervalRange.second}ms", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                         }
-                        RangeSlider(
+                        ExpressiveRangeSlider(
                             value = state.discoIntervalRange.first.toFloat()..state.discoIntervalRange.second.toFloat(),
                             onValueChange = { range -> onSetDiscoRange(range.start.toLong(), range.endInclusive.toLong()) },
                             valueRange = 30f..1000f,

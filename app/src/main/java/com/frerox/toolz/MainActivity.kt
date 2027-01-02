@@ -1044,10 +1044,10 @@ fun UpdateSheetContent(
     onLater: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    ModalBottomSheet(
+    com.frerox.toolz.ui.components.ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         UpdateOverlayContent(
@@ -1091,7 +1091,7 @@ fun UpdateOverlayContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
+            com.frerox.toolz.ui.components.ExpressiveSurface(
                 modifier = Modifier.size(52.dp),
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -1173,7 +1173,7 @@ fun UpdateOverlayContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else if (changelog.isNotBlank() && !critical) {
-            Surface(
+            com.frerox.toolz.ui.components.ExpressiveSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 170.dp),

@@ -98,7 +98,7 @@ fun AltimeterScreen(
                 title = "ALTIMETER",
                 subtitle = "Precision Elevation Tracking",
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -112,7 +112,7 @@ fun AltimeterScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateSuccess()
                             viewModel.resetStats()
@@ -307,7 +307,7 @@ fun AltimeterScreen(
                                 
                                 state.relativeAltitudeDisplay?.let { relative ->
                                     Spacer(Modifier.height(16.dp))
-                                    Surface(
+                                    ExpressiveSurface(
                                         color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
                                         shape = BouncyShape
                                     ) {
@@ -440,7 +440,7 @@ fun AltimeterStatCard(
 private fun PermissionViewInternal(onClick: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(40.dp)) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(160.dp), 
                 shape = LargeExpressiveShape, 
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),

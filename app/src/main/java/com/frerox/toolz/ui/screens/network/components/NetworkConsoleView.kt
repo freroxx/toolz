@@ -37,6 +37,9 @@ import com.frerox.toolz.data.network.LogLevel
 import com.frerox.toolz.ui.screens.network.suite.NetCard
 import com.frerox.toolz.ui.screens.network.suite.NetTokens
 import com.frerox.toolz.ui.theme.LocalVibrationManager
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 /** Clear, simple M3 Expressive console — two cards: gate + terminal, 50dp chips, tonal input. */
 @Composable
@@ -102,10 +105,10 @@ fun NetworkConsoleView(
             icon = Icons.Rounded.Terminal,
             trailing = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalIconButton(onClick = { vibrationManager?.vibrateClick(); clipboard.setText(AnnotatedString(logs.joinToString("\n") { "[${it.tag}] ${it.message}" })) }, shape = RoundedCornerShape(50)) {
+                    ToolzTonalExpressiveIconButton(onClick = { vibrationManager?.vibrateClick(); clipboard.setText(AnnotatedString(logs.joinToString("\n") { "[${it.tag}] ${it.message}" })) }, shape = RoundedCornerShape(50)) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy logs", modifier = Modifier.size(18.dp))
                     }
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = { vibrationManager?.vibrateClick(); onClearLogs() },
                         shape = RoundedCornerShape(50),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)
@@ -127,7 +130,7 @@ fun NetworkConsoleView(
 
         // Terminal — one card, surfaceContainerHigh, monospaced, empty state centered, 20dp radius
         NetCard(title = "Logs", subtitle = "${filteredLogs.size} entries • ${logs.size} total", icon = Icons.Rounded.ReceiptLong) {
-            Surface(modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 420.dp).weight(1f, fill = false), color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
+            ExpressiveSurface(modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 420.dp).weight(1f, fill = false), color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
                 if (filteredLogs.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,7 +149,7 @@ fun NetworkConsoleView(
                 }
             }
             // Input — tonal, 50dp, send as FilledIconButton, disabled when not Shizuku
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = commandInput,
                 onValueChange = { commandInput = it },
                 placeholder = { Text(if (isShizukuReady) "Enter shell command…" else "Shizuku required to type", style = MaterialTheme.typography.bodyMedium) },
@@ -184,7 +187,7 @@ private fun ConsoleLogItem(log: DiagnosticLog) {
         LogLevel.INFO -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f)
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-        Surface(shape = RoundedCornerShape(8.dp), color = tagBg, modifier = Modifier.width(64.dp)) {
+        ExpressiveSurface(shape = RoundedCornerShape(8.dp), color = tagBg, modifier = Modifier.width(64.dp)) {
             Text(text = log.tag, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = tagColor, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(text = log.message, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 16.sp), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))

@@ -138,6 +138,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ExpressiveAssistChip
 
 private val homeAccentPalette: List<Long> = listOf(
     0xFF1E88E5, // Blue
@@ -290,7 +296,7 @@ fun HomeManagerSheet(
         label = "homeListHeight",
     )
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = DashShape.Sheet,
@@ -590,7 +596,7 @@ private fun HomeRow(
         label = "rowBorder",
     )
 
-    Surface(
+    ExpressiveSurface(
         shape = DashShape.Card,
         color = container,
         border = BorderStroke(1.5.dp, borderColor),
@@ -621,7 +627,7 @@ private fun HomeRow(
                 .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = DashShape.Tile,
                 color = accent.copy(alpha = 0.18f),
                 modifier = Modifier.size(44.dp),
@@ -687,10 +693,10 @@ private fun HomeRow(
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box {
-                            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                            ExpressiveIconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.Rounded.MoreVert, stringResource(R.string.st_Homes_MoreActionsCd, home.title), modifier = Modifier.size(20.dp))
                             }
-                            DropdownMenu(
+                            ExpressiveDropdownMenu(
                                 expanded = menuExpanded,
                                 onDismissRequest = { menuExpanded = false },
                             ) {
@@ -805,7 +811,7 @@ private fun HomeEditorCard(
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    Surface(
+    ExpressiveSurface(
         shape = DashShape.Card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
@@ -832,7 +838,7 @@ private fun HomeEditorCard(
                     )
                     templates.forEach { (tplTitleRes, tplIcon, tplColor) ->
                         val tplTitle = stringResource(tplTitleRes)
-                        androidx.compose.material3.AssistChip(
+                        ExpressiveAssistChip(
                             onClick = {
                                 onTitleChange(tplTitle)
                                 onIconChange(tplIcon)
@@ -841,7 +847,7 @@ private fun HomeEditorCard(
                             label = { Text(tplTitle) },
                         )
                     }
-                    androidx.compose.material3.AssistChip(
+                    ExpressiveAssistChip(
                         onClick = onDuplicateCurrent,
                         label = { Text(stringResource(R.string.st_Homes_CopyCurrent)) },
                         leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp)) },
@@ -849,7 +855,7 @@ private fun HomeEditorCard(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = title,
                 onValueChange = onTitleChange,
                 label = { Text(stringResource(R.string.st_Homes_NameLabel)) },

@@ -175,7 +175,7 @@ fun CaffeinateScreen(
                 title = stringResource(R.string.st_CaffeinateScreen_8f1a),
                 subtitle = if (isAutoRunning) "Auto-caffeinate active" else if (isRunning) "Active (Infinite)" else "Keep screen awake",
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onNavigateBack,
                         modifier = Modifier
                             .padding(8.dp)
@@ -1037,7 +1037,7 @@ private fun CountdownSegment(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(20.dp),
             color = when {
                 accent && highlighted -> MaterialTheme.colorScheme.primary
@@ -1147,7 +1147,7 @@ private fun SelectiveTimeSelector(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(10.dp),
                 color = activeColor.copy(alpha = 0.15f),
                 border = BorderStroke(1.dp, activeColor.copy(alpha = 0.3f))
@@ -1370,7 +1370,7 @@ private fun AutoCoffeeAppsBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1416,7 +1416,7 @@ private fun AutoCoffeeAppsBottomSheet(
             }
 
             // Search Bar
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -1424,7 +1424,7 @@ private fun AutoCoffeeAppsBottomSheet(
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
+                        ExpressiveIconButton(onClick = { searchQuery = "" }) {
                             Icon(Icons.Rounded.Clear, contentDescription = "Clear search")
                         }
                     }
@@ -1467,7 +1467,7 @@ private fun AutoCoffeeAppsBottomSheet(
                 ) {
                     items(filteredApps, key = { it.packageName }) { app ->
                         val isSelected = selectedPkgs.contains(app.packageName)
-                        Surface(
+                        ExpressiveSurface(
                             onClick = {
                                 vibrationManager?.vibrateClick()
                                 selectedPkgs = if (isSelected) {
@@ -1510,7 +1510,7 @@ private fun AutoCoffeeAppsBottomSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Checkbox(
+                                ExpressiveCheckbox(
                                     checked = isSelected,
                                     onCheckedChange = { checked ->
                                         vibrationManager?.vibrateClick()

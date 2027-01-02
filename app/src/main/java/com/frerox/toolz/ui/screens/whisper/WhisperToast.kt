@@ -44,6 +44,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 enum class WhisperToastType {
     ERROR,
@@ -171,7 +173,7 @@ private fun WhisperToastItem(
     }
 
     val isGlass = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current
-    Surface(
+    ExpressiveSurface(
         color = if (isGlass) Color.Transparent else containerColor,
         contentColor = contentColor,
         shape = WhisperTokens.ShapeCard,
@@ -203,7 +205,7 @@ private fun WhisperToastItem(
                 modifier = Modifier.weight(1f)
             )
 
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onDismiss,
                 modifier = Modifier.size(28.dp)
             ) {

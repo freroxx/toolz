@@ -115,6 +115,8 @@ import com.frerox.toolz.ui.liquidglass.liquidGlassTile
 import com.frerox.toolz.ui.navigation.Screen
 import com.frerox.toolz.ui.theme.toolzBackground
 import com.frerox.toolz.util.shizuku.ShizukuHelper
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private val OuterCorner = 24.dp
 private val InnerCorner = 6.dp
@@ -199,7 +201,7 @@ fun PrivilegedAccessScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = { haptic.click(); onBack() }) {
+                    ExpressiveIconButton(onClick = { haptic.click(); onBack() }) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.st_Privileged_Back),
@@ -207,7 +209,7 @@ fun PrivilegedAccessScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { haptic.click(); viewModel.refresh() }) {
+                    ExpressiveIconButton(onClick = { haptic.click(); viewModel.refresh() }) {
                         Icon(
                             Icons.Rounded.Refresh,
                             contentDescription = stringResource(R.string.st_Privileged_Refresh),
@@ -530,7 +532,7 @@ private fun BackendHero(
                 }
 
                 AnimatedVisibility(visible = state.shellTestResult != null) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(14.dp),
                         color = scheme.surface.copy(alpha = if (liquidGlass) 0.35f else 0.7f),
                         modifier = Modifier.fillMaxWidth(),
@@ -599,7 +601,7 @@ private fun BackendHero(
             content()
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(28.dp),
             color = container,
             modifier = Modifier.fillMaxWidth(),
@@ -612,7 +614,7 @@ private fun BackendHero(
 @Composable
 private fun CapabilityChip(label: String, active: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = if (active) scheme.primary.copy(alpha = 0.14f) else scheme.surface.copy(alpha = 0.45f),
         contentColor = if (active) scheme.primary else scheme.onSurfaceVariant,
@@ -652,7 +654,7 @@ private fun ToolSegmentRow(
     val liquidGlass = LocalLiquidGlassEnabled.current
     val effectiveAlpha = if (masterEnabled) 1f else 0.55f
 
-    Surface(
+    ExpressiveSurface(
         onClick = onOpen,
         shape = shape,
         color = if (liquidGlass) Color.Transparent else scheme.surfaceContainerHigh,
@@ -847,7 +849,7 @@ private fun SetupGuideSection(
             body()
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(24.dp),
             color = scheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),

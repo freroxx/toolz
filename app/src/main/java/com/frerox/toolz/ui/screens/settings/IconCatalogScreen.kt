@@ -83,6 +83,9 @@ import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.theme.LocalVibrationManager
 import com.frerox.toolz.ui.theme.toolzBackground
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Full-screen Icon Catalog: search, filter, preview, apply.
@@ -179,7 +182,7 @@ fun IconCatalogScreen(
                 title = stringResource(R.string.st_AppSkin_catalog_title),
                 subtitle = stringResource(R.string.st_AppSkin_catalog_sub, IconCatalog.BUILT_IN.size, current.name),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -240,7 +243,7 @@ fun IconCatalogScreen(
                     }
                 }
             } else {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)),
@@ -291,7 +294,7 @@ fun IconCatalogScreen(
             }
 
             val searchFieldGlassModifier = Modifier.fillMaxWidth().liquidGlassEffect(shape = RoundedCornerShape(16.dp))
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text(stringResource(R.string.st_AppSkin_search_icons)) },
@@ -300,7 +303,7 @@ fun IconCatalogScreen(
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
+                        ExpressiveIconButton(onClick = { query = "" }) {
                             Icon(Icons.Rounded.Close, null, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -339,7 +342,7 @@ fun IconCatalogScreen(
                             )
                         }
                     } else {
-                        Surface(
+                        ExpressiveSurface(
                             onClick = {
                                 vibrationManager?.vibrateClick()
                                 tag = t
@@ -380,7 +383,7 @@ fun IconCatalogScreen(
                 items(filtered, key = { it.id }) { spec ->
                     val selected = spec.id == presetId
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(24.dp),
                             color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                             border = BorderStroke(

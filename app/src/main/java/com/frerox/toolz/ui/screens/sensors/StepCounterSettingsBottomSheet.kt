@@ -92,7 +92,7 @@ fun StepCounterSettingsBottomSheet(
     val isStrict = stepEngineMode == "STRICT"
     val engineColor = if (isStrict) Color(0xFF4FC3F7) else Color(0xFF81C784)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -128,7 +128,7 @@ fun StepCounterSettingsBottomSheet(
                 }
                 AnimatedContent(targetState = isStrict, label = "engineBadge") { strict ->
                     val badgeColor = if (strict) Color(0xFF4FC3F7) else Color(0xFF81C784)
-                    Surface(shape = CircleShape, color = badgeColor.copy(alpha = 0.12f)) {
+                    ExpressiveSurface(shape = CircleShape, color = badgeColor.copy(alpha = 0.12f)) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -206,7 +206,7 @@ fun StepCounterSettingsBottomSheet(
                                     Icon(Icons.Rounded.Tune, null, tint = engineColor, modifier = Modifier.size(18.dp))
                                     Text("Sensitivity", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
                                 }
-                                Surface(shape = CircleShape, color = engineColor.copy(alpha = 0.1f)) {
+                                ExpressiveSurface(shape = CircleShape, color = engineColor.copy(alpha = 0.1f)) {
                                     Text(
                                         text = when {
                                             stepSensitivity <= 33 -> "LOW"
@@ -254,7 +254,7 @@ fun StepCounterSettingsBottomSheet(
                             ) {
                                 Text("High Precision", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                 if (isStrict) {
-                                    Surface(shape = CircleShape, color = Color(0xFF4FC3F7).copy(alpha = 0.12f)) {
+                                    ExpressiveSurface(shape = CircleShape, color = Color(0xFF4FC3F7).copy(alpha = 0.12f)) {
                                         Text(
                                             "REQUIRED",
                                             style = MaterialTheme.typography.labelSmall,
@@ -410,7 +410,7 @@ fun StepCounterSettingsBottomSheet(
                                     Text(text = "Daily Step Target", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
                                     Text("Set your personal daily goal", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                OutlinedTextField(
+                                ExpressiveOutlinedTextField(
                                     value = goalText,
                                     onValueChange = { raw ->
                                         val digits = raw.filter { it.isDigit() }.take(7)
@@ -465,7 +465,7 @@ fun StepCounterSettingsBottomSheet(
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
 
                     ParameterItem(
                         label = if (measurementSystem == "Metric") "Step Length (cm)" else "Step Length (in)",
@@ -513,7 +513,7 @@ fun StepCounterSettingsBottomSheet(
                     }
 
                     if (aiEnabled) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                         if (availableProviders.isEmpty()) {
                             Text(
                                 "No AI providers configured. Please add an API key in App Settings.",
@@ -576,7 +576,7 @@ fun StepCounterSettingsBottomSheet(
                         )
                         
                         if (retention == "Forever") {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                                 modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -652,7 +652,7 @@ private fun AiConfigDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = selected,
             onValueChange = {},
             readOnly = true,

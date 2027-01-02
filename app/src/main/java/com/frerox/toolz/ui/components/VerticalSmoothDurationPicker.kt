@@ -406,7 +406,7 @@ private fun InfiniteWheelColumn(
 @Composable
 private fun VerticalSmoothDurationPickerPreviewLight() {
     MaterialTheme {
-        Surface(color = MaterialTheme.colorScheme.background) {
+        ExpressiveSurface(color = MaterialTheme.colorScheme.background) {
             DurationPickerPreviewContent()
         }
     }
@@ -420,7 +420,7 @@ private fun VerticalSmoothDurationPickerPreviewLight() {
 @Composable
 private fun VerticalSmoothDurationPickerPreviewDark() {
     MaterialTheme {
-        Surface(color = MaterialTheme.colorScheme.background) {
+        ExpressiveSurface(color = MaterialTheme.colorScheme.background) {
             DurationPickerPreviewContent()
         }
     }

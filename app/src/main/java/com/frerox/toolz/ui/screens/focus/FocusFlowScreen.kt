@@ -270,7 +270,7 @@ fun FocusFlowScreen(
                         ) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
                         }
-                        DropdownMenu(
+                        ExpressiveDropdownMenu(
                             expanded = showOverflow,
                             onDismissRequest = { showOverflow = false }
                         ) {
@@ -431,7 +431,7 @@ fun FocusFlowScreen(
 
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        HorizontalDivider(modifier = Modifier.alpha(0.06f), color = MaterialTheme.colorScheme.outlineVariant)
+                        ExpressiveDivider(modifier = Modifier.alpha(0.06f), color = MaterialTheme.colorScheme.outlineVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -549,7 +549,7 @@ fun FocusFlowScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 32.dp)) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape  = SquircleShape,
                                     color  = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier.size(100.dp),
@@ -600,7 +600,7 @@ fun FocusFlowScreen(
 
                 if (usageStats.isNotEmpty() && filteredUsageStats.isEmpty()) {
                     item(key = "filter_empty_state") {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = SquircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -731,7 +731,7 @@ fun FocusFlowScreen(
                 icon             = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
                 title            = { Text(stringResource(R.string.st_FocusFlowScreen_5f6e)) },
                 text             = {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value         = nameInput,
                         onValueChange = { nameInput = it },
                         label         = { Text(stringResource(R.string.st_FocusFlowScreen_2b8a)) },
@@ -803,7 +803,7 @@ private fun PermissionBanner(canDrawOverlays: Boolean, onResolveClick: () -> Uni
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(44.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.error,
@@ -854,7 +854,7 @@ private fun UsagePermissionBanner(onGrantClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(44.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
@@ -1156,7 +1156,7 @@ fun FocusSessionHeader(
                             Text(stringResource(R.string.st_FocusFlowScreen_a1b3_v2), fontWeight = FontWeight.SemiBold)
                         }
                         if (!performanceMode && !offlineModeEnabled) {
-                            FilledTonalIconButton(
+                            ToolzTonalExpressiveIconButton(
                                 onClick = onTipsLongClick,
                                 shape = CircleShape,
                                 modifier = Modifier.size(50.dp),
@@ -1179,14 +1179,14 @@ fun FocusSessionHeader(
                             Spacer(Modifier.width(8.dp))
                             Text(if (session.state == FocusSessionState.PAUSED) "Resume" else "Pause", fontWeight = FontWeight.SemiBold)
                         }
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = onDetailsClick,
                             shape = CircleShape,
                             modifier = Modifier.size(50.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open timer", modifier = Modifier.size(20.dp))
                         }
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = onCancelClick,
                             shape = CircleShape,
                             modifier = Modifier.size(50.dp),
@@ -1228,7 +1228,7 @@ fun FocusSessionPickerSheet(
     var selectedMinutes by remember { mutableIntStateOf(25) }
     val presets = listOf(15, 25, 45, 60)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape            = ExtraLargeExpressiveShape,
@@ -1240,7 +1240,7 @@ fun FocusSessionPickerSheet(
     ) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 40.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(48.dp),
                     shape = SquircleShape,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -1272,7 +1272,7 @@ fun FocusSessionPickerSheet(
                         animationSpec = tween(160),
                         label = "preset_fg_$mins",
                     )
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { selectedMinutes = mins },
                         modifier = Modifier
                             .weight(1f)
@@ -1348,7 +1348,7 @@ private fun UncategorizedAppsSection(
             preferredItemWidth = 188.dp,
             contentPadding = PaddingValues(horizontal = 4.dp),
         ) { app ->
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.width(188.dp),
@@ -1427,7 +1427,7 @@ fun EnhancedUsageItem(
         suggestLimitMinutes(info.usageTimeMillis)
     }
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
@@ -1535,7 +1535,7 @@ fun EnhancedUsageItem(
                     )
                 }
             } else if (info.category == AppCategory.DISTRACTION) {
-                Surface(
+                ExpressiveSurface(
                     color = MaterialTheme.colorScheme.error.copy(alpha = 0.04f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1673,7 +1673,7 @@ private fun ActiveLimitsSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.size(40.dp),
                             shape = SmallExpressiveShape,
                             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1705,7 +1705,7 @@ private fun ActiveLimitsSection(
                                         !app.isLimitEnabled -> MaterialTheme.colorScheme.outline
                                         else -> MaterialTheme.colorScheme.error
                                     }
-                                    Surface(
+                                    ExpressiveSurface(
                                         shape = CapsuleShape,
                                         color = statusColor.copy(alpha = 0.12f),
                                     ) {
@@ -1882,7 +1882,7 @@ private fun UsageFilterAndSortBar(
             label = "search_filter_morph",
         ) { expanded ->
             if (expanded) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
@@ -1926,7 +1926,7 @@ private fun UsageFilterAndSortBar(
                             },
                         )
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { onSearchChange("") },
                                 modifier = Modifier.size(36.dp),
                             ) {
@@ -1938,7 +1938,7 @@ private fun UsageFilterAndSortBar(
                                 )
                             }
                         }
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = onToggleSearch,
                             modifier = Modifier.size(36.dp),
                             shape = CircleShape,
@@ -1957,7 +1957,7 @@ private fun UsageFilterAndSortBar(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         onClick = onToggleSearch,
                         modifier = Modifier
                             .weight(1f)
@@ -2008,7 +2008,7 @@ private fun UsageFilterAndSortBar(
                             animationSpec = tween(220),
                             label = "filter_pill_fg",
                         )
-                        Surface(
+                        ExpressiveSurface(
                             onClick = { menuExpanded = true },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2049,7 +2049,7 @@ private fun UsageFilterAndSortBar(
                             }
                         }
 
-                        DropdownMenu(
+                        ExpressiveDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                             shape = RoundedCornerShape(20.dp),
@@ -2085,7 +2085,7 @@ private fun UsageFilterAndSortBar(
                                     },
                                 )
                             }
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            ExpressiveDivider(modifier = Modifier.padding(vertical = 4.dp))
                             Text(
                                 text = "Sort by",
                                 style = MaterialTheme.typography.labelSmall,
@@ -2188,7 +2188,7 @@ fun WeeklySummaryCard(
                         else MaterialTheme.colorScheme.errorContainer
                         val fg = if (isDown) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onErrorContainer
-                        Surface(color = bg, shape = CapsuleShape) {
+                        ExpressiveSurface(color = bg, shape = CapsuleShape) {
                             Text(
                                 text = stringResource(
                                     R.string.focus_weekly_vs_last_week,
@@ -2372,7 +2372,7 @@ fun WeeklySummaryCard(
                     },
                     label = "selected_day_card",
                 ) { day ->
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
                         modifier = Modifier.fillMaxWidth(),
@@ -2564,7 +2564,7 @@ fun FocusAppSettingsSheet(
     var showResetConfirm by remember { mutableStateOf(false) }
     val isCurrentlyProductive = selectedCategory == AppCategory.TOOLZ
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState       = sheetState,
         containerColor   = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2590,7 +2590,7 @@ fun FocusAppSettingsSheet(
                 .navigationBarsPadding()
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(56.dp),
                     shape    = SmallExpressiveShape,
                     color    = MaterialTheme.colorScheme.surfaceContainer,
@@ -2771,13 +2771,13 @@ fun FocusAppSettingsSheet(
 
                 Spacer(Modifier.height(20.dp))
 
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.fillMaxWidth().height(140.dp),
                     shape    = SquircleShape,
                     color    = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.fillMaxWidth(0.5f).height(48.dp),
                             color    = MaterialTheme.colorScheme.primary.copy(0.06f),
                             shape    = RoundedCornerShape(12.dp),
@@ -2808,7 +2808,7 @@ fun FocusAppSettingsSheet(
                     Text(stringResource(R.string.st_FocusFlowScreen_o1p2_v2), fontWeight = FontWeight.SemiBold)
                 }
             } else {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = SquircleShape,
                     color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f),
@@ -2981,7 +2981,7 @@ fun WeeklyDetailedSheet(
     val day = stats.getOrNull(selectedIdx)
     val liquidGlass = LocalLiquidGlassEnabled.current
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = if (liquidGlass) {
@@ -3027,7 +3027,7 @@ fun WeeklyDetailedSheet(
                         animationSpec = tween(180),
                         label = "sheet_day_fg_$idx",
                     )
-                    Surface(
+                    ExpressiveSurface(
                         onClick = {
                             haptic.tick()
                             selectedIdx = idx
@@ -3173,7 +3173,7 @@ fun WeeklyDetailedSheet(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (list.isEmpty()) {
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -3195,7 +3195,7 @@ fun WeeklyDetailedSheet(
                                         label = "share_$pkg",
                                     )
                                     val isDistr = pkg.isNotBlank() && viewModel.categoryForPackage(pkg) == AppCategory.DISTRACTION
-                                    Surface(
+                                    ExpressiveSurface(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(18.dp))
@@ -3262,7 +3262,7 @@ private fun Top5AppsSection(topApps: List<AppUsageInfo>, totalTime: Long) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -3338,7 +3338,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
         viewModel.generateScreenTips()
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = if (liquidGlass) {
@@ -3377,7 +3377,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = {
                             haptic.tick()
                             showInstructionsDialog = true
@@ -3391,7 +3391,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    FilledTonalIconButton(
+                    ToolzTonalExpressiveIconButton(
                         onClick = {
                             haptic.click()
                             viewModel.generateScreenTips(forceRefresh = true)
@@ -3416,7 +3416,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
             }
 
             if (customInstructions.isNotBlank()) {
-                Surface(
+                ExpressiveSurface(
                     onClick = { showInstructionsDialog = true },
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -3459,7 +3459,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             repeat(3) {
-                                Surface(
+                                ExpressiveSurface(
                                     shape = RoundedCornerShape(22.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth(),
@@ -3542,7 +3542,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                                 .verticalScroll(insightsScrollState),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(22.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                                 modifier = Modifier.fillMaxWidth(),
@@ -3560,7 +3560,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                                 val linkedApp = tip.packageName?.let { pkg ->
                                     usageStats.find { it.packageName == pkg }
                                 }
-                                Surface(
+                                ExpressiveSurface(
                                     shape = RoundedCornerShape(22.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth(),
@@ -3648,7 +3648,7 @@ fun ScreenTipsSheet(viewModel: FocusFlowViewModel, onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = textInput,
                         onValueChange = { textInput = it },
                         modifier = Modifier
@@ -3690,7 +3690,7 @@ private fun InsightsStatusCard(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
@@ -3702,7 +3702,7 @@ private fun InsightsStatusCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(48.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,

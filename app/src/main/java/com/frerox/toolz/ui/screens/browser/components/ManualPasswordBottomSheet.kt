@@ -46,6 +46,8 @@ import com.frerox.toolz.ui.screens.browser.browserGlassDialog
 import com.frerox.toolz.ui.screens.browser.browserGlassEnabled
 import com.frerox.toolz.ui.screens.browser.browserGlassSheet
 import com.frerox.toolz.ui.screens.dashboard.DashShape
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +60,7 @@ fun ManualPasswordBottomSheet(
     val clipboardManager = LocalClipboardManager.current
     var passwordToView by remember { mutableStateOf<PasswordEntity?>(null) }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.browserGlassSheet(glassBackdrop),
         dragHandle = { BrowserSheetHandle() },
@@ -204,7 +206,7 @@ fun ManualCredentialCard(
             }
 
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ExpressiveDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Spacer(Modifier.height(8.dp))
 
             Row(

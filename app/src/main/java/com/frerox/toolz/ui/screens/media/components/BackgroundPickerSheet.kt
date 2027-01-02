@@ -82,6 +82,9 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /** Curated backdrop palette — 12 tones across the full spectrum. */
 private val SwatchPalette = listOf(
@@ -147,7 +150,7 @@ fun BackgroundPickerSheet(
         } catch (_: Exception) { }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -218,7 +221,7 @@ fun BackgroundPickerSheet(
                             .background(pickedColor)
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, SquircleShape)
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = hexInput,
                         onValueChange = { raw ->
                             val clean = raw
@@ -309,7 +312,7 @@ fun BackgroundPickerSheet(
                 SectionLabel(stringResource(R.string.st_BackgroundRemover_BgImage))
 
                 if (current is PreviewBackground.CustomImage) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = SquircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),

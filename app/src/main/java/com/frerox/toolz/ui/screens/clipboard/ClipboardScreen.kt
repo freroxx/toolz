@@ -240,6 +240,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Date
+import com.frerox.toolz.ui.components.ExpressiveAssistChip
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
 
 // ── Design tokens ─────────────────────────────────────────────────────────
 //
@@ -578,7 +585,7 @@ fun ClipboardScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             haptic.click()
                             when {
@@ -601,7 +608,7 @@ fun ClipboardScreen(
                     if (state.isSelectionMode) {
                         val allSelected = state.visibleEntries.isNotEmpty() &&
                                 state.selection.size == state.visibleEntries.size
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 haptic.click()
                                 if (allSelected) viewModel.clearSelection() else viewModel.selectAll()
@@ -632,7 +639,7 @@ fun ClipboardScreen(
                                     }
                                 },
                             ) {
-                                IconButton(
+                                ExpressiveIconButton(
                                     onClick = {
                                         haptic.click()
                                         viewModel.setShowTrash(true)
@@ -648,13 +655,13 @@ fun ClipboardScreen(
                             }
                         }
                         Box {
-                            IconButton(onClick = { haptic.click(); showOverflow = true }) {
+                            ExpressiveIconButton(onClick = { haptic.click(); showOverflow = true }) {
                                 Icon(
                                     Icons.Rounded.MoreVert,
                                     contentDescription = stringResource(R.string.st_ClipboardScreen_more),
                                 )
                             }
-                            DropdownMenu(
+                            ExpressiveDropdownMenu(
                                 expanded = showOverflow,
                                 onDismissRequest = { showOverflow = false },
                             ) {
@@ -714,7 +721,7 @@ fun ClipboardScreen(
                                         viewModel.pasteCurrent()
                                     },
                                 )
-                                HorizontalDivider()
+                                ExpressiveDivider()
                                 if (state.showTrash) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.st_ClipboardScreen_action_empty_trash)) },
@@ -1222,7 +1229,7 @@ private fun Notice(
     } else modifier
     val effectiveColor = if (liquidGlass) Color.Transparent else container
     if (onClick != null) {
-        Surface(
+        ExpressiveSurface(
             onClick = onClick,
             modifier = effectiveModifier,
             shape = RoundedCornerShape(16.dp),
@@ -1230,7 +1237,7 @@ private fun Notice(
             contentColor = content,
         ) { body() }
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = effectiveModifier,
             shape = RoundedCornerShape(16.dp),
             color = effectiveColor,
@@ -1273,7 +1280,7 @@ private fun SearchAndFilters(
                     enter = fadeIn(effectsSpring()) + scaleIn(playfulSpring(), initialScale = 0.6f),
                     exit = fadeOut(effectsSpring()) + scaleOut(effectsSpring(), targetScale = 0.6f),
                 ) {
-                    IconButton(onClick = { onQueryChange("") }) {
+                    ExpressiveIconButton(onClick = { onQueryChange("") }) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.st_ClipboardScreen_action_clear_search),
@@ -1357,7 +1364,7 @@ private fun SelectionActionBar(
                         !candidate.isLocked
             }
     val liquidGlass = LocalLiquidGlassEnabled.current
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier
             .navigationBarsPadding()
             .padding(horizontal = ScreenGutter, vertical = 8.dp)
@@ -1873,7 +1880,7 @@ private fun ClipboardCard(
                         if (pendingPurge != null && !masked) {
                             val remaining = formatPurgeCountdown(pendingPurge.scheduledDeleteAtMs - now)
                             Spacer(Modifier.height(2.dp))
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = scheme.errorContainer.copy(alpha = 0.72f),
                                 contentColor = scheme.onErrorContainer,
@@ -2165,7 +2172,7 @@ private fun CompactClipAction(
         animationSpec = playfulSpring(),
         label = "copyIconScale",
     )
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+    ExpressiveIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         Crossfade(targetState = icon, animationSpec = tween(160), label = "copyIcon") { current ->
             Icon(
                 current,
@@ -2204,7 +2211,7 @@ private fun AttachmentStrip(
                         .clickable(onClick = onOpen),
                 )
             } else {
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.clickable(onClick = onOpen),
@@ -2231,7 +2238,7 @@ private fun AttachmentStrip(
             }
         }
         if (attachments.size > 4) {
-            Surface(
+            ExpressiveSurface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier
@@ -2292,7 +2299,7 @@ private fun ToolzSheet(
     content: @Composable (SheetState) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2409,7 +2416,7 @@ private fun ClipDetailSheet(
 
             if (entry.isSensitive || entry.isLocked) {
                 item {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(16.dp),
                         color = scheme.errorContainer,
                         contentColor = scheme.onErrorContainer,
@@ -2503,7 +2510,7 @@ private fun ClipDetailSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SectionTitle(stringResource(R.string.st_ClipboardScreen_detail_content))
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(OuterRadius),
                             color = scheme.surfaceContainerHigh,
                         ) {
@@ -2736,7 +2743,7 @@ private fun ClipDetailSheet(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(stringResource(R.string.st_ClipboardScreen_detail_meta))
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(OuterRadius),
                         color = scheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
@@ -2841,7 +2848,7 @@ private fun ClipDetailSheet(
 
 @Composable
 private fun ToolChip(icon: ImageVector, label: String, onClick: () -> Unit) {
-    AssistChip(
+    ExpressiveAssistChip(
         onClick = onClick,
         label = { Text(label) },
         leadingIcon = {
@@ -2861,7 +2868,7 @@ private fun AiSection(
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.st_ClipboardScreen_detail_ai))
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(OuterRadius),
             color = scheme.tertiaryContainer,
             contentColor = scheme.onTertiaryContainer,
@@ -2982,7 +2989,7 @@ private fun AttachmentRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onOpen) {
+            ExpressiveIconButton(onClick = onOpen) {
                 Icon(
                     Icons.Rounded.FileOpen,
                     contentDescription = stringResource(R.string.st_ClipboardScreen_action_view_attachment),
@@ -3072,7 +3079,7 @@ private fun OnboardingSheet(
                 )
             }
             if (state.stats.activeCount > 0) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(16.dp),
                     color = scheme.secondaryContainer,
                     contentColor = scheme.onSecondaryContainer,
@@ -3473,7 +3480,7 @@ private fun PermissionRow(
     shape: Shape,
     onAction: () -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = shape,
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -3539,7 +3546,7 @@ private fun StepperRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            FilledTonalIconButton(
+            ToolzTonalExpressiveIconButton(
                 onClick = { haptic.tick(); onDecrease() },
                 enabled = canDecrease,
                 modifier = Modifier.size(36.dp),
@@ -3558,7 +3565,7 @@ private fun StepperRow(
                 maxLines = 1,
                 modifier = Modifier.widthIn(min = 56.dp),
             )
-            FilledTonalIconButton(
+            ToolzTonalExpressiveIconButton(
                 onClick = { haptic.tick(); onIncrease() },
                 enabled = canIncrease,
                 modifier = Modifier.size(36.dp),
@@ -4296,7 +4303,7 @@ private fun PurgeShotControlSection(
     val label1d = stringResource(R.string.st_ClipboardScreen_purgeshot_1d)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.st_PurgeShot_Title))
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(OuterRadius),
             color = if (pendingPurge != null) scheme.errorContainer.copy(alpha = 0.45f) else scheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),

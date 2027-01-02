@@ -131,6 +131,9 @@ import com.frerox.toolz.ui.screens.dashboard.DashSpace
 import com.frerox.toolz.ui.screens.search.components.PrivacyFaviconImage
 import com.frerox.toolz.ui.screens.search.components.safeHostFromUrl
 import com.frerox.toolz.ui.liquidglass.engine.GlassScope
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 data class OmniboxSuggestion(
     val title: String,
@@ -249,7 +252,7 @@ fun BrowserBottomPill(
         isSecure -> "secure connection"
         else -> "not secure, HTTP"
     }
-    Surface(
+    ExpressiveSurface(
         shape = DashShape.Pill,
         color = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
@@ -299,7 +302,7 @@ fun BrowserBottomPill(
                 }
 
                 if (editing) {
-                    IconButton(onClick = onCancelEditing, modifier = Modifier.size(48.dp)) {
+                    ExpressiveIconButton(onClick = onCancelEditing, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Cancel editing address", Modifier.size(22.dp))
                     }
                     BasicTextField(
@@ -332,7 +335,7 @@ fun BrowserBottomPill(
                         },
                     )
                     if (query.text.isNotEmpty()) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { onQueryChange(TextFieldValue("")) },
                             modifier = Modifier.size(48.dp),
                         ) {
@@ -404,7 +407,7 @@ fun BrowserBottomPill(
                             }
                         }
                         if (isLoading) {
-                            IconButton(onClick = onStop, modifier = Modifier.size(48.dp)) {
+                            ExpressiveIconButton(onClick = onStop, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Rounded.Close, "Stop loading", Modifier.size(22.dp))
                             }
                         }
@@ -431,7 +434,7 @@ fun BrowserBottomPill(
                     )
                 }
 
-                IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
+                ExpressiveIconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.MoreVert, "Browser menu", Modifier.size(22.dp))
                 }
             }
@@ -493,13 +496,13 @@ fun ExpandedTopChrome(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DashSpace.S),
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp), enabled = canGoBack) {
+            ExpressiveIconButton(onClick = onBack, modifier = Modifier.size(48.dp), enabled = canGoBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", Modifier.size(22.dp))
             }
-            IconButton(onClick = onForward, modifier = Modifier.size(48.dp), enabled = canGoForward) {
+            ExpressiveIconButton(onClick = onForward, modifier = Modifier.size(48.dp), enabled = canGoForward) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward", Modifier.size(22.dp))
             }
-            IconButton(onClick = onReloadOrStop, modifier = Modifier.size(48.dp)) {
+            ExpressiveIconButton(onClick = onReloadOrStop, modifier = Modifier.size(48.dp)) {
                 Icon(
                     if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
                     if (isLoading) "Stop loading" else "Reload",
@@ -507,7 +510,7 @@ fun ExpandedTopChrome(
                 )
             }
 
-            Surface(
+            ExpressiveSurface(
                 shape = DashShape.Card,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 0.dp,
@@ -521,7 +524,7 @@ fun ExpandedTopChrome(
                         modifier = Modifier.padding(horizontal = DashSpace.S),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = onCancelEditing, modifier = Modifier.size(48.dp)) {
+                        ExpressiveIconButton(onClick = onCancelEditing, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Cancel editing address", Modifier.size(22.dp))
                         }
                         BasicTextField(
@@ -554,7 +557,7 @@ fun ExpandedTopChrome(
                             },
                         )
                         if (query.text.isNotEmpty()) {
-                            IconButton(
+                            ExpressiveIconButton(
                                 onClick = { onQueryChange(TextFieldValue("")) },
                                 modifier = Modifier.size(48.dp),
                             ) {
@@ -630,7 +633,7 @@ fun ExpandedTopChrome(
                 }
             }
 
-            IconButton(onClick = onBookmarkToggle, modifier = Modifier.size(48.dp)) {
+            ExpressiveIconButton(onClick = onBookmarkToggle, modifier = Modifier.size(48.dp)) {
                 Icon(
                     if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     if (isBookmarked) "Bookmarked. Tap to remove" else "Bookmark this page",
@@ -639,10 +642,10 @@ fun ExpandedTopChrome(
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onShare, modifier = Modifier.size(48.dp)) {
+            ExpressiveIconButton(onClick = onShare, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Share, "Share page", Modifier.size(22.dp))
             }
-            IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
+            ExpressiveIconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.MoreVert, "Browser menu", Modifier.size(22.dp))
             }
         }
@@ -679,7 +682,7 @@ fun ExpandedTabStrip(
         itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
             val isActive = tab.id == activeTabId
             val label = tab.title.ifBlank { BrowserAddressResolver.displayHost(tab.url) }
-            Surface(
+            ExpressiveSurface(
                 onClick = { onSwitchTab(tab.id) },
                 shape = DashShape.Tile,
                 color = if (isActive) MaterialTheme.colorScheme.primaryContainer
@@ -719,7 +722,7 @@ fun ExpandedTabStrip(
                         modifier = Modifier.width(140.dp),
                     )
                     if (tabs.size > 1) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { onCloseTab(tab.id) },
                             modifier = Modifier.size(40.dp),
                         ) {
@@ -736,7 +739,7 @@ fun ExpandedTabStrip(
             }
         }
         item {
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onNewTab,
                 modifier = Modifier
                     .size(48.dp)
@@ -759,7 +762,7 @@ fun OmniboxSuggestionsPanel(
     onSelect: (OmniboxSuggestion) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = DashShape.Card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
@@ -839,7 +842,7 @@ fun BrowserFindBar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = DashShape.Card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
@@ -898,13 +901,13 @@ fun BrowserFindBar(
                         .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
                 )
             }
-            IconButton(onClick = onPrev, modifier = Modifier.size(48.dp)) {
+            ExpressiveIconButton(onClick = onPrev, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.KeyboardArrowUp, "Previous match", Modifier.size(22.dp))
             }
-            IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+            ExpressiveIconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.KeyboardArrowDown, "Next match", Modifier.size(22.dp))
             }
-            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+            ExpressiveIconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Close, "Close find", Modifier.size(20.dp))
             }
         }
@@ -965,7 +968,7 @@ fun BrowserOptionsSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.browserGlassSheet(glassBackdrop),
         shape = DashShape.Sheet,
@@ -1139,7 +1142,7 @@ fun BrowserOptionsSheet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f),
                             )
-                            Surface(
+                            ExpressiveSurface(
                                 shape = DashShape.Pill,
                                 color = if (perm == BrowserSitePermission.ALLOW) {
                                     MaterialTheme.colorScheme.primaryContainer
@@ -1235,7 +1238,7 @@ private fun BrowserQuickAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         shape = DashShape.Tile,
         color = if (active) MaterialTheme.colorScheme.primaryContainer

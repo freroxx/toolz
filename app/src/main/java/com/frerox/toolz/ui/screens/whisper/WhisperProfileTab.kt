@@ -316,7 +316,7 @@ internal fun ProfileTab(
                                 ToolzLoadingIndicator(modifier = Modifier.size(26.dp))
                             }
                         } else {
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
                                 shadowElevation = 2.dp,
@@ -386,7 +386,7 @@ internal fun ProfileTab(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = {
                                 haptic.click()
                                 showVerifyQrDialog = true
@@ -399,7 +399,7 @@ internal fun ProfileTab(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = {
                                 haptic.click()
                                 showAccountSwitcher = true
@@ -431,7 +431,7 @@ internal fun ProfileTab(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = displayName,
                         onValueChange = { displayName = it },
                         label = { Text(stringResource(R.string.st_Whisper_Profile_DisplayName)) },
@@ -440,7 +440,7 @@ internal fun ProfileTab(
                         shape = WhisperTokens.ShapeInner,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = bio,
                         onValueChange = { if (it.length <= 160) bio = it },
                         label = { Text(stringResource(R.string.st_Whisper_Profile_Bio)) },
@@ -493,7 +493,7 @@ internal fun ProfileTab(
                         )
                     }
 
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -570,7 +570,7 @@ internal fun ProfileTab(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f),
                             )
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = if (profile.publicKey != null) {
                                     MaterialTheme.colorScheme.primaryContainer
@@ -597,7 +597,7 @@ internal fun ProfileTab(
                             }
                         }
 
-                        Surface(
+                        ExpressiveSurface(
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             shape = WhisperTokens.ShapeInner,
                             modifier = Modifier
@@ -656,7 +656,7 @@ internal fun ProfileTab(
                         }
 
                         if (BuildConfig.DEBUG) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             WhisperOptionsListItem(
                                 leadingIcon = Icons.Rounded.BugReport,
                                 label = stringResource(R.string.st_Whisper_Diag_Title),
@@ -714,7 +714,7 @@ internal fun ProfileTab(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = {
                                 haptic.click()
                                 showAubupInfoDialog = true
@@ -793,7 +793,7 @@ internal fun ProfileTab(
                         )
                     }
 
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -842,7 +842,7 @@ internal fun ProfileTab(
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Surface(
+            ExpressiveSurface(
                 shape = WhisperTokens.ShapeHero,
                 color = if (com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current) {
                     Color.Transparent
@@ -985,7 +985,7 @@ internal fun ProfileTab(
                         )
                     }
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = whisperCode,
                         onValueChange = {
                             val next = if (usePassword) it.take(256) else it.filter(Char::isDigit).take(6)
@@ -1009,7 +1009,7 @@ internal fun ProfileTab(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = confirmWhisperCode,
                         onValueChange = {
                             val next = if (usePassword) it.take(256) else it.filter(Char::isDigit).take(6)
@@ -1345,13 +1345,13 @@ internal fun ProfileTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!isTokenUser) {
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = passwordInput,
                             onValueChange = { passwordInput = it },
                             label = { Text(stringResource(R.string.st_Whisper_Bypass_PasswordLabel)) },
                             leadingIcon = { Icon(Icons.Rounded.Lock, null) },
                             trailingIcon = {
-                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                ExpressiveIconButton(onClick = { passwordVisible = !passwordVisible }) {
                                     // V2-FIX M-H2: existing localized content descriptions.
                                     Icon(
                                         if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
@@ -1694,7 +1694,7 @@ private fun DisconnectDeviceDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = secret,
                     onValueChange = { secret = it.take(256); error = null },
                     label = {
@@ -1770,7 +1770,7 @@ private fun AccountSwitcherSheet(
 ) {
     val maxAccounts = com.frerox.toolz.data.whisper.WhisperAccountStore.MAX_ACCOUNTS
     val atLimit = accounts.size >= maxAccounts
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1793,7 +1793,7 @@ private fun AccountSwitcherSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = if (atLimit) {
                         MaterialTheme.colorScheme.secondaryContainer
@@ -1818,7 +1818,7 @@ private fun AccountSwitcherSheet(
             accounts.forEach { acc ->
                 val isActive = acc.userId == activeUserId
                 val isSwitching = switchingAccountId == acc.userId
-                Surface(
+                ExpressiveSurface(
                     onClick = { if (!isActive && switchingAccountId == null) onSelectAccount(acc) },
                     enabled = !isActive && switchingAccountId == null,
                     shape = RoundedCornerShape(22.dp),
@@ -1873,7 +1873,7 @@ private fun AccountSwitcherSheet(
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp),
                             )
-                            else -> IconButton(
+                            else -> ExpressiveIconButton(
                                 onClick = { onRemoveAccount(acc.userId) },
                                 enabled = switchingAccountId == null,
                             ) {
@@ -1889,7 +1889,7 @@ private fun AccountSwitcherSheet(
                 }
             }
 
-            Surface(
+            ExpressiveSurface(
                 onClick = onAddAccount,
                 enabled = !atLimit && switchingAccountId == null,
                 shape = RoundedCornerShape(22.dp),
@@ -2005,7 +2005,7 @@ private fun ConnectAccountSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2054,7 +2054,7 @@ private fun ConnectAccountSheet(
 
             when (mode) {
                 ConnectAccountMode.USERNAME -> {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = usernameOrToken,
                         onValueChange = { usernameOrToken = it; error = null },
                         label = { Text("Username") },
@@ -2063,7 +2063,7 @@ private fun ConnectAccountSheet(
                         shape = WhisperTokens.ShapeInner,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = password,
                         onValueChange = { password = it; error = null },
                         label = { Text("Password") },
@@ -2076,7 +2076,7 @@ private fun ConnectAccountSheet(
                     )
                 }
                 ConnectAccountMode.TOKEN -> {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = usernameOrToken,
                         onValueChange = { usernameOrToken = it; error = null },
                         label = { Text("Whisper token (64 hex chars)") },
@@ -2100,7 +2100,7 @@ private fun ConnectAccountSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = whisperCode,
                         onValueChange = { whisperCode = it; error = null },
                         label = { Text("Whisper recovery code") },

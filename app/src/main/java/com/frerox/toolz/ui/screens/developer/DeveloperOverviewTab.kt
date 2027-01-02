@@ -51,6 +51,7 @@ import com.frerox.toolz.ui.screens.developer.components.DevInlineNotice
 import com.frerox.toolz.ui.screens.developer.components.DevPill
 import com.frerox.toolz.ui.screens.developer.components.DevSectionTitle
 import com.frerox.toolz.ui.screens.developer.components.RuntimeStatsCard
+import com.frerox.toolz.ui.components.ExpressiveDivider
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -108,7 +109,7 @@ fun DeveloperOverviewTab(
                     supporting = "Search every argument-free route in the app",
                     onClick = onOpenRouteLauncher,
                 )
-                HorizontalDivider(
+                ExpressiveDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
                 DevActionRow(
@@ -117,7 +118,7 @@ fun DeveloperOverviewTab(
                     supporting = "Apply the current sandbox selection to every screen now",
                     onClick = onRestart,
                 )
-                HorizontalDivider(
+                ExpressiveDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
                 DevActionRow(
@@ -195,7 +196,7 @@ fun DeveloperOverviewTab(
                         trailing = { DevPill("${preset.toolCount} tools") },
                     )
                     if (index != DevPreset.entries.lastIndex) {
-                        HorizontalDivider(
+                        ExpressiveDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         )
                     }

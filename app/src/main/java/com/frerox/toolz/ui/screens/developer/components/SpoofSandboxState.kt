@@ -42,6 +42,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -89,7 +90,7 @@ fun SandboxRouteBanner(navController: NavHostController) {
             .padding(top = 10.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Surface(
+        ExpressiveSurface(
             onClick = {
                 try {
                     navController.navigate(Screen.DeveloperMode.route) { launchSingleTop = true }

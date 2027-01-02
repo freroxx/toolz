@@ -209,6 +209,14 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
+import com.frerox.toolz.ui.components.ToolzTonalExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveBasicAlertDialog
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SECTION 1 ─ Constants & Utilities
@@ -451,7 +459,7 @@ fun TodoScreen(
                     subtitle = "${uiState.completedToday.size} of $totalCount done today",
                     navigationIcon = {
                         if (onNavigateBack != null) {
-                            IconButton(onClick = onNavigateBack) {
+                            ExpressiveIconButton(onClick = onNavigateBack) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = stringResource(R.string.st_TodoScreen_c3d4)
@@ -461,7 +469,7 @@ fun TodoScreen(
                     },
                     actions = {
                         Box {
-                            IconButton(onClick = { showSortMenu = true }) {
+                            ExpressiveIconButton(onClick = { showSortMenu = true }) {
                                 Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.st_TodoScreen_e5f6))
                             }
                             SortDropdownMenu(
@@ -532,7 +540,7 @@ fun TodoScreen(
             ExactAlarmBanner(modifier = Modifier.padding(horizontal = 16.dp))
 
             // ── D-P2-02 search (title+desc+category+subTasks) ─────────────────
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = searchText,
                 onValueChange = {
                     searchText = it
@@ -541,7 +549,7 @@ fun TodoScreen(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchText.isNotEmpty()) {
-                        IconButton(onClick = {
+                        ExpressiveIconButton(onClick = {
                             searchText = ""
                             viewModel.setSearchQuery("")
                         }) {
@@ -772,7 +780,7 @@ fun TodoScreen(
             },
             title = { Text("New category") },
             text = {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = newCategoryName,
                     onValueChange = { if (it.length <= 24) newCategoryName = it },
                     label = { Text("Category name") },
@@ -943,7 +951,7 @@ private fun SessionBanner(
     modifier: Modifier = Modifier
 ) {
     val vibrationManager = LocalVibrationManager.current
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.fillMaxWidth(),
         shape = SmallExpressiveShape,
         color = MaterialTheme.colorScheme.tertiaryContainer
@@ -975,7 +983,7 @@ private fun SessionBanner(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            FilledTonalIconButton(
+            ToolzTonalExpressiveIconButton(
                 onClick = {
                     vibrationManager?.vibrateTick()
                     onStop()
@@ -1018,7 +1026,7 @@ private fun ExactAlarmBanner(modifier: Modifier = Modifier) {
         exit = shrinkVertically(tween(200)) + fadeOut(),
         modifier = modifier
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = SmallExpressiveShape,
             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
             modifier = Modifier.fillMaxWidth()
@@ -1308,7 +1316,7 @@ private fun TaskCardSurface(
                     ),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         modifier = Modifier.padding(bottom = 8.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                     )
@@ -1377,7 +1385,7 @@ private fun AnimatedCheckbox(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = CircleShape,
             color = if (checked) color.copy(alpha = 0.2f) else Color.Transparent,
             border = androidx.compose.foundation.BorderStroke(2.dp, color.copy(alpha = 0.7f)),
@@ -1435,7 +1443,7 @@ private fun SessionIconButton(
                 Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.st_TodoScreen_o5p6), modifier = Modifier.size(18.dp))
             }
         } else {
-            FilledTonalIconButton(
+            ToolzTonalExpressiveIconButton(
                 onClick = {
                     vibrationManager?.vibrateTick()
                     onStartSession()
@@ -1495,7 +1503,7 @@ private fun SubTaskRow(subTask: SubTask, onToggle: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(6.dp),
             color = if (subTask.isDone) MaterialTheme.colorScheme.primary.copy(0.15f) else Color.Transparent,
             border = androidx.compose.foundation.BorderStroke(
@@ -1582,7 +1590,7 @@ private fun CompletedTaskCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Filled check icon
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                     modifier = Modifier
@@ -1651,7 +1659,7 @@ private fun CompletedSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        HorizontalDivider(
+        ExpressiveDivider(
             modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         )
@@ -1667,7 +1675,7 @@ private fun CompletedSectionHeader(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.size(18.dp)
         )
-        HorizontalDivider(
+        ExpressiveDivider(
             modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         )
@@ -1891,7 +1899,7 @@ private fun QuickAddBar(
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    HorizontalDivider(
+                    ExpressiveDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                     )
 
@@ -1916,7 +1924,7 @@ private fun QuickAddBar(
                                 animationSpec = spring(Spring.DampingRatioLowBouncy),
                                 label = "pScale_$p"
                             )
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = if (isSelected) pColor.copy(alpha = 0.22f) else pColor.copy(alpha = 0.10f),
                                 border = androidx.compose.foundation.BorderStroke(
@@ -2158,7 +2166,7 @@ private fun TaskDetailSheet(
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = { requestDismiss() },
         sheetState = sheetState,
         shape = MediumExpressiveShape,
@@ -2197,7 +2205,7 @@ private fun TaskDetailSheet(
                     modifier = Modifier.weight(1f)
                 )
                 if (!isNewTask) {
-                    IconButton(onClick = { showDeleteConfirm = true }) {
+                    ExpressiveIconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
                             Icons.Rounded.Delete,
                             contentDescription = stringResource(R.string.st_TodoScreen_q7r8),
@@ -2208,7 +2216,7 @@ private fun TaskDetailSheet(
             }
 
             // ── Title field ───────────────────────────────────────────────────
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = editTitle,
                 onValueChange = { editTitle = it },
                 label = { Text(stringResource(R.string.st_TodoScreen_c5d6)) },
@@ -2221,7 +2229,7 @@ private fun TaskDetailSheet(
             Spacer(Modifier.height(10.dp))
 
             // ── Description field ─────────────────────────────────────────────
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = editDescription,
                 onValueChange = { editDescription = it },
                 label = { Text(stringResource(R.string.st_TodoScreen_e7f8)) },
@@ -2252,7 +2260,7 @@ private fun TaskDetailSheet(
                         animationSpec = spring(Spring.DampingRatioLowBouncy),
                         label = "sheetPriority_$p"
                     )
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier
                             .weight(1f)
                             .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -2428,7 +2436,7 @@ private fun TaskDetailSheet(
                             }
                         )
                         Spacer(Modifier.weight(1f))
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { editSubTasks = editSubTasks.filter { it.id != sub.id } },
                             modifier = Modifier.size(32.dp)
                         ) {
@@ -2448,7 +2456,7 @@ private fun TaskDetailSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
+                    ExpressiveOutlinedTextField(
                         value = newSubTaskText,
                         onValueChange = { newSubTaskText = it },
                         placeholder = { Text(stringResource(R.string.st_TodoScreen_o7p8), style = MaterialTheme.typography.bodySmall) },
@@ -2476,7 +2484,7 @@ private fun TaskDetailSheet(
                         enter = scaleIn(spring(Spring.DampingRatioLowBouncy)) + fadeIn(),
                         exit = scaleOut() + fadeOut()
                     ) {
-                        FilledTonalIconButton(
+                        ToolzTonalExpressiveIconButton(
                             onClick = {
                                 editSubTasks = editSubTasks + SubTask(
                                     id = UUID.randomUUID().toString(),
@@ -2580,8 +2588,8 @@ private fun TaskDetailSheet(
 
     // Delete confirmation dialog
     if (showDeleteConfirm) {
-        BasicAlertDialog(onDismissRequest = { showDeleteConfirm = false }) {
-            Surface(shape = SquircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        ExpressiveBasicAlertDialog(onDismissRequest = { showDeleteConfirm = false }) {
+            ExpressiveSurface(shape = SquircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     Icon(
                         Icons.Rounded.Warning,
@@ -2658,7 +2666,7 @@ private fun TaskDetailSheet(
 
 @Composable
 private fun CategoryBadge(label: String, alpha: Float = 1f) {
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = alpha * 0.6f)
     ) {
@@ -2675,7 +2683,7 @@ private fun CategoryBadge(label: String, alpha: Float = 1f) {
 @Composable
 private fun DueDateBadge(label: String, urgencyColor: Color?) {
     val color = urgencyColor ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = (urgencyColor ?: Color.Transparent).copy(alpha = 0.12f),
         border = if (urgencyColor != null) androidx.compose.foundation.BorderStroke(
@@ -2700,7 +2708,7 @@ private fun DueDateBadge(label: String, urgencyColor: Color?) {
 
 @Composable
 private fun SubtaskCountBadge(done: Int, total: Int, expanded: Boolean, onToggle: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
         modifier = Modifier.clickable(
@@ -2741,7 +2749,7 @@ private fun SortDropdownMenu(
     onDismiss: () -> Unit,
     onOrderSelected: (TaskSortOrder) -> Unit
 ) {
-    DropdownMenu(
+    ExpressiveDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         shape = SmallExpressiveShape,
@@ -2754,7 +2762,7 @@ private fun SortDropdownMenu(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             fontWeight = FontWeight.Bold
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(0.3f))
+        ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(0.3f))
         TaskSortOrder.entries.forEach { order ->
             DropdownMenuItem(
                 text = {

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frerox.toolz.data.search.SearchHistoryEntry
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 private const val DAY_MS = 24 * 60 * 60 * 1000L
 private val TIME_GROUP_ORDER = listOf("Today", "Yesterday", "This week", "Older")
@@ -123,7 +124,7 @@ private fun groupByRecency(history: List<SearchHistoryEntry>): List<Pair<String,
 @Composable
 private fun RecentTimelineRow(query: String, onClick: () -> Unit, onDelete: () -> Unit) {
     val haptic = rememberToolzHapticFeedback()
-    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    ExpressiveSurface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Rounded.History, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
             Text(query, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -146,7 +147,7 @@ private fun RecentTimelineRow(query: String, onClick: () -> Unit, onDelete: () -
 @Composable
 private fun EmptyTimeline(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(modifier = Modifier.size(64.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        ExpressiveSurface(modifier = Modifier.size(64.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Rounded.ManageSearch, null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
             }

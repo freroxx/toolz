@@ -87,7 +87,7 @@ fun VoiceRecorderScreen(
             ExpressiveTopAppBar(
                 title = title,
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -98,7 +98,7 @@ fun VoiceRecorderScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             showSettingsSheet = true
@@ -361,7 +361,7 @@ private fun RecordingStatusCard(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
-                AssistChip(
+                ExpressiveAssistChip(
                     onClick = {},
                     enabled = false,
                     label = {
@@ -412,7 +412,7 @@ private fun RecordingStatusCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         uiState.marks.takeLast(5).forEach { mark ->
-                            SuggestionChip(
+                            ExpressiveSuggestionChip(
                                 onClick = {},
                                 enabled = false,
                                 label = {
@@ -647,7 +647,7 @@ private fun RecordingCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Play/Stop icon
-                FilledTonalIconButton(
+                ToolzTonalExpressiveIconButton(
                     onClick = onTogglePlay,
                     modifier = Modifier.size(48.dp),
                     shape = SmallExpressiveShape,
@@ -695,7 +695,7 @@ private fun RecordingCard(
                     )
                 }
 
-                IconButton(
+                ExpressiveIconButton(
                     onClick = { showDeleteDialog = true },
                     modifier = Modifier.size(36.dp)
                 ) {
@@ -768,7 +768,7 @@ private fun RecordingCard(
             onDismissRequest = { showRenameDialog = false },
             title = { Text(stringResource(R.string.st_VoiceRecorderScreen_r3e5)) },
             text = {
-                OutlinedTextField(
+                ExpressiveOutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -853,7 +853,7 @@ private fun EmptyRecordingsView() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(88.dp),
                 shape = LargeExpressiveShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -894,7 +894,7 @@ fun VoiceRecorderSettingsSheet(
     onDeviceSelect: (String) -> Unit,
     onBackgroundToggle: (Boolean) -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = ExtraLargeExpressiveShape

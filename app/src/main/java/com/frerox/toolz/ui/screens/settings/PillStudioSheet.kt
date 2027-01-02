@@ -148,6 +148,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @Immutable
 private data class PillIntegration(
@@ -271,7 +273,7 @@ fun PillStudioSheet(
         setPageEnabled(viewModel, id, on)
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = DashShape.Sheet,
@@ -349,7 +351,7 @@ fun PillStudioSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Surface(
+                    ExpressiveSurface(
                         shape = DashShape.Card,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth(),
@@ -403,7 +405,7 @@ fun PillStudioSheet(
                     Spacer(Modifier.height(24.dp))
                     SectionTitle(stringResource(R.string.st_PillStudio_Appearance))
                     Spacer(Modifier.height(8.dp))
-                    Surface(
+                    ExpressiveSurface(
                         shape = DashShape.Card,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth(),
@@ -486,7 +488,7 @@ private fun PillStage(
     active: List<String>,
     onShowPillChange: (Boolean) -> Unit,
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = DashShape.Card,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
@@ -531,7 +533,7 @@ private fun PillPreview(active: List<String>, visible: Boolean) {
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "pillVisible",
     )
-    Surface(
+    ExpressiveSurface(
         shape = CircleShape,
         color = colors.surfaceContainerHighest,
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f)),
@@ -556,7 +558,7 @@ private fun PillPreview(active: List<String>, visible: Boolean) {
                 val meta = id?.let { pageMetaById[it] }
                 val tint = meta?.color ?: colors.primary
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = CircleShape, color = tint.copy(alpha = 0.18f), modifier = Modifier.size(32.dp)) {
+                    ExpressiveSurface(shape = CircleShape, color = tint.copy(alpha = 0.18f), modifier = Modifier.size(32.dp)) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(meta?.icon ?: Icons.Rounded.Home, null, tint = tint, modifier = Modifier.size(18.dp))
                         }
@@ -808,7 +810,7 @@ private fun PageRow(
             }
             .padding(vertical = 4.dp),
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = DashShape.Card,
             color = container,
             modifier = Modifier
@@ -851,7 +853,7 @@ private fun PageRow(
                         .graphicsLayer { alpha = contentAlpha },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(12.dp),
                         color = meta.color.copy(alpha = 0.15f),
                         modifier = Modifier.size(40.dp),
@@ -1095,7 +1097,7 @@ private fun ToggleRow(
             .graphicsLayer { alpha = if (enabled) 1f else 0.55f },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(12.dp),
             color = tint.copy(alpha = 0.15f),
             modifier = Modifier.size(40.dp),

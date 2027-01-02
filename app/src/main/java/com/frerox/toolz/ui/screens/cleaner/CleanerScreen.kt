@@ -308,7 +308,7 @@ fun CleanerScreen(
             ExpressiveTopAppBar(
                 title = title,
                 subtitle = subtitle,
-                navigationIcon = { IconButton(onClick = { if (showTrashSheet) showTrashSheet = false else if (gridCategory != null) viewModel.closeGridView() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
+                navigationIcon = { ExpressiveIconButton(onClick = { if (showTrashSheet) showTrashSheet = false else if (gridCategory != null) viewModel.closeGridView() else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
                 actions = {
                     if (scanState is ScanState.Scanning) {
                         com.frerox.toolz.ui.components.ToolzExpressiveTextButton(onClick = { viewModel.cancelScan() }) {
@@ -316,11 +316,11 @@ fun CleanerScreen(
                         }
                     } else {
                         if (scanState is ScanState.Results || scanState is ScanState.Done) {
-                            IconButton(onClick = { viewModel.startScan() }) {
+                            ExpressiveIconButton(onClick = { viewModel.startScan() }) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = "Rescan")
                             }
                         }
-                        IconButton(onClick = { showTrashSheet = true }) {
+                        ExpressiveIconButton(onClick = { showTrashSheet = true }) {
                             BadgedBox(
                                 badge = {
                                     if (trashEntries.isNotEmpty()) {
@@ -455,7 +455,7 @@ private fun IdleMinimal(
 
         // Dedicated Trash Card if trash contains deleted files
         if (trashTotalBytes > 0) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
@@ -467,7 +467,7 @@ private fun IdleMinimal(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                         modifier = Modifier.size(40.dp)
@@ -508,7 +508,7 @@ private fun IdleMinimal(
         missing.forEach { id ->
             when (id) {
                 GateId.ALL_FILES -> {
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Rounded.Lock, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                             Text("Allow all-files access", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp), modifier = Modifier.weight(1f))
@@ -517,7 +517,7 @@ private fun IdleMinimal(
                     }
                 }
                 GateId.MEDIA -> {
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSurface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Rounded.PermMedia, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                             Text("Allow photos & videos", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp), modifier = Modifier.weight(1f))
@@ -557,7 +557,7 @@ private fun ResultsMinimal(
     // Genuinely empty scan → celebratory empty state, not a blank list
     if (state.categories.isEmpty() || state.categories.all { it.items.isEmpty() }) {
         Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(64.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
+            ExpressiveSurface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(64.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
             Spacer(Modifier.height(16.dp))
             Text("Sparkling clean", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium))
             Spacer(Modifier.height(4.dp))
@@ -620,7 +620,7 @@ private fun ResultsMinimal(
 
             if (trashBytes > 0) {
                 item {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier
@@ -693,7 +693,7 @@ private fun ResultsMinimal(
 
 @Composable private fun CleaningMinimal(state: ScanState.Cleaning, onCancel: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.CleaningServices, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
+        ExpressiveSurface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.CleaningServices, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
         Spacer(Modifier.height(16.dp))
         Text("Cleaning…", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 16.sp))
         Spacer(Modifier.height(12.dp))
@@ -720,7 +720,7 @@ private fun DoneMinimal(
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
+        ExpressiveSurface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
         Spacer(Modifier.height(12.dp))
         Text("Cleaning Complete", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp))
         Text(Formatter.formatFileSize(LocalContext.current, result.freedBytes) + " freed • ${result.clearedCount} cleared", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -733,7 +733,7 @@ private fun DoneMinimal(
         if (extras.isNotEmpty()) Text(extras.joinToString(" • "), style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 
         Spacer(Modifier.height(8.dp))
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.padding(vertical = 4.dp)
@@ -766,7 +766,7 @@ private fun DoneMinimal(
             val visible = if (showFailed) actionable else actionable.take(3)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 visible.forEach { item ->
-                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSurface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(item.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), maxLines = 1)
@@ -814,7 +814,7 @@ private fun DoneMinimal(
 }
 @Composable private fun ErrorMinimal(msg:String, onRetry:()->Unit, onDismiss:()->Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onErrorContainer) } }
+        ExpressiveSurface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.size(56.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onErrorContainer) } }
         Spacer(Modifier.height(16.dp))
         Text("The scan hit a snag", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, fontSize = 16.sp))
         Text(msg, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)

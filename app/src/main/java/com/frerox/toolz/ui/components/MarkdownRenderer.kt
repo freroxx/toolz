@@ -544,7 +544,7 @@ fun MarkdownSegment(
                 )
             }
         }
-        MdSegment.Divider -> HorizontalDivider(modifier.padding(vertical = 12.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(0.4f))
+        MdSegment.Divider -> ExpressiveDivider(modifier.padding(vertical = 12.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(0.4f))
     }
 }
 
@@ -667,7 +667,7 @@ fun MarkdownTable(
     )
     val border = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
 
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f),
         border = androidx.compose.foundation.BorderStroke(1.dp, border),
@@ -698,7 +698,7 @@ fun MarkdownTable(
                     )
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = border)
+            ExpressiveDivider(thickness = 1.dp, color = border)
             // Rows
             rows.forEachIndexed { r, row ->
                 Row(
@@ -721,7 +721,7 @@ fun MarkdownTable(
                     }
                 }
                 if (r < rows.lastIndex) {
-                    HorizontalDivider(thickness = 0.5.dp, color = border.copy(alpha = 0.7f))
+                    ExpressiveDivider(thickness = 0.5.dp, color = border.copy(alpha = 0.7f))
                 }
             }
         }
@@ -787,7 +787,7 @@ fun MarkdownCodeBlock(language: String, code: String, modifier: Modifier = Modif
     val scroll = rememberScrollState()
     val langLabel = language.trim().lowercase().ifBlank { "code" }
 
-    Surface(
+    ExpressiveSurface(
         color    = Color(0xFF16181D),
         shape    = RoundedCornerShape(14.dp),
         border   = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
@@ -827,7 +827,7 @@ fun MarkdownCodeBlock(language: String, code: String, modifier: Modifier = Modif
                             color = if (done) Color(0xFF7CD992) else Color(0xFFB8C0CC),
                         )
                     }
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             haptic.click()
                             clipboardManager.setText(AnnotatedString(code))

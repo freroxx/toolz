@@ -42,6 +42,7 @@ import com.frerox.toolz.data.search.BookmarkEntry
 import com.frerox.toolz.ui.screens.dashboard.DashShape
 import com.frerox.toolz.ui.screens.dashboard.DashSpace
 import com.frerox.toolz.ui.screens.search.components.PrivacyFaviconImage
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * Internal new-tab page. The omnibox pill is the search box; this page only
@@ -128,7 +129,7 @@ fun BrowserStartPage(
                             "Pick up where you left off",
                             style = MaterialTheme.typography.labelLarge,
                         )
-                        Surface(
+                        ExpressiveSurface(
                             onClick = { onOpenUrl(visit.url) },
                             shape = DashShape.Tile,
                             color = colors.surfaceContainerHigh,
@@ -183,7 +184,7 @@ private fun StartPageRail(
         Text(heading, style = MaterialTheme.typography.labelLarge)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(DashSpace.M)) {
             items(entries, key = { it.second }) { (title, url) ->
-                Surface(
+                ExpressiveSurface(
                     onClick = { onOpenUrl(url) },
                     shape = DashShape.Card,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,

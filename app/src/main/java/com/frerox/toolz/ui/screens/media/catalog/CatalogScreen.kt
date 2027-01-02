@@ -208,6 +208,12 @@ import java.util.Locale
 import kotlin.math.max
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.frerox.toolz.ui.components.ExpressiveAssistChip
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveRadioButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -631,7 +637,7 @@ fun CatalogContent(
                         item(span = StaggeredGridItemSpan.FullLine) { CatalogSectionSkeleton(listMode = state.layoutMode == LayoutMode.LIST) }
                     } else if (state.tracks.isEmpty() && state.error == null) {
                         item(span = StaggeredGridItemSpan.FullLine) {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(28.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
@@ -781,7 +787,7 @@ private fun SectionHeader(title: String, subtitle: String, icon: androidx.compos
             .padding(top = 22.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(34.dp),
             shape = RoundedCornerShape(11.dp),
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
@@ -1195,7 +1201,7 @@ private fun CatalogSearchBar(
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                IconButton(
+                ExpressiveIconButton(
                     onClick = onClear,
                     modifier = Modifier.size(40.dp)
                 ) {
@@ -1253,7 +1259,7 @@ private fun CatalogGridCard(
                     exit = fadeOut() + scaleOut(targetScale = 0.8f),
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(9.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         tonalElevation = 6.dp
@@ -1267,7 +1273,7 @@ private fun CatalogGridCard(
                     }
                 }
                 if (!isFocused) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
                         shape = RoundedCornerShape(9.dp),
                         color = Color.Black.copy(alpha = 0.55f)
@@ -1357,7 +1363,7 @@ private fun CatalogListCard(
                     exit = fadeOut() + scaleOut(targetScale = 0.8f),
                     modifier = Modifier.align(Alignment.TopStart).offset(x = (-4).dp, y = (-4).dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         tonalElevation = 6.dp,
@@ -1410,7 +1416,7 @@ private fun CatalogListCard(
                         onDownload = onDownload,
                         compact = true
                     )
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onMore,
                         modifier = Modifier.size(40.dp)
                     ) {
@@ -1428,7 +1434,7 @@ private fun CatalogListCard(
 }
 @Composable
 private fun CompactDurationBadge(duration: Long) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
     ) {
@@ -1454,7 +1460,7 @@ private fun CompactDurationBadge(duration: Long) {
 }
 @Composable
 private fun DurationBadge(duration: Long) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(8.dp),
         color = Color.Black.copy(alpha = 0.65f),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
@@ -1486,7 +1492,7 @@ private fun DownloadButton(
         label = "catalogDownloadButton"
     ) { state ->
         when (state) {
-            2 -> Surface(
+            2 -> ExpressiveSurface(
                 modifier = Modifier.size(if (compact) 34.dp else 40.dp),
                 shape = RoundedCornerShape(if (compact) 12.dp else 14.dp),
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)
@@ -1519,7 +1525,7 @@ private fun DownloadButton(
                 )
             }
 
-            else -> IconButton(
+            else -> ExpressiveIconButton(
                 onClick = onDownload,
                 modifier = Modifier.size(if (compact) 34.dp else 40.dp),
                 colors = IconButtonDefaults.iconButtonColors(
@@ -1538,7 +1544,7 @@ private fun DownloadButton(
 }
 @Composable
 private fun ErrorCard(message: String, onRetry: () -> Unit) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.82f)
@@ -1563,7 +1569,7 @@ private fun ErrorCard(message: String, onRetry: () -> Unit) {
 @Composable
 private fun HeroSkeleton() {
     val brush = shimmerBrush()
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
@@ -1678,7 +1684,7 @@ private fun CatalogSectionSkeleton(listMode: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (listMode) {
             repeat(4) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
@@ -1734,7 +1740,7 @@ private fun CatalogSectionSkeleton(listMode: Boolean) {
             repeat(2) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(2) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f)
@@ -1776,7 +1782,7 @@ private fun RecommendationSkeleton(compact: Boolean = false) {
     val brush = shimmerBrush()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(if (compact) 2 else 5) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
@@ -1854,7 +1860,7 @@ private fun CatalogTrackActionsSheet(
     onAddToPlaylist: () -> Unit,
     onOpenKaraoke: () -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -1883,12 +1889,12 @@ private fun CatalogTrackActionsSheet(
                     Text(track.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AssistChip(
+                        ExpressiveAssistChip(
                             onClick = {},
                             enabled = false,
                             label = { Text(formatDuration(track.duration)) }
                         )
-                        AssistChip(
+                        ExpressiveAssistChip(
                             onClick = {},
                             enabled = false,
                             label = { Text(if (isDownloaded) stringResource(R.string.st_CatalogScreen_d11) else stringResource(R.string.st_CatalogScreen_on12)) },
@@ -1905,7 +1911,7 @@ private fun CatalogTrackActionsSheet(
             }
 
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
+            ExpressiveDivider()
             Spacer(Modifier.height(8.dp))
 
             CatalogActionRow(stringResource(R.string.st_CatalogScreen_pn13), Icons.Rounded.PlayArrow, onPlayNow)
@@ -1956,7 +1962,7 @@ fun CatalogOnboardingDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(78.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer
@@ -2008,7 +2014,7 @@ fun DownloadOptionsBottomSheet(
     onQualitySelected: (String) -> Unit,
     onStartDownload: () -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -2052,7 +2058,7 @@ fun DownloadOptionsBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 qualitySpecs.forEach { spec ->
                     val selected = currentQuality == spec.key
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { onQualitySelected(spec.key) },
                         shape = RoundedCornerShape(18.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
@@ -2063,7 +2069,7 @@ fun DownloadOptionsBottomSheet(
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = selected, onClick = null)
+                            ExpressiveRadioButton(selected = selected, onClick = null)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
@@ -2213,7 +2219,7 @@ private fun ExpressiveOfflineNotice(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .padding(24.dp)
                 .fillMaxWidth(),

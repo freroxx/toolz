@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 enum class ErrorType { NO_RESULTS, OFFLINE, DNS_ERROR, NETWORK_ERROR, RATE_LIMITED, GENERIC }
 
@@ -102,7 +103,7 @@ fun ErrorState(
                         .scale(pulse)
                         .background(errorContainerFor(errorType).copy(alpha = 0.18f), CircleShape),
                 )
-                Surface(
+                ExpressiveSurface(
                     shape = CircleShape,
                     color = errorContainerFor(errorType).copy(alpha = 0.55f),
                     modifier = Modifier.size(68.dp).scale(pulse * 0.97f),

@@ -96,6 +96,11 @@ import com.frerox.toolz.ui.liquidglass.liquidGlassEffect
 import com.frerox.toolz.ui.screens.media.BreathingDotsIndicator
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import com.frerox.toolz.util.VibrationManager
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveDropdownMenu
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveOutlinedTextField
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Root Sheet
@@ -120,7 +125,7 @@ fun NowPlayingAiBottomSheet(
         viewModel.onSetMutedByAi = onSetMutedByAi
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
         containerColor = Color.Transparent,
@@ -266,7 +271,7 @@ fun AiHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(38.dp),
                     shape = RoundedCornerShape(13.dp),
                     color = MaterialTheme.colorScheme.primaryContainer
@@ -371,7 +376,7 @@ fun AiHeader(
                     if (performanceMode) snap() else spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
                     label = "aiTabW"
                 )
-                Surface(
+                ExpressiveSurface(
                     onClick = { onTabSelected(tab) },
                     modifier = Modifier
                         .weight(weight)
@@ -429,7 +434,7 @@ fun AiHeader(
                 )
             }
         } else {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -447,7 +452,7 @@ fun AiHeader(
         }
 
         Spacer(Modifier.height(14.dp))
-        HorizontalDivider(modifier = Modifier.alpha(0.06f))
+        ExpressiveDivider(modifier = Modifier.alpha(0.06f))
     }
 }
 
@@ -896,7 +901,7 @@ fun MoreInfoTab(state: AiMoreInfoState, isKeyMissing: Boolean, onSaveKey: (Strin
 
 @Composable
 fun InfoCard(title: String, content: String, icon: ImageVector, accentColor: Color) {
-    Surface(
+    ExpressiveSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -904,7 +909,7 @@ fun InfoCard(title: String, content: String, icon: ImageVector, accentColor: Col
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(38.dp),
                     shape = RoundedCornerShape(13.dp),
                     color = accentColor.copy(alpha = 0.12f)
@@ -923,7 +928,7 @@ fun InfoCard(title: String, content: String, icon: ImageVector, accentColor: Col
                 )
             }
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider(modifier = Modifier.alpha(0.07f))
+            ExpressiveDivider(modifier = Modifier.alpha(0.07f))
             Spacer(Modifier.height(16.dp))
             Text(
                 text = content,
@@ -1006,7 +1011,7 @@ private fun RecommendationSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(34.dp), 
                 shape = RoundedCornerShape(12.dp), 
                 color = accentColor.copy(alpha = 0.15f)
@@ -1078,7 +1083,7 @@ fun RecommendationCard(
     var showMenu by remember { mutableStateOf(false) }
 
     Box {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .width(260.dp)
                 .height(300.dp)
@@ -1116,7 +1121,7 @@ fun RecommendationCard(
                 )
 
                 Column(modifier = Modifier.padding(22.dp)) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(80.dp),
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -1154,7 +1159,7 @@ fun RecommendationCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(14.dp))
-                    HorizontalDivider(modifier = Modifier.alpha(0.07f))
+                    ExpressiveDivider(modifier = Modifier.alpha(0.07f))
                     Spacer(Modifier.height(10.dp))
                     Text(
                         rec.explanation,
@@ -1165,7 +1170,7 @@ fun RecommendationCard(
                     )
                 }
 
-                Surface(
+                ExpressiveSurface(
                     onClick = onPlay,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -1188,7 +1193,7 @@ fun RecommendationCard(
             }
         }
 
-        DropdownMenu(
+        ExpressiveDropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
             modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
@@ -1339,7 +1344,7 @@ fun AiEmptyState(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(40.dp)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(72.dp),
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -1370,7 +1375,7 @@ fun AiEmptyState(
 fun AiSparkleButton(onClick: () -> Unit) {
     val performanceMode = LocalPerformanceMode.current
     if (performanceMode) {
-        Surface(
+        ExpressiveSurface(
             onClick = onClick,
             modifier = Modifier.size(46.dp).bouncyClick {},
             shape = CircleShape,
@@ -1407,7 +1412,7 @@ fun AiSparkleButton(onClick: () -> Unit) {
                     CircleShape
                 )
         )
-        Surface(
+        ExpressiveSurface(
             onClick = onClick,
             modifier = Modifier.size(46.dp).bouncyClick {},
             shape = CircleShape,
@@ -1445,7 +1450,7 @@ fun GroqApiKeySetupUI(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier.size(64.dp),
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.primaryContainer
@@ -1474,7 +1479,7 @@ fun GroqApiKeySetupUI(
             textAlign = TextAlign.Center
         )
 
-        OutlinedTextField(
+        ExpressiveOutlinedTextField(
             value = key,
             onValueChange = { key = it },
             modifier = Modifier.fillMaxWidth(),
@@ -1510,7 +1515,7 @@ fun GroqApiKeySetupUI(
         }
 
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider(modifier = Modifier.alpha(0.1f))
+        ExpressiveDivider(modifier = Modifier.alpha(0.1f))
         Spacer(Modifier.height(8.dp))
 
         Text(
@@ -1526,7 +1531,7 @@ fun GroqApiKeySetupUI(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(24.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)

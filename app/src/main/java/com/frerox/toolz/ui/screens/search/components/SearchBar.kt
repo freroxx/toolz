@@ -56,6 +56,8 @@ import com.frerox.toolz.ui.components.expressivePillBorder
 import com.frerox.toolz.ui.screens.dashboard.DashMotion
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import kotlinx.coroutines.delay
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /**
  * The main search/address pill shown at the top of the search screen and
@@ -117,7 +119,7 @@ fun SearchPill(
         label = "pillLeadTint",
     )
 
-    Surface(
+    ExpressiveSurface(
         modifier = modifier
             .height(56.dp)
             .expressivePillBorder(
@@ -191,7 +193,7 @@ fun SearchPill(
                     label = "pillClear",
                 ) { visible ->
                     if (visible) {
-                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(36.dp)) {
+                        ExpressiveIconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 Icons.Rounded.Cancel,
                                 contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_search_clear),
@@ -204,7 +206,7 @@ fun SearchPill(
             }
 
             if (showSettings) {
-                IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp)) {
+                ExpressiveIconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp)) {
                     Icon(
                         Icons.Rounded.Tune,
                         contentDescription = stringResource(com.frerox.toolz.R.string.st_SearchScreen_ws_search_options_desc),

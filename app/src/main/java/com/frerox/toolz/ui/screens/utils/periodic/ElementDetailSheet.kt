@@ -113,6 +113,9 @@ import com.frerox.toolz.ui.liquidglass.rememberReducedMotionEnabled
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
 import java.util.Locale
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -163,7 +166,7 @@ fun ElementDetailSheet(
     }
     val shareChooserTitle = stringResource(R.string.ps_share_chooser_fmt, element.name)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -218,7 +221,7 @@ fun ElementDetailSheet(
                     // Hero header
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         val heroShape = RoundedCornerShape(28.dp)
-                        Surface(
+                        ExpressiveSurface(
                             shape = heroShape,
                             color = if (liquidGlass) Color.Transparent else tileColors.container,
                             border = if (liquidGlass) null else BorderStroke(1.5.dp, tileColors.border),
@@ -443,7 +446,7 @@ private fun EverydaySection(
         }
 
         // Single standout tinted callout for verified fact
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(22.dp),
             color = tintedContainer,
             border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
@@ -478,7 +481,7 @@ private fun EverydaySection(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     element.everydayUses.forEach { use ->
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -506,7 +509,7 @@ private fun EverydaySection(
             ReferenceRow(stringResource(R.string.ps_found_in_nature), occurrenceLabelRes(element.occurrence), showDivider = false)
         }
 
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
             modifier = Modifier.fillMaxWidth(),
@@ -567,7 +570,7 @@ private fun StudentSection(
         )
 
         // Open interactive Bohr canvas framed gently
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -649,7 +652,7 @@ private fun StudentSection(
                         val sign = if (state > 0) "+$state" else "$state"
                         val oxDesc = stringResource(R.string.ps_oxidation_desc_fmt, sign) +
                             if (isCommon) stringResource(R.string.ps_common_suffix) else ""
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(10.dp),
                             color = if (isCommon) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.semantics(mergeDescendants = true) {
@@ -669,7 +672,7 @@ private fun StudentSection(
             }
         }
 
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -687,7 +690,7 @@ private fun StudentSection(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     element.commonCompounds.forEach { compound ->
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -812,7 +815,7 @@ private fun ResearchSection(
         }
 
         if (element.ionizationEnergiesKjMol.isNotEmpty()) {
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -824,7 +827,7 @@ private fun ResearchSection(
             }
         }
 
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -859,7 +862,7 @@ private fun ResearchSection(
             SectionBlock(title = stringResource(R.string.ps_key_isotopes_title), icon = Icons.Rounded.Biotech, accent = accent) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     element.keyIsotopes.forEach { iso ->
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
@@ -888,7 +891,7 @@ private fun ResearchSection(
             }
         }
 
-        Surface(
+        ExpressiveSurface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.34f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.22f)),
@@ -963,7 +966,7 @@ private fun NeighborStepButton(
     )
     val shape = RoundedCornerShape(corner)
     val bg = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-    Surface(
+    ExpressiveSurface(
         shape = shape,
         color = if (liquidGlass) Color.Transparent else bg,
         modifier = Modifier
@@ -1091,7 +1094,7 @@ private fun ReferenceRow(
             )
         }
         if (showDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f))
         }
     }
 }
@@ -1102,7 +1105,7 @@ private fun MetricTile(label: String, value: String, modifier: Modifier = Modifi
     val liquidGlass = LocalLiquidGlassEnabled.current
     val shape = RoundedCornerShape(16.dp)
     val bg = MaterialTheme.colorScheme.surfaceContainerLow
-    Surface(
+    ExpressiveSurface(
         modifier = modifier.then(
             if (liquidGlass) {
                 Modifier.liquidGlassTile(
@@ -1139,7 +1142,7 @@ private fun MetricTile(label: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 private fun InfoPill(text: String, container: Color, content: Color) {
-    Surface(shape = RoundedCornerShape(10.dp), color = container) {
+    ExpressiveSurface(shape = RoundedCornerShape(10.dp), color = container) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,

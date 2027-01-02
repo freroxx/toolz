@@ -413,7 +413,7 @@ fun FullPlayerView(
         )
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = requestClose,
         sheetState = sheetState,
         containerColor = Color.Transparent,
@@ -423,7 +423,7 @@ fun FullPlayerView(
     ) {
         val dynamicColors = rememberDynamicColors(track.thumbnailUri, isDarkTheme)
 
-        Surface(
+        ExpressiveSurface(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -578,7 +578,7 @@ fun FullPlayerView(
                                             animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh)
                                         )
                                     ) {
-                                        Surface(
+                                        ExpressiveSurface(
                                             onClick = { showSleepTimerPicker = true },
                                             shape = RoundedCornerShape(14.dp),
                                             color = MaterialTheme.colorScheme.errorContainer
@@ -620,7 +620,7 @@ fun FullPlayerView(
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         }
-                                        DropdownMenu(
+                                        ExpressiveDropdownMenu(
                                             expanded = showOverflowMenu,
                                             onDismissRequest = { showOverflowMenu = false },
                                             shape = RoundedCornerShape(24.dp)
@@ -637,7 +637,7 @@ fun FullPlayerView(
                                                 onClick = { showOverflowMenu = false; showTagEditor = true },
                                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                             )
-                                            HorizontalDivider(modifier = Modifier.alpha(0.08f).padding(vertical = 4.dp))
+                                            ExpressiveDivider(modifier = Modifier.alpha(0.08f).padding(vertical = 4.dp))
                                             DropdownMenuItem(text = { Text(stringResource(R.string.st_MusicPlayerScreen_st63)) }, onClick = { showOverflowMenu = false; showSleepTimerPicker = true }, leadingIcon = { Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.primary) })
                                             if (isOnlineCatalogTrack) {
                                                 DropdownMenuItem(
@@ -651,13 +651,13 @@ fun FullPlayerView(
                                                 onClick = { showOverflowMenu = false; onToggleMusicSettings() },
                                                 leadingIcon = { Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary) }
                                             )
-                                            HorizontalDivider(modifier = Modifier.alpha(0.08f).padding(vertical = 4.dp))
+                                            ExpressiveDivider(modifier = Modifier.alpha(0.08f).padding(vertical = 4.dp))
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.st_MusicPlayerScreen_ls_menu65)) },
                                                 onClick = { showOverflowMenu = false; showLyricsCustomization = true },
                                                 leadingIcon = { Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary) }
                                             )
-                                            HorizontalDivider(modifier = Modifier.alpha(0.08f).padding(vertical = 4.dp))
+                                            ExpressiveDivider(modifier = Modifier.alpha(0.08f).padding(vertical = 4.dp))
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.st_MusicPlayerScreen_se66), color = MaterialTheme.colorScheme.error) },
                                                 onClick = {
@@ -908,7 +908,7 @@ fun FullPlayerView(
                                 val prevArt = prevPreviewTrack
 
                                 if (nextArt != null) {
-                                    Surface(
+                                    ExpressiveSurface(
                                         modifier = Modifier
                                             .size(artSize)
                                             .graphicsLayer {
@@ -935,7 +935,7 @@ fun FullPlayerView(
                                 }
 
                                 if (prevArt != null) {
-                                    Surface(
+                                    ExpressiveSurface(
                                         modifier = Modifier
                                             .size(artSize)
                                             .graphicsLayer {
@@ -967,7 +967,7 @@ fun FullPlayerView(
                                 // its position during both manual drag and the post-release
                                 // commit/cancel spring. All per-frame reads live inside
                                 // graphicsLayer, same reasoning as above.
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier
                                         .size(artSize)
                                         .graphicsLayer {
@@ -1346,7 +1346,7 @@ fun FullPlayerView(
                                     )
                                 }
                             } else {
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(if (isCompactPlayer) 52.dp else 56.dp),
@@ -1424,7 +1424,7 @@ private fun SegmentToggle(
         animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
         label = "segmentEmphasis"
     )
-    Surface(
+    ExpressiveSurface(
         onClick = onClick,
         modifier = Modifier
             .size(46.dp)
@@ -1437,7 +1437,7 @@ private fun SegmentToggle(
             Icon(if (checked) checkedIcon else uncheckedIcon, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
             badgeCount?.let { count ->
                 val badgeText = if (count > 99) "99+" else count.toString()
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = 3.dp, end = 2.dp)
@@ -1498,7 +1498,7 @@ fun MusicSettingsSheet(
     val isSpeedModified = kotlin.math.abs(state.playbackSpeed - 1.0f) > 0.01f
     val isEqModified = state.equalizerPreset == "Custom" || (state.equalizerPreset != "Flat" && state.equalizerPreset != "Normal")
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1574,7 +1574,7 @@ fun MusicSettingsSheet(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Surface(
+                    ExpressiveSurface(
                         onClick = {
                             haptics.tick()
                             lastSpeedStep = 5
@@ -1692,7 +1692,7 @@ fun MusicSettingsSheet(
                         .height(80.dp)
                 )
 
-                HorizontalDivider(
+                ExpressiveDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                 )
@@ -1854,7 +1854,7 @@ fun MusicSettingsSheet(
                             }
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                        ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2593,7 +2593,7 @@ fun AudioVisualizerHalo(
     onDismiss: () -> Unit
 ) {
     var showCustomDialog by remember { mutableStateOf(false) }
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -2621,7 +2621,7 @@ fun AudioVisualizerHalo(
 
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(modifier = Modifier.size(42.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    ExpressiveSurface(modifier = Modifier.size(42.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
                         }
@@ -2651,7 +2651,7 @@ fun AudioVisualizerHalo(
             }
 
             Spacer(Modifier.height(18.dp))
-            HorizontalDivider(modifier = Modifier.alpha(0.08f))
+            ExpressiveDivider(modifier = Modifier.alpha(0.08f))
             Spacer(Modifier.height(16.dp))
 
             listOf(listOf(5, 10, 15), listOf(30, 45, 60), listOf(90)).forEach { row ->

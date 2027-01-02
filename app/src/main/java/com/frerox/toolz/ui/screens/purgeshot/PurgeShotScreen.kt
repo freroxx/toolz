@@ -181,14 +181,14 @@ fun PurgeShotScreen(
                     else -> stringResource(R.string.st_PurgeShot_Subtitle_Queued, pending.size, nextPurge?.let { formatRemaining(it.scheduledDeleteAtMs - System.currentTimeMillis()) } ?: "—")
                 },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onBack,
                         modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                     ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 },
                 actions = {
                     if (pending.isNotEmpty()) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = { showClearConfirm = true },
                             modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f))
                         ) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.st_PurgeShot_ClearAll), tint = MaterialTheme.colorScheme.error) }
@@ -235,7 +235,7 @@ fun PurgeShotScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Surface(
+                            ExpressiveSurface(
                                 modifier = Modifier.size(44.dp),
                                 shape = CircleShape,
                                 color = if (isFullySetup) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primary
@@ -266,7 +266,7 @@ fun PurgeShotScreen(
                                     color = if (isFullySetup) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                 )
                             }
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isFullySetup) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                             ) {
@@ -303,7 +303,7 @@ fun PurgeShotScreen(
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Surface(modifier = Modifier.size(48.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primary) {
+                                ExpressiveSurface(modifier = Modifier.size(48.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primary) {
                                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Bolt, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                                 }
                                 Column(Modifier.weight(1f)) {
@@ -422,7 +422,7 @@ fun PurgeShotScreen(
                     item {
                         ExpressiveCard(onClick = {}, enabled = false, shape = RoundedCornerShape(24.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Column(Modifier.padding(28.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Surface(modifier = Modifier.size(64.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)) {
+                                ExpressiveSurface(modifier = Modifier.size(64.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)) {
                                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoDelete, null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
                                 }
                                 Text(stringResource(R.string.st_PurgeShot_NoQueuedShots), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
@@ -545,7 +545,7 @@ fun PurgeShotScreen(
 @Composable
 private fun HeroStat(label: String, value: String, modifier: Modifier = Modifier) {
     // Fluid morph: value changes animate with spring
-    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)) {
+    ExpressiveSurface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)) {
         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp, color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
             AnimatedContent(targetState = value, transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.88f)).togetherWith(fadeOut()) }, label = "heroStat") { v ->
@@ -566,7 +566,7 @@ private fun ToggleRow(title: String, subtitle: String, icon: ImageVector, checke
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
-                Surface(modifier = Modifier.size(40.dp), shape = CircleShape, color = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
+                ExpressiveSurface(modifier = Modifier.size(40.dp), shape = CircleShape, color = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 Column(Modifier.weight(1f)) {
@@ -584,7 +584,7 @@ private fun TimerChip(preset: PurgeShotPreset, isAuto: Boolean) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(targetValue = if (pressed) 0.94f else 1f, animationSpec = spring(dampingRatio = 0.55f, stiffness = 480f), label = "chip")
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(16.dp),
         color = if (isAuto) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier
@@ -624,7 +624,7 @@ private fun QueueCard(entry: PurgeShotEntity, onKeep: () -> Unit, onDeleteNow: (
         Column(Modifier.padding(14.dp).animateContentSize(spring(dampingRatio = 0.8f, stiffness = 380f)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Thumbnail preview — fluid
-                Surface(modifier = Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                ExpressiveSurface(modifier = Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     AsyncImage(
                         model = entry.fileUriString,
                         contentDescription = null,
@@ -636,7 +636,7 @@ private fun QueueCard(entry: PurgeShotEntity, onKeep: () -> Unit, onDeleteNow: (
                     Text(entry.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(entry.durationLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Surface(shape = RoundedCornerShape(10.dp), color = if (overdue) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)) {
+                ExpressiveSurface(shape = RoundedCornerShape(10.dp), color = if (overdue) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)) {
                     Text(if (overdue) "Deleting…" else formatRemaining(remaining), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = if (overdue) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
@@ -681,7 +681,7 @@ private fun AutoTimeExpressiveCard(
         label = "autoTimeScale"
     )
     // M3 Expressive: clear tonal card, large rounded, subtle border, spring press
-    Surface(
+    ExpressiveSurface(
         onClick = {
             haptic.tick()
             onClick()
@@ -702,7 +702,7 @@ private fun AutoTimeExpressiveCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.weight(1f)) {
                 // Expressive leading container — primaryContainer circle with Timer icon
-                Surface(modifier = Modifier.size(44.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                ExpressiveSurface(modifier = Modifier.size(44.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     }
@@ -722,7 +722,7 @@ private fun AutoTimeExpressiveCard(
                     Text("Smart Auto deletes after this", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f))
                 }
             }
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.9f)) {
+            ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.9f)) {
                 Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(8.dp).size(18.dp))
             }
         }
@@ -741,7 +741,7 @@ private fun PresetSheet(
     val haptic = rememberToolzHapticFeedback()
     val scrollState = rememberScrollState()
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -769,7 +769,7 @@ private fun PresetSheet(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(46.dp),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer
@@ -800,7 +800,7 @@ private fun PresetSheet(
 
                 // Counter pill
                 val count = selected.size
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(16.dp),
                     color = if (count == 6) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f))
@@ -817,7 +817,7 @@ private fun PresetSheet(
 
             // ── Selected Sequence Preview Strip ──────────────────
             if (selected.isNotEmpty()) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)),
@@ -854,7 +854,7 @@ private fun PresetSheet(
                                 row.forEach { p ->
                                     val itemIdx = selected.indexOf(p)
                                     val isAuto = p.label.equals("Auto", ignoreCase = true)
-                                    Surface(
+                                    ExpressiveSurface(
                                         onClick = {
                                             haptic.tick()
                                             selected = selected.toMutableList().apply { remove(p) }
@@ -869,7 +869,7 @@ private fun PresetSheet(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Surface(
+                                            ExpressiveSurface(
                                                 shape = CircleShape,
                                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                                                 modifier = Modifier.size(20.dp)
@@ -952,7 +952,7 @@ private fun PresetSheet(
                                 label = "presetScale"
                             )
 
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = {
                                     haptic.tick()
                                     selected = when {
@@ -979,7 +979,7 @@ private fun PresetSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Surface(
+                                    ExpressiveSurface(
                                         modifier = Modifier.size(38.dp),
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1012,7 +1012,7 @@ private fun PresetSheet(
                                     }
 
                                     if (isSelected) {
-                                        Surface(
+                                        ExpressiveSurface(
                                             shape = CircleShape,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(22.dp)
@@ -1028,7 +1028,7 @@ private fun PresetSheet(
                                             }
                                         }
                                     } else {
-                                        Surface(
+                                        ExpressiveSurface(
                                             shape = CircleShape,
                                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
                                             modifier = Modifier.size(22.dp)
@@ -1088,7 +1088,7 @@ private fun AutoPickerSheet(
 ) {
     val haptic = rememberToolzHapticFeedback()
     val scrollState = rememberScrollState()
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1107,7 +1107,7 @@ private fun AutoPickerSheet(
             // Header — simple clear M3 Expressive
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(modifier = Modifier.size(40.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                    ExpressiveSurface(modifier = Modifier.size(40.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                         Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }
                     }
                     Column {
@@ -1115,7 +1115,7 @@ private fun AutoPickerSheet(
                         Text("Smart Auto queues with this delay", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)) {
+                ExpressiveSurface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.Info, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                         Text("No popup — auto-queues instantly", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -1123,7 +1123,7 @@ private fun AutoPickerSheet(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f))
 
             // Options — clear selectable cards
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1136,7 +1136,7 @@ private fun AutoPickerSheet(
                         animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
                         label = "autoOptScale"
                     )
-                    Surface(
+                    ExpressiveSurface(
                         onClick = {
                             haptic.tick()
                             onSelect(opt.durationMillis)
@@ -1156,7 +1156,7 @@ private fun AutoPickerSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.weight(1f)) {
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier.size(42.dp),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
@@ -1172,11 +1172,11 @@ private fun AutoPickerSheet(
                             }
                             AnimatedContent(targetState = selected, label = "check") { isSel ->
                                 if (isSel) {
-                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                                    ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
                                         Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.padding(6.dp).size(18.dp))
                                     }
                                 } else {
-                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))) {
+                                    ExpressiveSurface(shape = CircleShape, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))) {
                                         Box(modifier = Modifier.size(30.dp)) {}
                                     }
                                 }
@@ -1264,7 +1264,7 @@ private fun PermissionsSheet(
     val haptic = rememberToolzHapticFeedback()
     val scrollState = rememberScrollState()
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -1287,7 +1287,7 @@ private fun PermissionsSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(46.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer
@@ -1318,7 +1318,7 @@ private fun PermissionsSheet(
 
             // Shizuku 1-tap master grant banner (if Shizuku is authorized)
             if (shizukuAuthorized) {
-                Surface(
+                ExpressiveSurface(
                     onClick = {
                         haptic.success()
                         onForceGrantAll()
@@ -1333,7 +1333,7 @@ private fun PermissionsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
+                        ExpressiveSurface(
                             modifier = Modifier.size(38.dp),
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primary
@@ -1427,7 +1427,7 @@ private fun PermissionsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)),
@@ -1438,7 +1438,7 @@ private fun PermissionsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         modifier = Modifier.size(38.dp),
                         shape = RoundedCornerShape(12.dp),
                         color = if (shizukuAuthorized) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1459,7 +1459,7 @@ private fun PermissionsSheet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            Surface(
+                            ExpressiveSurface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHighest
                             ) {
@@ -1480,7 +1480,7 @@ private fun PermissionsSheet(
                     }
 
                     if (shizukuAuthorized) {
-                        Surface(
+                        ExpressiveSurface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                         ) {
@@ -1531,7 +1531,7 @@ private fun PermissionRow(
     isGranted: Boolean,
     onAction: () -> Unit
 ) {
-    Surface(
+    ExpressiveSurface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.08f)),
@@ -1542,7 +1542,7 @@ private fun PermissionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(38.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = if (isGranted) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1570,7 +1570,7 @@ private fun PermissionRow(
             }
 
             if (isGranted) {
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                 ) {

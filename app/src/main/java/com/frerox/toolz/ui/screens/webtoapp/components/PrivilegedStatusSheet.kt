@@ -45,6 +45,8 @@ import com.frerox.toolz.ui.components.ExpressiveCard
 import com.frerox.toolz.ui.components.ToolzExpressiveButton
 import com.frerox.toolz.ui.components.ToolzOutlinedExpressiveButton
 import com.frerox.toolz.ui.components.fadingEdges
+import com.frerox.toolz.ui.components.ExpressiveIconButton
+import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +57,7 @@ fun PrivilegedStatusSheet(
     onRequestShizukuPermission: () -> Unit,
     onOpenPrivilegedSettings: () -> Unit,
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -96,7 +98,7 @@ fun PrivilegedStatusSheet(
                         )
                     }
                 }
-                IconButton(onClick = onRefresh) {
+                ExpressiveIconButton(onClick = onRefresh) {
                     Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.w2a_refresh_status))
                 }
             }

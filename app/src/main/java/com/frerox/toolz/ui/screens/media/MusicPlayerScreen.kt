@@ -781,7 +781,7 @@ private fun PermissionPlaceholder(onAllow: () -> Unit) {
                 .verticalScroll(rememberScrollState())
         ) {
             StaggeredEntrance(index = 0) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(120.dp),
                     shape = LargeExpressiveShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -932,7 +932,7 @@ fun SpinningDownloadPopup(
                     )
 
                     // Progress percentage overlay
-                    Surface(
+                    ExpressiveSurface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
                         shape = CircleShape,
                         modifier = Modifier.align(Alignment.BottomCenter).offset(y = 12.dp)
@@ -1008,7 +1008,7 @@ fun CatalogStreamQualitySheet(
     onDismiss: () -> Unit,
     onQualitySelected: (String) -> Unit
 ) {
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -1036,7 +1036,7 @@ fun CatalogStreamQualitySheet(
                 "MEDIUM" to "Balanced quality with lighter data use",
                 "LOW" to "Use the smallest available audio stream"
             ).forEach { (quality, description) ->
-                Surface(
+                ExpressiveSurface(
                     onClick = { onQualitySelected(quality) },
                     shape = RoundedCornerShape(20.dp),
                     color = if (currentQuality == quality) {
@@ -1051,7 +1051,7 @@ fun CatalogStreamQualitySheet(
                             .padding(horizontal = 16.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = currentQuality == quality, onClick = null)
+                        ExpressiveRadioButton(selected = currentQuality == quality, onClick = null)
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1131,7 +1131,7 @@ fun CreatePlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("New playlist", fontWeight = FontWeight.SemiBold) },
         text = {
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Playlist name") },
@@ -1214,10 +1214,10 @@ fun PlaylistPickerDialog(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.padding(vertical = 12.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                 shape = CircleShape
@@ -1250,7 +1250,7 @@ fun PlaylistPickerDialog(
                 // fallback — someone saving a track often wants a new
                 // playlist even when others already exist.
                 if (!isCreating) {
-                    Surface(
+                    ExpressiveSurface(
                         onClick = { isCreating = true },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -1273,7 +1273,7 @@ fun PlaylistPickerDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(
+                        ExpressiveOutlinedTextField(
                             value = newPlaylistName,
                             onValueChange = { newPlaylistName = it },
                             placeholder = { Text("Playlist name") },
@@ -1285,7 +1285,7 @@ fun PlaylistPickerDialog(
                                 unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
                             )
                         )
-                        Surface(
+                        ExpressiveSurface(
                             onClick = {
                                 val trimmed = newPlaylistName.trim()
                                 if (trimmed.isNotBlank()) {
@@ -1340,7 +1340,7 @@ fun PlaylistPickerDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(playlists, key = { it.id }) { playlist ->
-                        Surface(
+                        ExpressiveSurface(
                             onClick = {
                                 onSelect(playlist)
                                 onDismiss()
@@ -1355,7 +1355,7 @@ fun PlaylistPickerDialog(
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
+                                ExpressiveSurface(
                                     modifier = Modifier.size(48.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -1427,7 +1427,7 @@ fun LyricCustomizationSheet(
     }
     val fontsScrollState = rememberLazyListState()
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -1472,7 +1472,7 @@ fun LyricCustomizationSheet(
             }
 
             // Live interactive preview using the active Toolz font and alignment.
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1547,7 +1547,7 @@ fun LyricCustomizationSheet(
                             LyricsLayout.CENTER -> Icons.Rounded.FormatAlignCenter
                             LyricsLayout.RIGHT -> Icons.AutoMirrored.Rounded.FormatAlignRight
                         }
-                        Surface(
+                        ExpressiveSurface(
                             onClick = { onSetLayout(layout) },
                             shape = RoundedCornerShape(if (selected) 20.dp else 14.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -1611,7 +1611,7 @@ fun LyricCustomizationSheet(
                     items(offlineFonts, key = { it.first }) { (fontId, fontName) ->
                         val selected = state.lyricsFontId == fontId
                         val family = remember(fontId) { resolveFontFamily(fontId) }
-                        Surface(
+                        ExpressiveSurface(
                             onClick = { onSetFontId(fontId) },
                             shape = RoundedCornerShape(if (selected) 20.dp else 16.dp),
                             color = if (selected) MaterialTheme.colorScheme.primary
@@ -1656,7 +1656,7 @@ private fun LyricToggleRow(
     onToggle: () -> Unit,
     shape: RoundedCornerShape
 ) {
-    Surface(
+    ExpressiveSurface(
         onClick = onToggle,
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh

@@ -151,7 +151,7 @@ fun ScreenLightScreen(
             exit = fadeOut() + shrinkOut(shrinkTowards = Alignment.Center),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            Surface(
+            ExpressiveSurface(
                 color = contentColor.copy(alpha = 0.1f),
                 shape = MediumExpressiveShape,
                 border = BorderStroke(1.dp, contentColor.copy(alpha = 0.1f))
@@ -175,7 +175,7 @@ fun ScreenLightScreen(
             modifier = Modifier.align(Alignment.Center)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.size(160.dp),
                     shape = ExtraLargeExpressiveShape,
                     color = contentColor.copy(alpha = 0.15f),
@@ -236,7 +236,7 @@ fun ScreenLightScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.st_ScreenLightScreen_7c4d))
                     }
                     
-                    Surface(
+                    ExpressiveSurface(
                         color = contentColor.copy(alpha = 0.15f),
                         shape = SmallExpressiveShape
                     ) {
@@ -264,7 +264,7 @@ fun ScreenLightScreen(
                 }
 
                 // Bottom Control Panel
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(24.dp)

@@ -204,7 +204,7 @@ fun FileConverterScreen(
                 title = stringResource(R.string.st_FileConverterScreen_fc1),
                 subtitle = stringResource(R.string.st_FileConverterScreen_cf2),
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             vibrationManager?.vibrateClick()
                             onBack()
@@ -218,7 +218,7 @@ fun FileConverterScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = {
                             highQuality = !highQuality
                             vibrationManager?.vibrateTick()
@@ -378,7 +378,7 @@ fun FileConverterScreen(
                                     fontWeight = FontWeight.Black,
                                 )
                             }
-                            Surface(
+                            ExpressiveSurface(
                                 onClick = { vibrationManager?.vibrateTick(); viewModel.clearHistory() },
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
@@ -592,7 +592,7 @@ private fun BatchIdleView(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Surface(
+                ExpressiveSurface(
                     onClick = { vibrationManager?.vibrateClick(); onAddFiles() },
                     shape = CircleShape,
                     color = primary.copy(alpha = 0.1f),
@@ -716,7 +716,7 @@ private fun StagedFileItem(
                 )
             }
 
-            IconButton(
+            ExpressiveIconButton(
                 onClick = onRemove,
                 modifier = Modifier.size(32.dp),
             ) {
@@ -917,7 +917,7 @@ private fun QuickFormatsGrid(onShowAllFormats: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Black,
             )
-            Surface(
+            ExpressiveSurface(
                 onClick = { vibrationManager?.vibrateTick(); onShowAllFormats() },
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
@@ -1072,7 +1072,7 @@ private fun ConvertingView(
         }
 
         conversionType?.let {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.padding(top = 16.dp),
                 shape = CircleShape,
                 color = primary.copy(alpha = 0.08f),
@@ -1089,7 +1089,7 @@ private fun ConvertingView(
 
         Spacer(Modifier.height(48.dp))
 
-        Surface(
+        ExpressiveSurface(
             onClick = {
                 vibrationManager?.vibrateTick()
                 onCancel()
@@ -1148,7 +1148,7 @@ private fun SuccessView(
             visible = visible,
             enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) + fadeIn(),
         ) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.size(96.dp),
                 shape = CircleShape,
                 color = successColor.copy(alpha = 0.1f),
@@ -1184,7 +1184,7 @@ private fun SuccessView(
 
         // Error notice for partial
         if (partialSuccess && lastErrorMessage != null) {
-            Surface(
+            ExpressiveSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MediumExpressiveShape,
                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
@@ -1359,7 +1359,7 @@ private fun ConversionSummaryCard(
                                 modifier = Modifier.size(14.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary
                             ) {
@@ -1381,7 +1381,7 @@ private fun ConversionSummaryCard(
                 }
 
                 // Quality Badge
-                Surface(
+                ExpressiveSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (highQuality) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                             else MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f),
@@ -1412,7 +1412,7 @@ private fun ConversionSummaryCard(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+            ExpressiveDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
 
             // ── Metric Comparison Bar ─────────────────────────────────────────
             Row(
@@ -1572,7 +1572,7 @@ private fun ConversionSummaryCard(
                             }
 
                             // Action: Open Icon Button
-                            Surface(
+                            ExpressiveSurface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                                 modifier = Modifier.size(36.dp),
@@ -1651,7 +1651,7 @@ private fun ConversionSummaryCard(
             }
 
             // ── Saved Location Footer ─────────────────────────────────────────
-            Surface(
+            ExpressiveSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
@@ -1744,7 +1744,7 @@ fun ConvertedMediaThumbnail(
                         .background(Color.Black.copy(alpha = 0.28f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Surface(
+                    ExpressiveSurface(
                         shape = CircleShape,
                         color = Color.Black.copy(alpha = 0.5f),
                         modifier = Modifier.size(28.dp),
@@ -1864,7 +1864,7 @@ private fun ErrorDialog(message: String, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.st_FileConverterScreen_err40), style = MaterialTheme.typography.bodyMedium)
-                Surface(
+                ExpressiveSurface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f),
@@ -1907,7 +1907,7 @@ private fun ErrorDialog(message: String, onDismiss: () -> Unit) {
 fun EngineInfoSheet(onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -2012,7 +2012,7 @@ fun ConversionTypeSheet(
 
     val performanceMode = LocalPerformanceMode.current
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -2027,20 +2027,20 @@ fun ConversionTypeSheet(
                         Text("BATCH · $fileCount FILES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 2.sp)
                     }
                 }
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null) }
+                ExpressiveIconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null) }
             }
 
             Spacer(Modifier.height(16.dp))
 
             // Search
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.st_FileConverterScreen_sf_hint58)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
-                    { IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Rounded.Clear, null, Modifier.size(18.dp)) } }
+                    { ExpressiveIconButton(onClick = { searchQuery = "" }) { Icon(Icons.Rounded.Clear, null, Modifier.size(18.dp)) } }
                 } else null,
                 shape = RoundedCornerShape(24.dp),
                 singleLine = true,
@@ -2107,7 +2107,7 @@ fun AllFormatsSheet(onDismiss: () -> Unit) {
         }.groupBy { it.category }
     }
 
-    ModalBottomSheet(
+    ExpressiveModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2115,17 +2115,17 @@ fun AllFormatsSheet(onDismiss: () -> Unit) {
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.9f).padding(horizontal = 22.dp).navigationBarsPadding()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.st_FileConverterScreen_lof59), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null) }
+                ExpressiveIconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null) }
             }
             Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
+            ExpressiveOutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.st_FileConverterScreen_sf50_hint60)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
-                    { IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Rounded.Clear, null, Modifier.size(18.dp)) } }
+                    { ExpressiveIconButton(onClick = { searchQuery = "" }) { Icon(Icons.Rounded.Clear, null, Modifier.size(18.dp)) } }
                 } else null,
                 shape = RoundedCornerShape(24.dp),
                 singleLine = true,
@@ -2196,7 +2196,7 @@ fun TypeOptionItem(type: ConversionEngine.ConversionType, onClick: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(type.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     if (type.isPopular) {
-                        Surface(shape = CircleShape, color = Color(0xFFFFD700).copy(alpha = 0.15f)) {
+                        ExpressiveSurface(shape = CircleShape, color = Color(0xFFFFD700).copy(alpha = 0.15f)) {
                             Text("Popular", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
                     }

@@ -60,6 +60,8 @@ import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled
 import com.frerox.toolz.ui.screens.developer.components.SpoofSandboxStar
 import com.frerox.toolz.ui.theme.LocalPerformanceMode
+import com.frerox.toolz.ui.components.ExpressiveDivider
+import com.frerox.toolz.ui.components.ExpressiveSurface
 
 /** Resolves an engine reason at the display layer; plural reasons carry their count in [ReasonText.args]. */
 @Composable
@@ -132,7 +134,7 @@ fun FeaturedForYouSection(
                         if (index < secondaries.lastIndex) {
                             // Hairline ends where the row text starts:
                             // row padding (S) + icon well (44dp) + gap (M).
-                            HorizontalDivider(
+                            ExpressiveDivider(
                                 modifier = Modifier.padding(start = 64.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                             )
@@ -280,7 +282,7 @@ private fun ForYouPrimaryCard(
             content()
         }
     } else {
-        Surface(
+        ExpressiveSurface(
             modifier = cardModifier,
             shape = DashShape.Card,
             color = lerp(cs.surfaceContainerLow, accent, 0.07f),
