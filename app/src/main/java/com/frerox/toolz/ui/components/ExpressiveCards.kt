@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.frerox.toolz.ui.liquidglass.GlassCard
 import com.frerox.toolz.ui.liquidglass.LocalLiquidGlassBackdrop
 import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
+import com.frerox.toolz.ui.liquidglass.engine.toGlassAppearance
 import com.frerox.toolz.ui.liquidglass.glassSurfaceTint
 import com.frerox.toolz.ui.theme.LocalIsDarkTheme
 import com.frerox.toolz.ui.theme.ToolzTheme
@@ -153,6 +154,23 @@ fun ExpressiveCard(
                 maxAlpha = 0.56f,
                 multiplier = if (compactGlass) 1.00f else 1.15f,
             )
+            // Subtle tactile light-angle glide on press so glass feels physically alive (zero idle cost).
+            val lightShift by animateFloatAsState(
+                targetValue = if (isPressed && enabled && !noMotion) 18f else 0f,
+                animationSpec = ToolzSurfaceTokens.pressSpec(),
+                label = "expressiveCardLightShift",
+            )
+            val pressRim by animateFloatAsState(
+                targetValue = if (isPressed && enabled && !noMotion) 1.0f else if (compactGlass) 0.78f else 0.92f,
+                animationSpec = ToolzSurfaceTokens.pressSpec(),
+                label = "expressiveCardRimLift",
+            )
+            val baseAppearance = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current
+            val gravityAngle = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle.current
+            val glassAppearance = if (lightShift != 0f) {
+                baseAppearance.toGlassAppearance(lightAngleDeg = gravityAngle + lightShift)
+                    .copy(rimStrength = pressRim)
+            } else null
             Box(
                 modifier = modifier
                     .then(clickModifier)
@@ -160,7 +178,8 @@ fun ExpressiveCard(
                     .materialGlassSurface(
                         shape = shape,
                         tint = baseTint,
-                        rimStrength = if (compactGlass) 0.78f else 0.92f,
+                        appearance = glassAppearance,
+                        rimStrength = pressRim,
                         bevelScale = if (compactGlass) 0.85f else 1.0f,
                         fallbackBackingColor = MaterialTheme.colorScheme.surface,
                         fastMode = compactGlass,

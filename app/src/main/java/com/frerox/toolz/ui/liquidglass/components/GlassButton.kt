@@ -68,7 +68,8 @@ fun GlassScope.GlassButton(
     shape: Shape? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     appearance: GlassAppearance = LocalLiquidGlassConfig.current.toGlassAppearance(
-        GlassSplitButtonDefaults.Appearance.sizedFor(48.dp),
+        base = GlassSplitButtonDefaults.Appearance.sizedFor(48.dp),
+        lightAngleDeg = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle.current,
     ),
     content: @Composable RowScope.() -> Unit,
 ) {

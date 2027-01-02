@@ -131,6 +131,7 @@ fun NowPlayingAiBottomSheet(
         containerColor = Color.Transparent,
         contentWindowInsets = { WindowInsets(0) },
         dragHandle = null,
+        blurBehind = liquidGlassEnabled,
         // The glass sheet already carries depth; a lighter scrim keeps the
         // now-playing artwork present instead of turning the backdrop into mud.
         scrimColor = Color.Black.copy(alpha = if (liquidGlassEnabled) 0.42f else 0.65f)
@@ -165,7 +166,8 @@ fun NowPlayingAiContent(
 ) {
     val performanceMode = LocalPerformanceMode.current
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val glassBackdrop = LocalLiquidGlassBackdrop.current
+    val glassConfig = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current
+    val useSheetGlassScope = liquidGlassEnabled && !performanceMode && !glassConfig.performanceMode
     val sheetShape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp)
 
     LaunchedEffect(uiState.isAiEnabled) {
@@ -174,6 +176,7 @@ fun NowPlayingAiContent(
         }
     }
 
+    val sheetBody: @Composable () -> Unit = {
     RevampedNowPlayingBackground(
         artworkUri = uiState.currentSong?.coverUrl,
         performanceMode = performanceMode,
@@ -233,6 +236,28 @@ fun NowPlayingAiContent(
                 }
             }
         }
+    }
+    }
+    if (useSheetGlassScope) {
+        val gravityAngle = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle.current
+        com.frerox.toolz.ui.liquidglass.engine.GlassScope(
+            modifier = Modifier.fillMaxSize().clip(sheetShape),
+            appearance = with(glassConfig) {
+                com.frerox.toolz.ui.liquidglass.engine.GlassAppearance().let { base ->
+                    val scale = (refractionDp / com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP).coerceIn(0.25f, 2.25f)
+                    base.copy(
+                        strength = (base.strength * scale).coerceIn(18f, 160f),
+                        aberration = (base.aberration * scale).coerceIn(0f, 40f),
+                        blurRadius = 1.5.dp,
+                        lightAngleDeg = gravityAngle,
+                    )
+                }
+            },
+        ) {
+            sheetBody()
+        }
+    } else {
+        sheetBody()
     }
 }
 

@@ -202,7 +202,7 @@ fun GlassScope.GlassMediaControls(
             }
             MediaButton(
                 press = playPress,
-                shove = playPress,
+                shove = playShove,
                 spatialSpec = spatialSpec,
                 shoveSpec = shoveSpec,
                 restCorner = if (playing) GlassMediaControlsDefaults.PlayingCorner else GlassMediaControlsDefaults.PausedCorner,

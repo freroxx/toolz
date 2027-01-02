@@ -419,22 +419,14 @@ fun FullPlayerView(
         containerColor = Color.Transparent,
         dragHandle = null,
         modifier = Modifier.fillMaxSize(),
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true)
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        blurBehind = false,
     ) {
         val dynamicColors = rememberDynamicColors(track.thumbnailUri, isDarkTheme)
-
-        ExpressiveSurface(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = exitProgress.value
-                    scaleX = 1f - p * 0.02f
-                    scaleY = 1f - p * 0.02f
-                    alpha = 1f - p
-                    translationY = p * screenHeightPx
-                },
-            color = MaterialTheme.colorScheme.surface
-        ) {
+        val playerGlassConfig = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassConfig.current
+        val usePlayerGlassScope = isLiquidGlass && !state.performanceMode && !playerGlassConfig.performanceMode
+        val playerContent: @Composable () -> Unit = {
+            val localPlayerBackdrop = if (usePlayerGlassScope) LocalLiquidGlassBackdrop.current else null
             Box(modifier = Modifier.fillMaxSize()) {
 
                 androidx.activity.compose.BackHandler(enabled = state.isKaraokeActive) {
@@ -550,8 +542,9 @@ fun FullPlayerView(
                                         .size(44.dp)
                                         .align(Alignment.CenterStart),
                                     shape = SmallExpressiveShape,
+                                    floatingGlass = localPlayerBackdrop != null,
                                     colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = if (isLiquidGlass && glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        containerColor = if (localPlayerBackdrop != null) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = MaterialTheme.colorScheme.onSurface
                                     )
                                 ) {
@@ -609,8 +602,9 @@ fun FullPlayerView(
                                             modifier = Modifier
                                                 .size(44.dp),
                                             shape = SmallExpressiveShape,
+                                            floatingGlass = localPlayerBackdrop != null,
                                             colors = IconButtonDefaults.filledIconButtonColors(
-                                                containerColor = if (isLiquidGlass && glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                containerColor = if (localPlayerBackdrop != null) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                                                 contentColor = MaterialTheme.colorScheme.onSurface
                                             )
                                         ) {
@@ -1150,6 +1144,7 @@ fun FullPlayerView(
                                     },
                                     modifier = Modifier.size(44.dp),
                                     shape = SmallExpressiveShape,
+                                    floatingGlass = localPlayerBackdrop != null,
                                     colors = IconButtonDefaults.filledIconButtonColors(
                                         containerColor = if (track.isFavorite) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = if (track.isFavorite) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1227,8 +1222,9 @@ fun FullPlayerView(
                                     },
                                     modifier = Modifier.size(if (isCompactPlayer) 54.dp else 58.dp),
                                     shape = SmallExpressiveShape,
+                                    floatingGlass = localPlayerBackdrop != null,
                                     colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 ) { Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.st_MusicPlayerScreen_pt67), Modifier.size(30.dp)) }
@@ -1250,6 +1246,7 @@ fun FullPlayerView(
                                         .scale(if (state.performanceMode) 1f else playScale)
                                         .semantics { contentDescription = if (state.isPlaying) pauseCd else playCd },
                                     shape = RoundedCornerShape(24.dp),
+                                    floatingGlass = localPlayerBackdrop != null,
                                     colors = ButtonDefaults.buttonColors(dynamicColors.primary, playOnColor),
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
@@ -1272,8 +1269,9 @@ fun FullPlayerView(
                                     },
                                     modifier = Modifier.size(if (isCompactPlayer) 54.dp else 58.dp),
                                     shape = SmallExpressiveShape,
+                                    floatingGlass = localPlayerBackdrop != null,
                                     colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 ) { Icon(Icons.Rounded.SkipNext, stringResource(R.string.st_MusicPlayerScreen_nt70), Modifier.size(30.dp)) }
@@ -1329,14 +1327,15 @@ fun FullPlayerView(
                                     )
                             }
 
-                            if (isLiquidGlass && glassBackdrop != null) {
+                            if (localPlayerBackdrop != null) {
                                 GlassCard(
-                                    backdrop = glassBackdrop,
+                                    backdrop = localPlayerBackdrop,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(if (isCompactPlayer) 52.dp else 56.dp),
                                     shape = modeRailShape,
-                                    tint = dynamicColors.primary.copy(alpha = 0.12f)
+                                    tint = dynamicColors.primary.copy(alpha = 0.22f),
+                                    floating = true,
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -1366,6 +1365,39 @@ fun FullPlayerView(
                         }
                     }
                 }
+            }
+        }
+        ExpressiveSurface(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = exitProgress.value
+                    scaleX = 1f - p * 0.02f
+                    scaleY = 1f - p * 0.02f
+                    alpha = 1f - p
+                    translationY = p * screenHeightPx
+                },
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            if (usePlayerGlassScope) {
+                com.frerox.toolz.ui.liquidglass.engine.GlassScope(
+                    modifier = Modifier.fillMaxSize(),
+                    appearance = with(playerGlassConfig) {
+                        com.frerox.toolz.ui.liquidglass.engine.GlassAppearance().let { base ->
+                            val scale = (refractionDp / com.frerox.toolz.ui.liquidglass.LiquidGlassDefaults.REFRACTION_DP).coerceIn(0.25f, 2.25f)
+                            base.copy(
+                                strength = (base.strength * scale).coerceIn(18f, 160f),
+                                aberration = (base.aberration * scale).coerceIn(0f, 40f),
+                                blurRadius = 1.5.dp,
+                                lightAngleDeg = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassGravityAngle.current,
+                            )
+                        }
+                    },
+                ) {
+                    playerContent()
+                }
+            } else {
+                playerContent()
             }
         }
     }

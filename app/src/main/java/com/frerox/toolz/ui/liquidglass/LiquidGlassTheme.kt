@@ -35,9 +35,9 @@ import com.frerox.toolz.ui.theme.LocalPerformanceMode
  * action all reference these so a default can never drift between layers.
  */
 object LiquidGlassDefaults {
-    const val BLUR_DP = 6f
-    const val TINT_ALPHA = 0.32f
-    const val REFRACTION_DP = 16f
+    const val BLUR_DP = 5f
+    const val TINT_ALPHA = 0.28f
+    const val REFRACTION_DP = 18f
 
     const val BLUR_MIN_DP = 0f
     const val BLUR_MAX_DP = 20f

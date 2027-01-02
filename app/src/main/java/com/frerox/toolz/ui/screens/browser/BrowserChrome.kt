@@ -131,6 +131,7 @@ import com.frerox.toolz.ui.screens.dashboard.DashSpace
 import com.frerox.toolz.ui.screens.search.components.PrivacyFaviconImage
 import com.frerox.toolz.ui.screens.search.components.safeHostFromUrl
 import com.frerox.toolz.ui.liquidglass.engine.GlassScope
+import com.frerox.toolz.ui.liquidglass.engine.materialGlassSurface
 import com.frerox.toolz.ui.components.ExpressiveIconButton
 import com.frerox.toolz.ui.components.ExpressiveModalBottomSheet
 import com.frerox.toolz.ui.components.ExpressiveSurface
@@ -972,8 +973,7 @@ fun BrowserOptionsSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.browserGlassSheet(glassBackdrop),
         shape = DashShape.Sheet,
-        containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
-        else MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = {
             Box(
                 Modifier
@@ -1367,26 +1367,18 @@ fun browserGlassEnabled(backdrop: GlassScope?): Boolean =
     LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current && backdrop != null
 
 @Composable
-fun Modifier.browserGlassSheet(backdrop: GlassScope?): Modifier =
-    if (browserGlassEnabled(backdrop)) {
-        this.liquidGlassEffect(
-            backdrop = backdrop,
-            shape = DashShape.Sheet,
-            tint = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
-            shadowRadius = 24.dp,
-        )
-    } else {
-        this
-    }
+fun Modifier.browserGlassSheet(backdrop: GlassScope?): Modifier = this
 
 @Composable
 fun Modifier.browserGlassDialog(backdrop: GlassScope?): Modifier =
-    if (browserGlassEnabled(backdrop)) {
-        this.liquidGlassEffect(
-            backdrop = backdrop,
+    if (LocalLiquidGlassEnabled.current && !LocalPerformanceMode.current) {
+        this.materialGlassSurface(
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-            shadowRadius = 24.dp,
+            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+            backgroundSource = null,
+            rimStrength = 0.85f,
+            bevelScale = 1.0f,
+            fallbackBackingColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         )
     } else {
         this

@@ -302,13 +302,14 @@ fun LiquidGlassDialogContainer(
         return
     }
 
+    com.frerox.toolz.ui.components.ApplyWindowBlurBehind()
     Column(
         modifier = modifier
             .materialGlassSurface(
                 shape = shape,
-                tint = containerColor.copy(alpha = 0.82f),
+                tint = containerColor.copy(alpha = 0.96f),
                 backgroundSource = null,
-                rimStrength = 0.88f,
+                rimStrength = 0.85f,
                 bevelScale = 1.0f,
                 fallbackBackingColor = containerColor,
             )

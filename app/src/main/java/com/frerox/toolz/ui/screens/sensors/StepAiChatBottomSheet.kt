@@ -76,6 +76,7 @@ fun StepAiChatBottomSheet(
         sheetState = sheetState,
         containerColor = Color.Transparent, // Using glassy container inside
         dragHandle = null,
+        blurBehind = com.frerox.toolz.ui.liquidglass.LocalLiquidGlassEnabled.current && !com.frerox.toolz.ui.theme.LocalPerformanceMode.current,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true)
     ) {
         ExpressiveSurface(

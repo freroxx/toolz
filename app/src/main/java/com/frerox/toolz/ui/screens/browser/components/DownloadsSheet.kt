@@ -64,8 +64,7 @@ fun DownloadsSheet(
         modifier = Modifier.browserGlassSheet(glassBackdrop),
         dragHandle = { BrowserSheetHandle() },
         shape = DashShape.Sheet,
-        containerColor = if (browserGlassEnabled(glassBackdrop)) Color.Transparent
-        else MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(

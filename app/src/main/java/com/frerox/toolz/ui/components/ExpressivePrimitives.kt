@@ -689,13 +689,13 @@ fun ExpressiveModalBottomSheet(
     },
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
+    blurBehind: Boolean = isRawGlassEnabled() && containerColor != Color.Transparent,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val glassActive = isRawGlassEnabled()
-    val effectiveBg = if (glassActive) {
-        containerColor.copy(alpha = 0.86f)
-    } else {
-        containerColor
+    val effectiveBg = when {
+        containerColor == Color.Transparent -> Color.Transparent
+        containerColor.alpha < 1f -> containerColor.copy(alpha = 1f)
+        else -> containerColor
     }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -710,8 +710,34 @@ fun ExpressiveModalBottomSheet(
         dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets,
         properties = properties,
-        content = content,
+        content = {
+            if (blurBehind) {
+                ApplyWindowBlurBehind()
+            }
+            content()
+        },
     )
+}
+
+@Composable
+internal fun ApplyWindowBlurBehind(radiusDp: Float = 18f) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            var parent: android.view.ViewParent? = view.parent
+            while (parent != null) {
+                val window = (parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+                if (window != null) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply {
+                        blurBehindRadius = (radiusDp * view.resources.displayMetrics.density).toInt()
+                    }
+                    break
+                }
+                parent = parent.parent
+            }
+        }
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -744,7 +770,7 @@ fun ExpressiveDropdownMenu(
         scrollState = scrollState,
         properties = properties,
         shape = shape,
-        containerColor = if (glassActive) containerColor.copy(alpha = 0.86f) else containerColor,
+        containerColor = if (containerColor == Color.Transparent) Color.Transparent else containerColor.copy(alpha = 1f),
         tonalElevation = 0.dp,
         shadowElevation = if (glassActive) shadowElevation else 2.dp,
         border = border ?: ToolzSurfaceTokens.performanceCardBorder(),
@@ -1330,7 +1356,7 @@ fun ExpressiveModalDrawerSheet(
     ModalDrawerSheet(
         modifier = modifier,
         drawerShape = drawerShape,
-        drawerContainerColor = if (glassActive) drawerContainerColor.copy(alpha = 0.86f) else drawerContainerColor,
+        drawerContainerColor = if (drawerContainerColor == Color.Transparent) Color.Transparent else drawerContainerColor.copy(alpha = 1f),
         drawerContentColor = drawerContentColor,
         drawerTonalElevation = 0.dp,
         content = content,
